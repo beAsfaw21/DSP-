@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   Activity,
   BarChart3,
@@ -52,6 +52,15 @@ export default function App() {
   });
   const [presentation, setPresentation] = useState<PresentationTarget | null>(null);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+
+  useEffect(() => {
+    if (!mobileMenuOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMobileMenuOpen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [mobileMenuOpen]);
 
   const navigate = (route: RouteId) => {
     setActiveRoute(route);
@@ -140,11 +149,13 @@ export default function App() {
   return (
     <div className="min-h-screen bg-[#070B14] text-slate-100 flex flex-col">
       {/* Top 3-Zone Laboratory Header */}
-      <header className="sticky top-0 z-30 h-14 bg-[#0B111E]/95 backdrop-blur border-b border-slate-800 px-3 sm:px-4 lg:px-6 flex items-center justify-between gap-3 sm:gap-8">
-        <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+      <header className="sticky top-0 z-30 h-14 bg-[#0B111E]/95 backdrop-blur border-b border-slate-800 px-3 sm:px-4 lg:px-6 flex items-center justify-between gap-2 sm:gap-8">
+        <div className="flex items-center gap-2 sm:gap-3 min-w-0">
           <button
             type="button"
             onClick={() => setMobileMenuOpen((v) => !v)}
+            aria-expanded={mobileMenuOpen}
+            aria-controls="laboratory-sidebar-nav"
             aria-label={mobileMenuOpen ? 'Close navigation menu' : 'Open navigation menu'}
             className="lg:hidden p-1.5 rounded border border-slate-700 text-slate-300 hover:text-white shrink-0"
           >
@@ -153,7 +164,7 @@ export default function App() {
           <button
             type="button"
             onClick={() => navigate('overview')}
-            className="text-sm sm:text-base font-semibold tracking-tight text-slate-50 truncate max-w-[180px] sm:max-w-none whitespace-nowrap hover:text-cyan-300 transition-colors"
+            className="text-xs sm:text-base font-semibold tracking-tight text-slate-50 truncate sm:max-w-none whitespace-nowrap hover:text-cyan-300 transition-colors"
           >
             Random Signal Analysis Laboratory
           </button>
@@ -201,7 +212,7 @@ export default function App() {
           <button
             type="button"
             onClick={() => setPresentation({ mode: 'group' })}
-            className="inline-flex items-center gap-2 px-3.5 py-1.5 text-xs font-semibold bg-cyan-400 text-slate-950 rounded-md hover:bg-cyan-300 transition-colors whitespace-nowrap shrink-0"
+            className="inline-flex items-center gap-1.5 sm:gap-2 px-3 sm:px-3.5 py-1.5 text-xs font-semibold bg-cyan-400 text-slate-950 rounded-md hover:bg-cyan-300 transition-colors whitespace-nowrap shrink-0"
           >
             <Presentation className="w-3.5 h-3.5" aria-hidden="true" />
             Present Group
@@ -210,11 +221,20 @@ export default function App() {
       </header>
 
       <div className="flex-1 flex relative">
+        {mobileMenuOpen && (
+          <div
+            aria-hidden="true"
+            onClick={() => setMobileMenuOpen(false)}
+            className="fixed inset-0 top-14 z-30 bg-slate-950/75 backdrop-blur-xs lg:hidden"
+          />
+        )}
+
         {/* Persistent Laboratory Sidebar */}
         <aside
+          id="laboratory-sidebar-nav"
           aria-label="Laboratory Navigation"
           className={`${
-            mobileMenuOpen ? 'fixed inset-y-14 left-0 z-40 block w-72' : 'hidden'
+            mobileMenuOpen ? 'fixed inset-y-14 left-0 z-40 block w-72 shadow-2xl' : 'hidden'
           } lg:block lg:w-64 lg:shrink-0 bg-[#0B111E] border-r border-slate-800 overflow-y-auto p-4 space-y-6`}
         >
           {navGroups.map((group) => (

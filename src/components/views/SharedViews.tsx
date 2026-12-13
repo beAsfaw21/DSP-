@@ -342,14 +342,58 @@ export const ResultsComparisonView: React.FC = () => {
     return { sig, stats, hist, acf, psd, comm };
   }, [sharedA, sharedSnrDb]);
 
+  const handleExportComparisonJson = () => {
+    downloadTextFile(
+      'cross_domain_results_comparison.json',
+      JSON.stringify(
+        {
+          view: 'Cross-Investigation Results Comparison',
+          parameters: { sharedA, sharedSnrDb },
+          results: {
+            sampleMean: coupled.stats.sampleMean,
+            unbiasedVariance: coupled.stats.unbiasedVariance,
+            lag1Acf: coupled.acf.lag1Correlation,
+            integratedPsd: coupled.psd.totalIntegratedPower,
+            empiricalBer: coupled.comm.empiricalBer,
+          },
+        },
+        null,
+        2,
+      ),
+      'application/json',
+    );
+  };
+
   return (
     <div className="space-y-6 pb-12">
-      <header className="border-b border-slate-800 pb-5 space-y-2">
-        <div className="text-xs font-mono text-cyan-400">Cross-Investigation Synthesis</div>
-        <h1 className="text-2xl sm:text-3xl font-semibold text-slate-50">Results Comparison</h1>
-        <p className="text-sm text-slate-300 leading-relaxed max-w-4xl">
-          Observe in real time how one shared stochastic parameter—temporal correlation <span className="font-mono text-cyan-300">a</span>—simultaneously governs probability distribution invariance, autocorrelation decay, and Welch PSD spectral shaping, alongside communication SNR reliability.
-        </p>
+      <header className="border-b border-slate-800 pb-5 flex flex-wrap items-end justify-between gap-4">
+        <div className="space-y-2 max-w-4xl">
+          <div className="text-xs font-mono text-cyan-400">Cross-Investigation Synthesis</div>
+          <h1 className="text-2xl sm:text-3xl font-semibold text-slate-50">Results Comparison</h1>
+          <p className="text-sm text-slate-300 leading-relaxed">
+            Observe in real time how one shared stochastic parameter—temporal correlation <span className="font-mono text-cyan-300">a</span>—simultaneously governs probability distribution invariance, autocorrelation decay, and Welch PSD spectral shaping, alongside communication SNR reliability.
+          </p>
+        </div>
+        <div className="flex items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={() => {
+              setSharedA(0.75);
+              setSharedSnrDb(6.0);
+            }}
+            className="px-3 py-1.5 text-xs font-medium text-slate-200 bg-[#0F1624] border border-slate-700 rounded-md hover:border-slate-500 whitespace-nowrap"
+          >
+            Restore Defaults
+          </button>
+          <button
+            type="button"
+            onClick={handleExportComparisonJson}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-cyan-200 bg-[#0F1624] border border-slate-700 rounded-md hover:border-cyan-500/50 whitespace-nowrap"
+          >
+            <Download className="w-3.5 h-3.5" aria-hidden="true" />
+            Export JSON
+          </button>
+        </div>
       </header>
 
       <div className="bg-[#0F1624] border border-slate-800 rounded-lg p-5 grid grid-cols-1 md:grid-cols-2 gap-6">

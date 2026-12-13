@@ -1,5 +1,5 @@
-import React, { useEffect, useRef } from 'react';
-import { Download } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { Columns2, Download, LayoutGrid } from 'lucide-react';
 import { canvasRgbaToPngBlob, downloadBlob } from '../../utils/mediaBrowser';
 
 interface SingleImageCanvasProps {
@@ -76,6 +76,108 @@ const SingleImageCanvas: React.FC<SingleImageCanvasProps> = ({
   );
 };
 
+interface SplitImageCompareProps {
+  leftTitle: string;
+  leftRgba: Uint8ClampedArray;
+  rightTitle: string;
+  rightRgba: Uint8ClampedArray;
+  width: number;
+  height: number;
+  pixelated?: boolean;
+}
+
+const SplitImageCompare: React.FC<SplitImageCompareProps> = ({
+  leftTitle,
+  leftRgba,
+  rightTitle,
+  rightRgba,
+  width,
+  height,
+  pixelated = false,
+}) => {
+  const [splitPct, setSplitPct] = useState(50);
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (
+      !canvas ||
+      width <= 0 ||
+      height <= 0 ||
+      leftRgba.length !== width * height * 4 ||
+      rightRgba.length !== width * height * 4
+    ) {
+      return;
+    }
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    const splitX = Math.round((splitPct / 100) * width);
+    const merged = new Uint8ClampedArray(width * height * 4);
+    for (let y = 0; y < height; y++) {
+      for (let x = 0; x < width; x++) {
+        const off = (y * width + x) * 4;
+        const src = x < splitX ? leftRgba : rightRgba;
+        merged[off] = src[off];
+        merged[off + 1] = src[off + 1];
+        merged[off + 2] = src[off + 2];
+        merged[off + 3] = src[off + 3];
+      }
+    }
+    ctx.putImageData(new ImageData(merged, width, height), 0, 0);
+    // Draw calibrated split divider directly onto pixel canvas
+    ctx.fillStyle = '#06B6D4';
+    ctx.fillRect(Math.max(0, splitX - 1), 0, 2, height);
+  }, [leftRgba, rightRgba, width, height, splitPct]);
+
+  return (
+    <div className="bg-[#0D1422] border border-slate-800 rounded-lg p-3.5 space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+        <span className="font-semibold text-emerald-300">Left: {leftTitle}</span>
+        <span className="font-mono tabular-nums text-slate-400">
+          Split: {splitPct}% · {width}×{height} px
+        </span>
+        <span className="font-semibold text-cyan-300">Right: {rightTitle}</span>
+      </div>
+
+      <div
+        className="bg-[#070B14] border border-slate-800 rounded p-2 flex items-center justify-center relative select-none"
+        onPointerMove={(e) => {
+          if (e.buttons !== 1) return;
+          const rect = e.currentTarget.getBoundingClientRect();
+          const pct = Math.max(0, Math.min(100, Math.round(((e.clientX - rect.left) / rect.width) * 100)));
+          setSplitPct(pct);
+        }}
+      >
+        <canvas
+          ref={canvasRef}
+          aria-label={`Split comparison between ${leftTitle} and ${rightTitle}`}
+          style={{ imageRendering: pixelated ? 'pixelated' : 'auto' }}
+          className="max-w-full max-h-[340px] w-auto h-auto object-contain rounded-xs cursor-ew-resize"
+        />
+      </div>
+
+      <div className="flex items-center gap-3 text-xs">
+        <label htmlFor="image-split-slider" className="text-slate-300 whitespace-nowrap">
+          Comparison Slider
+        </label>
+        <input
+          id="image-split-slider"
+          type="range"
+          min={0}
+          max={100}
+          step={1}
+          value={splitPct}
+          onChange={(e) => setSplitPct(Number(e.target.value))}
+          className="w-full"
+        />
+      </div>
+    </div>
+  );
+};
+
 interface ImageCanvasPairProps {
   originalTitle: string;
   originalRgba: Uint8ClampedArray;
@@ -91,6 +193,8 @@ interface ImageCanvasPairProps {
   testId?: string;
 }
 
+type ViewMode = 'grid' | 'splitA' | 'splitB' | 'splitAB';
+
 export const ImageCanvasPair: React.FC<ImageCanvasPairProps> = ({
   originalTitle,
   originalRgba,
@@ -105,39 +209,136 @@ export const ImageCanvasPair: React.FC<ImageCanvasPairProps> = ({
   comparisonDownloadName = 'comparison_image.png',
   testId,
 }) => {
+  const [viewMode, setViewMode] = useState<ViewMode>('grid');
+
   return (
-    <div
-      data-testid={testId}
-      className={`grid grid-cols-1 ${comparisonRgba ? 'md:grid-cols-3' : 'md:grid-cols-2'} gap-4`}
-    >
-      <SingleImageCanvas
-        rgba={originalRgba}
-        width={width}
-        height={height}
-        title={originalTitle}
-        pixelated={pixelated}
-        accent="emerald"
-      />
-      <SingleImageCanvas
-        rgba={processedRgba}
-        width={width}
-        height={height}
-        title={processedTitle}
-        pixelated={pixelated}
-        downloadFilename={processedDownloadName}
-        accent="cyan"
-      />
-      {comparisonRgba && comparisonTitle && (
-        <SingleImageCanvas
-          rgba={comparisonRgba}
+    <div data-testid={testId} className="space-y-3">
+      {/* View Mode Switcher: Grid vs Interactive Comparison Slider */}
+      <div className="flex flex-wrap items-center justify-between gap-2 bg-[#080D18] border border-slate-800 rounded-lg px-3 py-2 text-xs">
+        <span className="text-slate-300 font-medium inline-flex items-center gap-1.5">
+          {viewMode === 'grid' ? (
+            <LayoutGrid className="w-3.5 h-3.5 text-cyan-400" aria-hidden="true" />
+          ) : (
+            <Columns2 className="w-3.5 h-3.5 text-cyan-400" aria-hidden="true" />
+          )}
+          Image Inspection Mode
+        </span>
+        <div className="flex flex-wrap items-center gap-1">
+          <button
+            type="button"
+            onClick={() => setViewMode('grid')}
+            className={`px-2.5 py-1 rounded text-[11px] font-medium transition-colors whitespace-nowrap ${
+              viewMode === 'grid'
+                ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/40'
+                : 'text-slate-400 hover:text-slate-200'
+            }`}
+          >
+            Side-by-Side
+          </button>
+          <button
+            type="button"
+            onClick={() => setViewMode('splitA')}
+            className={`px-2.5 py-1 rounded text-[11px] font-medium transition-colors whitespace-nowrap ${
+              viewMode === 'splitA'
+                ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/40'
+                : 'text-slate-400 hover:text-slate-200'
+            }`}
+          >
+            Slider: Orig vs A
+          </button>
+          {comparisonRgba && comparisonTitle && (
+            <>
+              <button
+                type="button"
+                onClick={() => setViewMode('splitB')}
+                className={`px-2.5 py-1 rounded text-[11px] font-medium transition-colors whitespace-nowrap ${
+                  viewMode === 'splitB'
+                    ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/40'
+                    : 'text-slate-400 hover:text-slate-200'
+                }`}
+              >
+                Slider: Orig vs B
+              </button>
+              <button
+                type="button"
+                onClick={() => setViewMode('splitAB')}
+                className={`px-2.5 py-1 rounded text-[11px] font-medium transition-colors whitespace-nowrap ${
+                  viewMode === 'splitAB'
+                    ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/40'
+                    : 'text-slate-400 hover:text-slate-200'
+                }`}
+              >
+                Slider: A vs B
+              </button>
+            </>
+          )}
+        </div>
+      </div>
+
+      {viewMode === 'grid' ? (
+        <div
+          className={`grid grid-cols-1 ${comparisonRgba ? 'md:grid-cols-3' : 'md:grid-cols-2'} gap-4`}
+        >
+          <SingleImageCanvas
+            rgba={originalRgba}
+            width={width}
+            height={height}
+            title={originalTitle}
+            pixelated={pixelated}
+            accent="emerald"
+          />
+          <SingleImageCanvas
+            rgba={processedRgba}
+            width={width}
+            height={height}
+            title={processedTitle}
+            pixelated={pixelated}
+            downloadFilename={processedDownloadName}
+            accent="cyan"
+          />
+          {comparisonRgba && comparisonTitle && (
+            <SingleImageCanvas
+              rgba={comparisonRgba}
+              width={width}
+              height={height}
+              title={comparisonTitle}
+              pixelated={pixelated}
+              downloadFilename={comparisonDownloadName}
+              accent="amber"
+            />
+          )}
+        </div>
+      ) : viewMode === 'splitA' ? (
+        <SplitImageCompare
+          leftTitle={originalTitle}
+          leftRgba={originalRgba}
+          rightTitle={processedTitle}
+          rightRgba={processedRgba}
           width={width}
           height={height}
-          title={comparisonTitle}
           pixelated={pixelated}
-          downloadFilename={comparisonDownloadName}
-          accent="amber"
         />
-      )}
+      ) : viewMode === 'splitB' && comparisonRgba && comparisonTitle ? (
+        <SplitImageCompare
+          leftTitle={originalTitle}
+          leftRgba={originalRgba}
+          rightTitle={comparisonTitle}
+          rightRgba={comparisonRgba}
+          width={width}
+          height={height}
+          pixelated={pixelated}
+        />
+      ) : comparisonRgba && comparisonTitle ? (
+        <SplitImageCompare
+          leftTitle={processedTitle}
+          leftRgba={processedRgba}
+          rightTitle={comparisonTitle}
+          rightRgba={comparisonRgba}
+          width={width}
+          height={height}
+          pixelated={pixelated}
+        />
+      ) : null}
     </div>
   );
 };

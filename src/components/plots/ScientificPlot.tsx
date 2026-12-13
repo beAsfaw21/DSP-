@@ -1,5 +1,15 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
+import { ChevronLeft, ChevronRight, Download, Maximize2, RotateCcw, ZoomIn, ZoomOut } from 'lucide-react';
 import { ConstellationPoint, HistogramBin, PdfCurvePoint } from '../../dsp';
+import {
+  buildSeriesCsv,
+  computeZoomDomain,
+  downloadCsv,
+  downloadSvgAsPng,
+  panDomain,
+  scaleDomainAroundCenter,
+  slugifyFilename,
+} from '../../utils/plotExport';
 
 export interface SeriesConfig {
   id: string;
@@ -45,15 +55,47 @@ export const LineSeriesPlot: React.FC<LineSeriesPlotProps> = ({
   referenceHorizontal,
   testId,
 }) => {
+  const svgRef = useRef<SVGSVGElement>(null);
   const [hoverX, setHoverX] = useState<number | null>(null);
+  const [zoomXDomain, setZoomXDomain] = useState<[number, number] | null>(null);
+  const [autoYVisible, setAutoYVisible] = useState(true);
+  const [brushDrag, setBrushDrag] = useState<{ startFrac: number; curFrac: number } | null>(null);
+
   const width = 680;
   const pad = { top: 18, right: 20, bottom: 42, left: 60 };
   const plotW = width - pad.left - pad.right;
   const plotH = height - pad.top - pad.bottom;
 
-  const { xMin, xMax, yMin, yMax, mappedSeries } = useMemo(() => {
+  const fullXBounds = useMemo<[number, number]>(() => {
     let minX = Infinity;
     let maxX = -Infinity;
+    for (const s of series) {
+      for (const p of s.points) {
+        if (!Number.isFinite(p.x) || !Number.isFinite(p.y)) continue;
+        if (p.x < minX) minX = p.x;
+        if (p.x > maxX) maxX = p.x;
+      }
+    }
+    if (!Number.isFinite(minX)) return [0, 1];
+    if (minX === maxX) return [minX - 0.5, maxX + 0.5];
+    return [minX, maxX];
+  }, [series]);
+
+  const activeXDomain = useMemo<[number, number]>(() => {
+    if (!zoomXDomain) return fullXBounds;
+    const lo = Math.max(fullXBounds[0], zoomXDomain[0]);
+    const hi = Math.min(fullXBounds[1], zoomXDomain[1]);
+    if (hi - lo <= (fullXBounds[1] - fullXBounds[0]) * 0.01) return fullXBounds;
+    return [lo, hi];
+  }, [fullXBounds, zoomXDomain]);
+
+  const isZoomed =
+    zoomXDomain !== null &&
+    (activeXDomain[0] > fullXBounds[0] + 1e-9 || activeXDomain[1] < fullXBounds[1] - 1e-9);
+
+  const { xMin, xMax, yMin, yMax, mappedSeries } = useMemo(() => {
+    const minX = activeXDomain[0];
+    const maxX = activeXDomain[1];
     let minY = Infinity;
     let maxY = -Infinity;
 
@@ -62,9 +104,8 @@ export const LineSeriesPlot: React.FC<LineSeriesPlotProps> = ({
     for (const s of series) {
       for (const p of s.points) {
         if (!Number.isFinite(p.x) || !Number.isFinite(p.y)) continue;
+        if (autoYVisible && (p.x < minX || p.x > maxX)) continue;
         const ty = transformY(p.y);
-        if (p.x < minX) minX = p.x;
-        if (p.x > maxX) maxX = p.x;
         if (ty < minY) minY = ty;
         if (ty > maxY) maxY = ty;
       }
@@ -75,9 +116,7 @@ export const LineSeriesPlot: React.FC<LineSeriesPlotProps> = ({
       maxY = Math.max(maxY, referenceHorizontal.y);
     }
 
-    if (!Number.isFinite(minX)) {
-      minX = 0;
-      maxX = 1;
+    if (!Number.isFinite(minY)) {
       minY = -1;
       maxY = 1;
     }
@@ -95,12 +134,13 @@ export const LineSeriesPlot: React.FC<LineSeriesPlotProps> = ({
     const spanY = maxY - minY || 1;
 
     const mapped = series.map((s) => {
-      // Downsample evenly only if > 2000 points to match waveform plotting limit
-      const pts = s.points;
+      const visible = s.points.filter((p) => p.x >= minX && p.x <= maxX && Number.isFinite(p.y));
+      const pts = visible.length > 0 ? visible : s.points;
       const stride = pts.length > 2000 ? Math.ceil(pts.length / 2000) : 1;
       const coords: { sx: number; sy: number; rawX: number; rawY: number }[] = [];
       for (let i = 0; i < pts.length; i += stride) {
         const p = pts[i];
+        if (p.x < minX || p.x > maxX) continue;
         const ty = transformY(p.y);
         const sx = pad.left + ((p.x - minX) / spanX) * plotW;
         const sy = pad.top + (1 - (ty - minY) / spanY) * plotH;
@@ -113,26 +153,48 @@ export const LineSeriesPlot: React.FC<LineSeriesPlotProps> = ({
     });
 
     return { xMin: minX, xMax: maxX, yMin: minY, yMax: maxY, mappedSeries: mapped };
-  }, [series, yDomain, logY, referenceHorizontal, plotW, plotH, pad.left, pad.top]);
+  }, [series, activeXDomain, autoYVisible, yDomain, logY, referenceHorizontal, plotW, plotH, pad.left, pad.top]);
 
   const xTicks = 5;
   const yTicks = 4;
 
-  const hoverReadout = useMemo(() => {
+  const hoverReadouts = useMemo(() => {
     if (hoverX === null || mappedSeries.length === 0) return null;
-    const primary = mappedSeries[0];
-    if (!primary || primary.coords.length === 0) return null;
-    let closest = primary.coords[0];
-    let bestDist = Math.abs(closest.sx - hoverX);
-    for (const c of primary.coords) {
-      const dist = Math.abs(c.sx - hoverX);
-      if (dist < bestDist) {
-        bestDist = dist;
-        closest = c;
+    const entries: {
+      id: string;
+      label: string;
+      color: string;
+      sx: number;
+      sy: number;
+      rawX: number;
+      rawY: number;
+    }[] = [];
+
+    for (const s of mappedSeries) {
+      if (s.coords.length === 0) continue;
+      let closest = s.coords[0];
+      let bestDist = Math.abs(closest.sx - hoverX);
+      for (const c of s.coords) {
+        const dist = Math.abs(c.sx - hoverX);
+        if (dist < bestDist) {
+          bestDist = dist;
+          closest = c;
+        }
       }
+      entries.push({
+        id: s.id,
+        label: s.label,
+        color: s.color,
+        ...closest,
+      });
     }
-    return closest;
+    return entries.length > 0 ? entries : null;
   }, [hoverX, mappedSeries]);
+
+  const toPlotFrac = (clientX: number, rect: DOMRect) => {
+    const svgX = ((clientX - rect.left) / rect.width) * width;
+    return Math.max(0, Math.min(1, (svgX - pad.left) / plotW));
+  };
 
   return (
     <div
@@ -141,7 +203,106 @@ export const LineSeriesPlot: React.FC<LineSeriesPlotProps> = ({
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h4 className="text-xs font-semibold text-slate-200 tracking-wide">{title}</h4>
-        <div className="flex flex-wrap items-center gap-3 text-[11px] text-slate-400">
+        <div className="flex flex-wrap items-center gap-1.5">
+          {!yDomain && (
+            <button
+              type="button"
+              onClick={() => setAutoYVisible((v) => !v)}
+              title="Toggle Y-axis scaling between visible range and full record"
+              className={`px-2 py-0.5 text-[10px] font-mono rounded border transition-colors ${
+                autoYVisible
+                  ? 'border-cyan-500/40 text-cyan-300 bg-cyan-500/10'
+                  : 'border-slate-700 text-slate-400 hover:text-slate-200'
+              }`}
+            >
+              {autoYVisible ? 'Y: Fit' : 'Y: Full'}
+            </button>
+          )}
+          <button
+            type="button"
+            aria-label={`Zoom in ${title}`}
+            onClick={() =>
+              setZoomXDomain(
+                scaleDomainAroundCenter(fullXBounds[0], fullXBounds[1], activeXDomain[0], activeXDomain[1], 0.5),
+              )
+            }
+            className="p-1 text-slate-400 hover:text-cyan-300 border border-slate-800 rounded hover:border-slate-700"
+          >
+            <ZoomIn className="w-3.5 h-3.5" aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            aria-label={`Zoom out ${title}`}
+            disabled={!isZoomed}
+            onClick={() =>
+              setZoomXDomain(
+                scaleDomainAroundCenter(fullXBounds[0], fullXBounds[1], activeXDomain[0], activeXDomain[1], 2.0),
+              )
+            }
+            className="p-1 text-slate-400 hover:text-cyan-300 disabled:opacity-35 border border-slate-800 rounded hover:border-slate-700"
+          >
+            <ZoomOut className="w-3.5 h-3.5" aria-hidden="true" />
+          </button>
+          {isZoomed && (
+            <>
+              <button
+                type="button"
+                aria-label={`Pan left ${title}`}
+                onClick={() =>
+                  setZoomXDomain(
+                    panDomain(fullXBounds[0], fullXBounds[1], activeXDomain[0], activeXDomain[1], -0.35),
+                  )
+                }
+                className="p-1 text-slate-400 hover:text-cyan-300 border border-slate-800 rounded hover:border-slate-700"
+              >
+                <ChevronLeft className="w-3.5 h-3.5" aria-hidden="true" />
+              </button>
+              <button
+                type="button"
+                aria-label={`Pan right ${title}`}
+                onClick={() =>
+                  setZoomXDomain(
+                    panDomain(fullXBounds[0], fullXBounds[1], activeXDomain[0], activeXDomain[1], 0.35),
+                  )
+                }
+                className="p-1 text-slate-400 hover:text-cyan-300 border border-slate-800 rounded hover:border-slate-700"
+              >
+                <ChevronRight className="w-3.5 h-3.5" aria-hidden="true" />
+              </button>
+              <button
+                type="button"
+                aria-label={`Reset zoom ${title}`}
+                onClick={() => setZoomXDomain(null)}
+                className="inline-flex items-center gap-1 px-1.5 py-0.5 text-[10px] text-amber-300 border border-amber-500/40 rounded hover:border-amber-400"
+              >
+                <RotateCcw className="w-2.5 h-2.5" aria-hidden="true" />
+                Reset
+              </button>
+            </>
+          )}
+          <button
+            type="button"
+            aria-label={`Download ${title} CSV`}
+            onClick={() => downloadCsv(slugifyFilename(title, 'csv'), buildSeriesCsv(xLabel, series))}
+            className="px-1.5 py-0.5 text-[10px] font-mono text-slate-400 hover:text-slate-100 border border-slate-800 rounded hover:border-slate-700"
+          >
+            CSV
+          </button>
+          <button
+            type="button"
+            aria-label={`Download ${title} PNG`}
+            onClick={() => void downloadSvgAsPng(svgRef.current, slugifyFilename(title, 'png'))}
+            className="inline-flex items-center gap-1 px-1.5 py-0.5 text-[10px] font-mono text-slate-400 hover:text-slate-100 border border-slate-800 rounded hover:border-slate-700"
+          >
+            <Download className="w-2.5 h-2.5" aria-hidden="true" />
+            PNG
+          </button>
+        </div>
+      </div>
+
+      {/* Legend */}
+      <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400">
+        <div className="flex flex-wrap items-center gap-3">
           {series.map((s) => (
             <span key={s.id} className="inline-flex items-center gap-1.5 whitespace-nowrap">
               <span
@@ -155,14 +316,25 @@ export const LineSeriesPlot: React.FC<LineSeriesPlotProps> = ({
             </span>
           ))}
         </div>
+        <span className="text-[10px] text-slate-500 hidden sm:inline">
+          Drag region to zoom · double-click to reset
+        </span>
       </div>
 
       <div className="relative w-full">
         <svg
+          ref={svgRef}
           viewBox={`0 0 ${width} ${height}`}
           className="w-full h-auto block cursor-crosshair select-none"
           role="img"
           aria-label={title}
+          onDoubleClick={() => setZoomXDomain(null)}
+          onMouseDown={(e) => {
+            if (e.button !== 0) return;
+            const rect = e.currentTarget.getBoundingClientRect();
+            const f = toPlotFrac(e.clientX, rect);
+            setBrushDrag({ startFrac: f, curFrac: f });
+          }}
           onMouseMove={(e) => {
             const rect = e.currentTarget.getBoundingClientRect();
             const relX = ((e.clientX - rect.left) / rect.width) * width;
@@ -171,10 +343,28 @@ export const LineSeriesPlot: React.FC<LineSeriesPlotProps> = ({
             } else {
               setHoverX(null);
             }
+            if (brushDrag) {
+              setBrushDrag({ ...brushDrag, curFrac: toPlotFrac(e.clientX, rect) });
+            }
           }}
-          onMouseLeave={() => setHoverX(null)}
+          onMouseUp={() => {
+            if (brushDrag && Math.abs(brushDrag.curFrac - brushDrag.startFrac) > 0.025) {
+              setZoomXDomain(
+                computeZoomDomain(
+                  activeXDomain[0],
+                  activeXDomain[1],
+                  brushDrag.startFrac,
+                  brushDrag.curFrac,
+                ),
+              );
+            }
+            setBrushDrag(null);
+          }}
+          onMouseLeave={() => {
+            setHoverX(null);
+            setBrushDrag(null);
+          }}
         >
-          {/* Grid lines */}
           {Array.from({ length: yTicks + 1 }).map((_, idx) => {
             const frac = idx / yTicks;
             const yPos = pad.top + frac * plotH;
@@ -227,7 +417,6 @@ export const LineSeriesPlot: React.FC<LineSeriesPlotProps> = ({
             );
           })}
 
-          {/* Reference horizontal line */}
           {referenceHorizontal && !logY && (
             <g>
               {(() => {
@@ -259,7 +448,20 @@ export const LineSeriesPlot: React.FC<LineSeriesPlotProps> = ({
             </g>
           )}
 
-          {/* Plot curves */}
+          {/* Brush selection overlay */}
+          {brushDrag && Math.abs(brushDrag.curFrac - brushDrag.startFrac) > 0.005 && (
+            <rect
+              x={pad.left + Math.min(brushDrag.startFrac, brushDrag.curFrac) * plotW}
+              y={pad.top}
+              width={Math.abs(brushDrag.curFrac - brushDrag.startFrac) * plotW}
+              height={plotH}
+              fill="#06B6D4"
+              fillOpacity={0.18}
+              stroke="#06B6D4"
+              strokeWidth={1}
+            />
+          )}
+
           {mappedSeries.map((s) => (
             <path
               key={s.id}
@@ -272,23 +474,31 @@ export const LineSeriesPlot: React.FC<LineSeriesPlotProps> = ({
             />
           ))}
 
-          {/* Hover crosshair */}
-          {hoverReadout && (
+          {hoverReadouts && (
             <g>
               <line
-                x1={hoverReadout.sx}
+                x1={hoverReadouts[0].sx}
                 y1={pad.top}
-                x2={hoverReadout.sx}
+                x2={hoverReadouts[0].sx}
                 y2={pad.top + plotH}
                 stroke="#475569"
                 strokeDasharray="3 3"
                 strokeWidth={1}
               />
-              <circle cx={hoverReadout.sx} cy={hoverReadout.sy} r={3.5} fill="#06B6D4" />
+              {hoverReadouts.map((hr) => (
+                <circle
+                  key={hr.id}
+                  cx={hr.sx}
+                  cy={hr.sy}
+                  r={3.5}
+                  fill={hr.color}
+                  stroke="#070B14"
+                  strokeWidth={1}
+                />
+              ))}
             </g>
           )}
 
-          {/* Axis labels */}
           <text
             x={pad.left + plotW / 2}
             y={height - 6}
@@ -308,10 +518,16 @@ export const LineSeriesPlot: React.FC<LineSeriesPlotProps> = ({
           </text>
         </svg>
 
-        {hoverReadout && (
-          <div className="mt-1 flex items-center justify-end gap-3 text-[11px] font-mono tabular-nums text-cyan-300">
-            <span>x = {hoverReadout.rawX.toFixed(3)}</span>
-            <span>y = {hoverReadout.rawY.toExponential(3)}</span>
+        {hoverReadouts && (
+          <div className="mt-1.5 flex flex-wrap items-center justify-end gap-x-4 gap-y-1 text-[11px] font-mono tabular-nums text-slate-300 bg-[#080D18] border border-slate-800 rounded px-2.5 py-1">
+            <span className="text-slate-400">
+              {xLabel.split('(')[0].trim()}: <strong className="text-slate-100">{hoverReadouts[0].rawX.toFixed(3)}</strong>
+            </span>
+            {hoverReadouts.map((hr) => (
+              <span key={hr.id} style={{ color: hr.color }}>
+                {hr.label.split('(')[0].trim()}: {Math.abs(hr.rawY) < 0.01 && hr.rawY !== 0 ? hr.rawY.toExponential(2) : hr.rawY.toFixed(4)}
+              </span>
+            ))}
           </div>
         )}
       </div>
@@ -344,6 +560,8 @@ export const HistogramPdfPlot: React.FC<HistogramPdfPlotProps> = ({
   curveColor = '#F59E0B',
   testId,
 }) => {
+  const svgRef = useRef<SVGSVGElement>(null);
+  const [hoverBinIdx, setHoverBinIdx] = useState<number | null>(null);
   const width = 680;
   const pad = { top: 18, right: 20, bottom: 40, left: 56 };
   const plotW = width - pad.left - pad.right;
@@ -373,26 +591,83 @@ export const HistogramPdfPlot: React.FC<HistogramPdfPlotProps> = ({
   const meanX = pad.left + ((sampleMean - xMin) / spanX) * plotW;
   const thMeanX = pad.left + ((theoreticalMean - xMin) / spanX) * plotW;
 
+  const hoveredBin = hoverBinIdx !== null ? bins[hoverBinIdx] ?? null : null;
+  const hoveredTheoryDensity = useMemo(() => {
+    if (!hoveredBin || pdfCurve.length === 0) return null;
+    const mid = (hoveredBin.x0 + hoveredBin.x1) / 2;
+    let best = pdfCurve[0];
+    let dist = Math.abs(best.x - mid);
+    for (const p of pdfCurve) {
+      const d = Math.abs(p.x - mid);
+      if (d < dist) {
+        dist = d;
+        best = p;
+      }
+    }
+    return best.density;
+  }, [hoveredBin, pdfCurve]);
+
   return (
     <div
       data-testid={testId}
       className="bg-[#0D1422] border border-slate-800 rounded-lg p-3.5 flex flex-col gap-2"
     >
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h4 className="text-xs font-semibold text-slate-200 tracking-wide">{title}</h4>
-        <div className="flex items-center gap-3 text-[11px] text-slate-400">
-          <span className="inline-flex items-center gap-1.5">
-            <span className="inline-block w-2.5 h-2.5 rounded-xs opacity-70" style={{ backgroundColor: barColor }} />
-            <span>Normalized Histogram</span>
-          </span>
-          <span className="inline-flex items-center gap-1.5">
-            <span className="inline-block w-3 h-0.5" style={{ backgroundColor: curveColor }} />
-            <span>Analytical PDF</span>
-          </span>
+      <div className="flex items-start justify-between gap-2">
+        <h4 className="text-xs font-semibold text-slate-200 tracking-wide min-w-0 leading-snug">{title}</h4>
+        <div className="flex items-center gap-1.5 shrink-0">
+          <button
+            type="button"
+            aria-label={`Download ${title} CSV`}
+            onClick={() =>
+              downloadCsv(
+                slugifyFilename(title, 'csv'),
+                buildSeriesCsv('Bin Center', [
+                  {
+                    label: 'Empirical Density',
+                    points: bins.map((b) => ({ x: (b.x0 + b.x1) / 2, y: b.density })),
+                  },
+                  {
+                    label: 'Bin Count',
+                    points: bins.map((b) => ({ x: (b.x0 + b.x1) / 2, y: b.count })),
+                  },
+                ]),
+              )
+            }
+            className="px-1.5 py-0.5 text-[10px] font-mono text-slate-400 hover:text-slate-100 border border-slate-800 rounded hover:border-slate-700"
+          >
+            CSV
+          </button>
+          <button
+            type="button"
+            aria-label={`Download ${title} PNG`}
+            onClick={() => void downloadSvgAsPng(svgRef.current, slugifyFilename(title, 'png'))}
+            className="inline-flex items-center gap-1 px-1.5 py-0.5 text-[10px] font-mono text-slate-400 hover:text-slate-100 border border-slate-800 rounded hover:border-slate-700"
+          >
+            <Download className="w-2.5 h-2.5" aria-hidden="true" />
+            PNG
+          </button>
         </div>
       </div>
 
-      <svg viewBox={`0 0 ${width} ${height}`} className="w-full h-auto block" role="img" aria-label={title}>
+      <div className="flex flex-wrap items-center gap-3 text-[11px] text-slate-400">
+        <span className="inline-flex items-center gap-1.5">
+          <span className="inline-block w-2.5 h-2.5 rounded-xs opacity-70" style={{ backgroundColor: barColor }} />
+          <span>Normalized Histogram</span>
+        </span>
+        <span className="inline-flex items-center gap-1.5">
+          <span className="inline-block w-3 h-0.5" style={{ backgroundColor: curveColor }} />
+          <span>Analytical PDF</span>
+        </span>
+      </div>
+
+      <svg
+        ref={svgRef}
+        viewBox={`0 0 ${width} ${height}`}
+        className="w-full h-auto block cursor-crosshair"
+        role="img"
+        aria-label={title}
+        onMouseLeave={() => setHoverBinIdx(null)}
+      >
         {[0, 0.25, 0.5, 0.75, 1].map((frac) => {
           const yPos = pad.top + frac * plotH;
           const val = yMax * (1 - frac);
@@ -411,6 +686,7 @@ export const HistogramPdfPlot: React.FC<HistogramPdfPlotProps> = ({
           const x1 = pad.left + ((b.x1 - xMin) / spanX) * plotW;
           const barH = (b.density / yMax) * plotH;
           const y = pad.top + plotH - barH;
+          const isHovered = hoverBinIdx === i;
           return (
             <rect
               key={i}
@@ -419,22 +695,22 @@ export const HistogramPdfPlot: React.FC<HistogramPdfPlotProps> = ({
               width={Math.max(1, x1 - x0 - 1)}
               height={Math.max(0, barH)}
               fill={barColor}
-              fillOpacity={0.38}
-              stroke={barColor}
-              strokeOpacity={0.65}
-              strokeWidth={0.75}
+              fillOpacity={isHovered ? 0.75 : 0.38}
+              stroke={isHovered ? '#F8FAFC' : barColor}
+              strokeOpacity={isHovered ? 1 : 0.65}
+              strokeWidth={isHovered ? 1.2 : 0.75}
+              onMouseEnter={() => setHoverBinIdx(i)}
             />
           );
         })}
 
-        <path d={curvePath} fill="none" stroke={curveColor} strokeWidth={2.2} />
+        <path d={curvePath} fill="none" stroke={curveColor} strokeWidth={2.2} pointerEvents="none" />
 
-        {/* Sample vs theoretical mean markers */}
         {thMeanX >= pad.left && thMeanX <= width - pad.right && (
-          <line x1={thMeanX} y1={pad.top} x2={thMeanX} y2={pad.top + plotH} stroke="#10B981" strokeDasharray="4 3" strokeWidth={1.3} />
+          <line x1={thMeanX} y1={pad.top} x2={thMeanX} y2={pad.top + plotH} stroke="#10B981" strokeDasharray="4 3" strokeWidth={1.3} pointerEvents="none" />
         )}
         {meanX >= pad.left && meanX <= width - pad.right && (
-          <line x1={meanX} y1={pad.top} x2={meanX} y2={pad.top + plotH} stroke="#E2E8F0" strokeDasharray="2 2" strokeWidth={1.3} />
+          <line x1={meanX} y1={pad.top} x2={meanX} y2={pad.top + plotH} stroke="#E2E8F0" strokeDasharray="2 2" strokeWidth={1.3} pointerEvents="none" />
         )}
 
         {[0, 0.25, 0.5, 0.75, 1].map((frac) => {
@@ -460,6 +736,15 @@ export const HistogramPdfPlot: React.FC<HistogramPdfPlotProps> = ({
           Probability Density f(x)
         </text>
       </svg>
+
+      {hoveredBin && (
+        <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono tabular-nums text-cyan-300 bg-[#080D18] border border-slate-800 rounded px-2.5 py-1">
+          <span>Bin [{hoveredBin.x0.toFixed(2)}, {hoveredBin.x1.toFixed(2)})</span>
+          <span>Count: {hoveredBin.count}</span>
+          <span>f_hat={hoveredBin.density.toFixed(4)}</span>
+          {hoveredTheoryDensity !== null && <span>PDF={hoveredTheoryDensity.toFixed(4)}</span>}
+        </div>
+      )}
     </div>
   );
 };
@@ -483,6 +768,10 @@ export const AutocorrelationStemPlot: React.FC<AutocorrelationStemPlotProps> = (
   height = 250,
   testId,
 }) => {
+  const svgRef = useRef<SVGSVGElement>(null);
+  const [hoverIdx, setHoverIdx] = useState<number | null>(null);
+  const [lagWindowMax, setLagWindowMax] = useState<number | null>(null);
+
   const width = 680;
   const pad = { top: 18, right: 20, bottom: 40, left: 54 };
   const plotW = width - pad.left - pad.right;
@@ -490,17 +779,27 @@ export const AutocorrelationStemPlot: React.FC<AutocorrelationStemPlotProps> = (
 
   const yMin = -1.05;
   const yMax = 1.08;
-  const maxLag = lags[lags.length - 1] || 1;
+  const fullMaxLag = lags[lags.length - 1] || 1;
+  const activeMaxLag = lagWindowMax ? Math.min(fullMaxLag, Math.max(8, lagWindowMax)) : fullMaxLag;
+
+  const visibleIndices = useMemo(() => {
+    const indices: number[] = [];
+    for (let i = 0; i < lags.length; i++) {
+      if (lags[i] <= activeMaxLag) indices.push(i);
+    }
+    return indices;
+  }, [lags, activeMaxLag]);
+
   const toY = (v: number) => pad.top + (1 - (v - yMin) / (yMax - yMin)) * plotH;
   const zeroY = toY(0);
   const posBoundY = toY(confidenceBound95);
   const negBoundY = toY(-confidenceBound95);
 
-  const theoryPath = theoreticalNormalized
-    .map((val, idx) => {
-      const sx = pad.left + (lags[idx] / maxLag) * plotW;
-      const sy = toY(val);
-      return `${idx === 0 ? 'M' : 'L'}${sx.toFixed(1)},${sy.toFixed(1)}`;
+  const theoryPath = visibleIndices
+    .map((idx, pos) => {
+      const sx = pad.left + (lags[idx] / activeMaxLag) * plotW;
+      const sy = toY(theoreticalNormalized[idx]);
+      return `${pos === 0 ? 'M' : 'L'}${sx.toFixed(1)},${sy.toFixed(1)}`;
     })
     .join(' ');
 
@@ -509,25 +808,104 @@ export const AutocorrelationStemPlot: React.FC<AutocorrelationStemPlotProps> = (
       data-testid={testId}
       className="bg-[#0D1422] border border-slate-800 rounded-lg p-3.5 flex flex-col gap-2"
     >
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h4 className="text-xs font-semibold text-slate-200 tracking-wide">{title}</h4>
-        <div className="flex flex-wrap items-center gap-3 text-[11px] text-slate-400">
-          <span className="inline-flex items-center gap-1.5">
-            <span className="inline-block w-2 h-2 rounded-full bg-cyan-400" />
-            <span>Estimated rho[k]</span>
-          </span>
-          <span className="inline-flex items-center gap-1.5">
-            <span className="inline-block w-3 h-0.5 bg-amber-400" />
-            <span>Theoretical a^k</span>
-          </span>
-          <span className="inline-flex items-center gap-1.5">
-            <span className="inline-block w-3 h-0.5 border-t border-dashed border-rose-400" />
-            <span>95% White-Noise Bound</span>
-          </span>
+      <div className="flex items-start justify-between gap-2">
+        <h4 className="text-xs font-semibold text-slate-200 tracking-wide min-w-0 leading-snug">{title}</h4>
+        <div className="flex items-center gap-1.5 shrink-0">
+          <button
+            type="button"
+            aria-label={`Zoom lag window ${title}`}
+            onClick={() => setLagWindowMax(Math.max(10, Math.round(activeMaxLag * 0.6)))}
+            className="p-1 text-slate-400 hover:text-cyan-300 border border-slate-800 rounded hover:border-slate-700"
+          >
+            <ZoomIn className="w-3.5 h-3.5" aria-hidden="true" />
+          </button>
+          {lagWindowMax !== null && (
+            <button
+              type="button"
+              aria-label={`Reset lag zoom ${title}`}
+              onClick={() => setLagWindowMax(null)}
+              className="inline-flex items-center gap-1 px-1.5 py-0.5 text-[10px] text-amber-300 border border-amber-500/40 rounded"
+            >
+              <RotateCcw className="w-2.5 h-2.5" aria-hidden="true" />
+              All Lags
+            </button>
+          )}
+          <button
+            type="button"
+            aria-label={`Download ${title} CSV`}
+            onClick={() =>
+              downloadCsv(
+                slugifyFilename(title, 'csv'),
+                buildSeriesCsv('Lag k', [
+                  {
+                    label: 'Estimated rho[k]',
+                    points: lags.map((k, i) => ({ x: k, y: normalized[i] })),
+                  },
+                  {
+                    label: 'Theoretical a^k',
+                    points: lags.map((k, i) => ({ x: k, y: theoreticalNormalized[i] })),
+                  },
+                ]),
+              )
+            }
+            className="px-1.5 py-0.5 text-[10px] font-mono text-slate-400 hover:text-slate-100 border border-slate-800 rounded hover:border-slate-700"
+          >
+            CSV
+          </button>
+          <button
+            type="button"
+            aria-label={`Download ${title} PNG`}
+            onClick={() => void downloadSvgAsPng(svgRef.current, slugifyFilename(title, 'png'))}
+            className="inline-flex items-center gap-1 px-1.5 py-0.5 text-[10px] font-mono text-slate-400 hover:text-slate-100 border border-slate-800 rounded hover:border-slate-700"
+          >
+            <Download className="w-2.5 h-2.5" aria-hidden="true" />
+            PNG
+          </button>
         </div>
       </div>
 
-      <svg viewBox={`0 0 ${width} ${height}`} className="w-full h-auto block" role="img" aria-label={title}>
+      <div className="flex flex-wrap items-center gap-3 text-[11px] text-slate-400">
+        <span className="inline-flex items-center gap-1.5">
+          <span className="inline-block w-2 h-2 rounded-full bg-cyan-400" />
+          <span>Estimated rho[k]</span>
+        </span>
+        <span className="inline-flex items-center gap-1.5">
+          <span className="inline-block w-3 h-0.5 bg-amber-400" />
+          <span>Theoretical a^k</span>
+        </span>
+        <span className="inline-flex items-center gap-1.5">
+          <span className="inline-block w-3 h-0.5 border-t border-dashed border-rose-400" />
+          <span>95% White-Noise Bound</span>
+        </span>
+      </div>
+
+      <svg
+        ref={svgRef}
+        viewBox={`0 0 ${width} ${height}`}
+        className="w-full h-auto block cursor-crosshair"
+        role="img"
+        aria-label={title}
+        onMouseMove={(e) => {
+          const rect = e.currentTarget.getBoundingClientRect();
+          const svgX = ((e.clientX - rect.left) / rect.width) * width;
+          if (svgX < pad.left || svgX > width - pad.right) {
+            setHoverIdx(null);
+            return;
+          }
+          const targetLag = ((svgX - pad.left) / plotW) * activeMaxLag;
+          let best = visibleIndices[0] ?? 0;
+          let bestDist = Infinity;
+          for (const idx of visibleIndices) {
+            const d = Math.abs(lags[idx] - targetLag);
+            if (d < bestDist) {
+              bestDist = d;
+              best = idx;
+            }
+          }
+          setHoverIdx(best);
+        }}
+        onMouseLeave={() => setHoverIdx(null)}
+      >
         {[-1, -0.5, 0, 0.5, 1].map((val) => {
           const y = toY(val);
           return (
@@ -547,27 +925,34 @@ export const AutocorrelationStemPlot: React.FC<AutocorrelationStemPlotProps> = (
           );
         })}
 
-        {/* 95% Bartlett white-noise bounds */}
         <line x1={pad.left} y1={posBoundY} x2={width - pad.right} y2={posBoundY} stroke="#F43F5E" strokeDasharray="4 4" strokeWidth={1.1} />
         <line x1={pad.left} y1={negBoundY} x2={width - pad.right} y2={negBoundY} stroke="#F43F5E" strokeDasharray="4 4" strokeWidth={1.1} />
 
-        {/* Theoretical envelope */}
         <path d={theoryPath} fill="none" stroke="#F59E0B" strokeWidth={1.7} strokeDasharray="5 3" />
 
-        {/* Discrete lag stems */}
-        {lags.map((lag, idx) => {
-          const sx = pad.left + (lag / maxLag) * plotW;
+        {visibleIndices.map((idx) => {
+          const lag = lags[idx];
+          const sx = pad.left + (lag / activeMaxLag) * plotW;
           const sy = toY(normalized[idx]);
+          const isHov = hoverIdx === idx;
           return (
             <g key={lag}>
-              <line x1={sx} y1={zeroY} x2={sx} y2={sy} stroke="#06B6D4" strokeWidth={1.4} strokeOpacity={0.85} />
-              <circle cx={sx} cy={sy} r={2.5} fill="#06B6D4" />
+              <line
+                x1={sx}
+                y1={zeroY}
+                x2={sx}
+                y2={sy}
+                stroke={isHov ? '#F8FAFC' : '#06B6D4'}
+                strokeWidth={isHov ? 2.2 : 1.4}
+                strokeOpacity={isHov ? 1 : 0.85}
+              />
+              <circle cx={sx} cy={sy} r={isHov ? 4 : 2.5} fill={isHov ? '#F8FAFC' : '#06B6D4'} />
             </g>
           );
         })}
 
         {[0, 0.25, 0.5, 0.75, 1].map((frac) => {
-          const lagVal = Math.round(frac * maxLag);
+          const lagVal = Math.round(frac * activeMaxLag);
           const xPos = pad.left + frac * plotW;
           return (
             <text key={frac} x={xPos} y={pad.top + plotH + 15} textAnchor="middle" className="fill-slate-400 text-[10px] font-mono tabular-nums">
@@ -589,6 +974,15 @@ export const AutocorrelationStemPlot: React.FC<AutocorrelationStemPlotProps> = (
           Normalized ACF rho[k]
         </text>
       </svg>
+
+      {hoverIdx !== null && lags[hoverIdx] !== undefined && (
+        <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono tabular-nums text-cyan-300 bg-[#080D18] border border-slate-800 rounded px-2.5 py-1">
+          <span>Lag k = {lags[hoverIdx]}</span>
+          <span>rho[k] = {normalized[hoverIdx].toFixed(4)}</span>
+          <span className="text-amber-300">a^k = {theoreticalNormalized[hoverIdx].toFixed(4)}</span>
+          <span className="text-rose-300">95% = +/-{confidenceBound95.toFixed(4)}</span>
+        </div>
+      )}
     </div>
   );
 };
@@ -608,12 +1002,16 @@ export const ConstellationPlot: React.FC<ConstellationPlotProps> = ({
   height = 260,
   testId,
 }) => {
+  const svgRef = useRef<SVGSVGElement>(null);
+  const [rangeLimit, setRangeLimit] = useState<2.4 | 1.6>(2.4);
+  const [hoverPt, setHoverPt] = useState<ConstellationPoint | null>(null);
+
   const width = 360;
   const pad = 34;
   const size = Math.min(width, height) - pad * 2;
   const cx = width / 2;
   const cy = height / 2;
-  const scale = size / 4.8; // range [-2.4, +2.4]
+  const scale = size / (rangeLimit * 2);
 
   const ideals =
     modulation === 'bpsk'
@@ -633,22 +1031,66 @@ export const ConstellationPlot: React.FC<ConstellationPlotProps> = ({
       data-testid={testId}
       className="bg-[#0D1422] border border-slate-800 rounded-lg p-3.5 flex flex-col gap-2"
     >
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h4 className="text-xs font-semibold text-slate-200 tracking-wide">{title}</h4>
-        <div className="flex items-center gap-3 text-[11px] text-slate-400">
-          <span className="inline-flex items-center gap-1">
-            <span className="inline-block w-2 h-2 rounded-full bg-cyan-400" />
-            <span>Correct</span>
-          </span>
-          <span className="inline-flex items-center gap-1">
-            <span className="inline-block text-rose-400 font-bold leading-none">×</span>
-            <span>Bit Error</span>
-          </span>
+      <div className="flex items-start justify-between gap-2">
+        <h4 className="text-xs font-semibold text-slate-200 tracking-wide min-w-0 leading-snug">{title}</h4>
+        <div className="flex items-center gap-1.5 shrink-0">
+          <button
+            type="button"
+            onClick={() => setRangeLimit((r) => (r === 2.4 ? 1.6 : 2.4))}
+            aria-label={`Toggle range ${title}`}
+            className="inline-flex items-center gap-1 px-1.5 py-0.5 text-[10px] font-mono text-slate-300 border border-slate-800 rounded hover:border-slate-700"
+          >
+            <Maximize2 className="w-2.5 h-2.5" aria-hidden="true" />
+            +/-{rangeLimit.toFixed(1)}
+          </button>
+          <button
+            type="button"
+            aria-label={`Download ${title} PNG`}
+            onClick={() => void downloadSvgAsPng(svgRef.current, slugifyFilename(title, 'png'))}
+            className="inline-flex items-center gap-1 px-1.5 py-0.5 text-[10px] font-mono text-slate-400 hover:text-slate-100 border border-slate-800 rounded hover:border-slate-700"
+          >
+            <Download className="w-2.5 h-2.5" aria-hidden="true" />
+            PNG
+          </button>
         </div>
       </div>
 
-      <svg viewBox={`0 0 ${width} ${height}`} className="w-full h-auto block" role="img" aria-label={title}>
-        {/* Decision boundaries */}
+      <div className="flex items-center gap-3 text-[11px] text-slate-400">
+        <span className="inline-flex items-center gap-1">
+          <span className="inline-block w-2 h-2 rounded-full bg-cyan-400" />
+          <span>Correct</span>
+        </span>
+        <span className="inline-flex items-center gap-1">
+          <span className="inline-block text-rose-400 font-bold leading-none">×</span>
+          <span>Bit Error</span>
+        </span>
+      </div>
+
+      <svg
+        ref={svgRef}
+        viewBox={`0 0 ${width} ${height}`}
+        className="w-full h-auto block cursor-crosshair"
+        role="img"
+        aria-label={title}
+        onMouseMove={(e) => {
+          const rect = e.currentTarget.getBoundingClientRect();
+          const sx = ((e.clientX - rect.left) / rect.width) * width;
+          const sy = ((e.clientY - rect.top) / rect.height) * height;
+          const targetI = (sx - cx) / scale;
+          const targetQ = -(sy - cy) / scale;
+          let best: ConstellationPoint | null = null;
+          let bestD2 = Infinity;
+          for (const pt of points) {
+            const d2 = (pt.i - targetI) ** 2 + (pt.q - targetQ) ** 2;
+            if (d2 < bestD2) {
+              bestD2 = d2;
+              best = pt;
+            }
+          }
+          setHoverPt(best && bestD2 < 0.25 ? best : null);
+        }}
+        onMouseLeave={() => setHoverPt(null)}
+      >
         <line x1={cx} y1={pad - 8} x2={cx} y2={height - pad + 8} stroke="#334155" strokeDasharray="4 4" strokeWidth={1.2} />
         {modulation === 'qpsk' && (
           <line x1={pad} y1={cy} x2={width - pad} y2={cy} stroke="#334155" strokeDasharray="4 4" strokeWidth={1.2} />
@@ -657,10 +1099,10 @@ export const ConstellationPlot: React.FC<ConstellationPlotProps> = ({
           <line x1={pad} y1={cy} x2={width - pad} y2={cy} stroke="#1E293B" strokeWidth={1} />
         )}
 
-        {/* Received symbols */}
         {points.map((pt, idx) => {
-          const sx = cx + Math.max(-2.3, Math.min(2.3, pt.i)) * scale;
-          const sy = cy - Math.max(-2.3, Math.min(2.3, pt.q)) * scale;
+          const clamp = rangeLimit - 0.1;
+          const sx = cx + Math.max(-clamp, Math.min(clamp, pt.i)) * scale;
+          const sy = cy - Math.max(-clamp, Math.min(clamp, pt.q)) * scale;
           if (pt.hasError) {
             return (
               <text
@@ -677,7 +1119,6 @@ export const ConstellationPlot: React.FC<ConstellationPlotProps> = ({
           return <circle key={idx} cx={sx} cy={sy} r={2.2} fill="#06B6D4" fillOpacity={0.72} />;
         })}
 
-        {/* Ideal constellation anchors */}
         {ideals.map((id) => {
           const sx = cx + id.i * scale;
           const sy = cy - id.q * scale;
@@ -704,6 +1145,17 @@ export const ConstellationPlot: React.FC<ConstellationPlotProps> = ({
           Quadrature (Q)
         </text>
       </svg>
+
+      {hoverPt && (
+        <div className="flex items-center justify-between text-[11px] font-mono tabular-nums bg-[#080D18] border border-slate-800 rounded px-2.5 py-1">
+          <span className="text-slate-300">
+            I={hoverPt.i.toFixed(3)}, Q={hoverPt.q.toFixed(3)}
+          </span>
+          <span className={hoverPt.hasError ? 'text-rose-400 font-semibold' : 'text-emerald-300'}>
+            {hoverPt.hasError ? 'Decision Error' : 'Correct Symbol'}
+          </span>
+        </div>
+      )}
     </div>
   );
 };

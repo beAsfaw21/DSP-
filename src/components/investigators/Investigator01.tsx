@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Download, Play, RotateCcw } from 'lucide-react';
-import { simulateMedicalSensor } from '../../applications/models';
+import {
+  simulateMedicalSensor,
+} from '../../applications/models';
 import { InvestigatorSpec } from '../../data/investigators';
 import {
   computeNormalizedHistogram,
@@ -21,7 +22,9 @@ import {
   SyntheticAudioPreset,
 } from '../../dsp/multimedia';
 import { runAudioNoiseAsync, runSpectrogramAsync } from '../../dsp/multimediaClient';
+import { useExperimentState } from '../../hooks/useExperimentState';
 import { decodeUploadedAudioFile, downloadBlob, formatBytes } from '../../utils/mediaBrowser';
+import { ExperimentControlBar, PendingResultsBanner } from '../ExperimentControlBar';
 import { InvestigatorLayout, NumericalRow } from '../InvestigatorLayout';
 import { AudioPlayerBar, AudioTrackInput } from '../multimedia/AudioPlayerBar';
 import { MediaUploadDropzone } from '../multimedia/MediaUploadDropzone';
@@ -40,7 +43,43 @@ type AudioSourceMode = SyntheticAudioPreset | 'uploaded';
 type AudioNoiseChoice = 'gaussian' | 'uniform' | 'correlated';
 type AudioComparisonMode = 'dist' | 'realization' | 'correlation';
 
+interface Inv1TheoryParams {
+  thMean: number;
+  thVariance: number;
+  thLength: number;
+  seedA: number;
+  seedB: number;
+  thDist: NoiseDistribution;
+}
+
+interface Inv1MedParams {
+  medSamples: number;
+  medNoiseStd: number;
+  medOffset: number;
+  medCorrelated: boolean;
+  medComparisonMode: 'dist' | 'realization';
+  medDistA: NoiseDistribution;
+  seedA: number;
+  seedB: number;
+}
+
+interface Inv1AudioParams {
+  audioSourceMode: AudioSourceMode;
+  audioDurationSec: number;
+  audioComparisonMode: AudioComparisonMode;
+  audioNoiseChoice: AudioNoiseChoice;
+  audioArCoef: number;
+  audioNoiseStd: number;
+  audioNoiseMean: number;
+  audioSampleCount: number;
+  seedA: number;
+  seedB: number;
+  uploadVersion: number;
+}
+
 interface AudioSimulationBundle {
+  params: Inv1AudioParams;
+  sourceLabel: string;
   condA: AudioNoiseResult;
   condB: AudioNoiseResult;
   labelA: string;
@@ -57,95 +96,132 @@ interface AudioSimulationBundle {
 const DEFAULT_AUDIO_DURATION_SEC = 1.5;
 const DEFAULT_AUDIO_SAMPLE_RATE = 16000;
 
+const DEFAULT_INV1_THEORY: Inv1TheoryParams = {
+  thMean: 0,
+  thVariance: 1.0,
+  thLength: 400,
+  seedA: 101,
+  seedB: 202,
+  thDist: 'gaussian',
+};
+
+const DEFAULT_INV1_MED: Inv1MedParams = {
+  medSamples: 300,
+  medNoiseStd: 0.18,
+  medOffset: 0.0,
+  medCorrelated: false,
+  medComparisonMode: 'dist',
+  medDistA: 'gaussian',
+  seedA: 101,
+  seedB: 202,
+};
+
+const DEFAULT_INV1_AUDIO: Inv1AudioParams = {
+  audioSourceMode: 'harmonic',
+  audioDurationSec: DEFAULT_AUDIO_DURATION_SEC,
+  audioComparisonMode: 'dist',
+  audioNoiseChoice: 'gaussian',
+  audioArCoef: 0.78,
+  audioNoiseStd: 0.12,
+  audioNoiseMean: 0.0,
+  audioSampleCount: Math.round(DEFAULT_AUDIO_SAMPLE_RATE * DEFAULT_AUDIO_DURATION_SEC),
+  seedA: 101,
+  seedB: 202,
+  uploadVersion: 0,
+};
+
 export const Investigator01: React.FC<Props> = ({
   spec,
   investigatorName,
   onUpdateName,
   onOpenPresentation,
 }) => {
-  // Active Real-World Application switcher (Medical Sensor vs Audio Lab)
   const [appMode, setAppMode] = useState<ApplicationMode>('medical');
 
-  // Theoretical experiment state
-  const [thMean, setThMean] = useState(0);
-  const [thVariance, setThVariance] = useState(1.0);
-  const [thLength, setThLength] = useState(400);
-  const [seedA, setSeedA] = useState(101);
-  const [seedB, setSeedB] = useState(202);
-  const [thDist, setThDist] = useState<NoiseDistribution>('gaussian');
+  // Explicit experiment lifecycle controllers
+  const thCtrl = useExperimentState<Inv1TheoryParams>(DEFAULT_INV1_THEORY, false);
+  const medCtrl = useExperimentState<Inv1MedParams>(DEFAULT_INV1_MED, false);
+  const audioCtrl = useExperimentState<Inv1AudioParams>(DEFAULT_INV1_AUDIO, false);
 
-  // Real-world Medical Sensor Simulator state (Condition A vs Condition B)
-  const [medSamples, setMedSamples] = useState(300);
-  const [medNoiseStd, setMedNoiseStd] = useState(0.18);
-  const [medOffset, setMedOffset] = useState(0.0);
-  const [medCorrelated, setMedCorrelated] = useState(false);
-  const [medComparisonMode, setMedComparisonMode] = useState<'dist' | 'realization'>('dist');
-  const [medDistA, setMedDistA] = useState<NoiseDistribution>('gaussian');
+  const thDraft = thCtrl.draft;
+  const thExec = thCtrl.executed;
+  const medDraft = medCtrl.draft;
+  const medExec = medCtrl.executed;
+  const audioDraft = audioCtrl.draft;
 
-  // Real-world Audio Signal Generation & Analysis state
-  const [audioSourceMode, setAudioSourceMode] = useState<AudioSourceMode>('harmonic');
-  const [audioDurationSec, setAudioDurationSec] = useState(DEFAULT_AUDIO_DURATION_SEC);
+  // Audio uploads & presentation view preferences
   const [uploadedAudio, setUploadedAudio] = useState<AudioBufferData | null>(null);
   const [uploadLoading, setUploadLoading] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [uploadNotice, setUploadNotice] = useState<string | null>(null);
-
-  const [audioComparisonMode, setAudioComparisonMode] = useState<AudioComparisonMode>('dist');
-  const [audioNoiseChoice, setAudioNoiseChoice] = useState<AudioNoiseChoice>('gaussian');
-  const [audioArCoef, setAudioArCoef] = useState(0.78);
-  const [audioNoiseStd, setAudioNoiseStd] = useState(0.12);
-  const [audioNoiseMean, setAudioNoiseMean] = useState(0.0);
-  const [audioSampleCount, setAudioSampleCount] = useState(
-    Math.round(DEFAULT_AUDIO_SAMPLE_RATE * DEFAULT_AUDIO_DURATION_SEC),
-  );
   const [waveformView, setWaveformView] = useState<'full' | 'zoom'>('full');
   const [specCompareTarget, setSpecCompareTarget] = useState<'condA' | 'condB'>('condA');
-  const [audioProcessing, setAudioProcessing] = useState(false);
   const [audioWorkerError, setAudioWorkerError] = useState<string | null>(null);
 
-  // Active clean audio source (immutable Float32Array)
-  const activeAudioSource = useMemo<AudioBufferData>(() => {
-    if (audioSourceMode === 'uploaded' && uploadedAudio) {
-      return uploadedAudio;
-    }
-    const preset: SyntheticAudioPreset =
-      audioSourceMode === 'uploaded' ? 'harmonic' : audioSourceMode;
-    return generateSyntheticAudio(preset, DEFAULT_AUDIO_SAMPLE_RATE, audioDurationSec, seedA);
-  }, [audioSourceMode, uploadedAudio, audioDurationSec, seedA]);
-
-  // Keep sample count within active audio source bounds
-  const effectiveSampleCount = Math.max(
-    Math.min(1000, activeAudioSource.samples.length),
-    Math.min(audioSampleCount, activeAudioSource.samples.length, MEDIA_LIMITS.audio.maxSamples),
+  const resolveAudioSource = useCallback(
+    (params: Inv1AudioParams, uploadOverride?: AudioBufferData | null): AudioBufferData => {
+      const uploadBuf = uploadOverride !== undefined ? uploadOverride : uploadedAudio;
+      if (params.audioSourceMode === 'uploaded' && uploadBuf) {
+        return uploadBuf;
+      }
+      const preset: SyntheticAudioPreset =
+        params.audioSourceMode === 'uploaded' ? 'harmonic' : params.audioSourceMode;
+      return generateSyntheticAudio(
+        preset,
+        DEFAULT_AUDIO_SAMPLE_RATE,
+        params.audioDurationSec,
+        params.seedA,
+      );
+    },
+    [uploadedAudio],
   );
 
-  // Synchronous initial audio state for instantaneous first render
+  // Active draft audio source (for control slider max bounds only)
+  const draftAudioSource = useMemo(
+    () => resolveAudioSource(audioDraft),
+    [audioDraft, resolveAudioSource],
+  );
+
+  const clampSampleCount = (requested: number, sourceLen: number) =>
+    Math.max(
+      Math.min(1000, sourceLen),
+      Math.min(requested, sourceLen, MEDIA_LIMITS.audio.maxSamples),
+    );
+
+  const draftEffectiveSampleCount = clampSampleCount(
+    audioDraft.audioSampleCount,
+    draftAudioSource.samples.length,
+  );
+
+  // Initial synchronous audio bundle for instantaneous first render
   const [audioBundle, setAudioBundle] = useState<AudioSimulationBundle>(() => {
     const initialSource = generateSyntheticAudio(
       'harmonic',
       DEFAULT_AUDIO_SAMPLE_RATE,
       DEFAULT_AUDIO_DURATION_SEC,
-      101,
+      DEFAULT_INV1_AUDIO.seedA,
     );
     const condA = applyAudioNoise(initialSource, {
       distribution: 'gaussian',
-      mean: 0,
-      noiseStd: 0.12,
+      mean: DEFAULT_INV1_AUDIO.audioNoiseMean,
+      noiseStd: DEFAULT_INV1_AUDIO.audioNoiseStd,
       correlated: false,
-      correlationA: 0.78,
-      seed: 101,
+      correlationA: DEFAULT_INV1_AUDIO.audioArCoef,
+      seed: DEFAULT_INV1_AUDIO.seedA,
       maxSamples: initialSource.samples.length,
     });
     const condB = applyAudioNoise(initialSource, {
       distribution: 'uniform',
-      mean: 0,
-      noiseStd: 0.12,
+      mean: DEFAULT_INV1_AUDIO.audioNoiseMean,
+      noiseStd: DEFAULT_INV1_AUDIO.audioNoiseStd,
       correlated: false,
-      correlationA: 0.78,
-      seed: 101,
+      correlationA: DEFAULT_INV1_AUDIO.audioArCoef,
+      seed: DEFAULT_INV1_AUDIO.seedA,
       maxSamples: initialSource.samples.length,
     });
     return {
+      params: DEFAULT_INV1_AUDIO,
+      sourceLabel: initialSource.label,
       condA,
       condB,
       labelA: 'Cond A (Gaussian)',
@@ -162,115 +238,113 @@ export const Investigator01: React.FC<Props> = ({
 
   const runSeqRef = useRef(0);
 
-  const executeAudioSimulation = useCallback(async () => {
-    const reqId = ++runSeqRef.current;
-    setAudioProcessing(true);
-    setAudioWorkerError(null);
+  const executeAudioSimulation = useCallback(
+    async (targetParams: Inv1AudioParams, uploadOverride?: AudioBufferData | null) => {
+      const reqId = ++runSeqRef.current;
+      const asyncToken = audioCtrl.beginAsyncRun();
+      setAudioWorkerError(null);
 
-    let distA: NoiseDistribution = audioNoiseChoice === 'uniform' ? 'uniform' : 'gaussian';
-    let distB: NoiseDistribution = distA;
-    let corrA = audioNoiseChoice === 'correlated';
-    let corrB = corrA;
-    let seedForB = seedA;
-    let labelA = '';
-    let labelB = '';
+      const source = resolveAudioSource(targetParams, uploadOverride);
+      const maxSamples = clampSampleCount(targetParams.audioSampleCount, source.samples.length);
 
-    if (audioComparisonMode === 'dist') {
-      distA = audioNoiseChoice === 'uniform' ? 'uniform' : 'gaussian';
-      distB = distA === 'gaussian' ? 'uniform' : 'gaussian';
-      corrA = false;
-      corrB = false;
-      seedForB = seedA;
-      labelA = `Cond A (${distA === 'gaussian' ? 'Gaussian' : 'Uniform'})`;
-      labelB = `Cond B (${distB === 'gaussian' ? 'Gaussian' : 'Uniform'})`;
-    } else if (audioComparisonMode === 'realization') {
-      distA = audioNoiseChoice === 'uniform' ? 'uniform' : 'gaussian';
-      distB = distA;
-      corrA = audioNoiseChoice === 'correlated';
-      corrB = corrA;
-      seedForB = seedB;
-      labelA = `Cond A (Seed ${seedA})`;
-      labelB = `Cond B (Seed ${seedB})`;
-    } else {
-      distA = audioNoiseChoice === 'uniform' ? 'uniform' : 'gaussian';
-      distB = distA;
-      corrA = false;
-      corrB = true;
-      seedForB = seedA;
-      labelA = `Cond A (White ${distA === 'gaussian' ? 'Gaussian' : 'Uniform'})`;
-      labelB = `Cond B (AR(1) a=${audioArCoef.toFixed(2)})`;
-    }
+      let distA: NoiseDistribution =
+        targetParams.audioNoiseChoice === 'uniform' ? 'uniform' : 'gaussian';
+      let distB: NoiseDistribution = distA;
+      let corrA = targetParams.audioNoiseChoice === 'correlated';
+      let corrB = corrA;
+      let seedForB = targetParams.seedA;
+      let labelA = '';
+      let labelB = '';
 
-    try {
-      const [condA, condB] = await Promise.all([
-        runAudioNoiseAsync(activeAudioSource, {
-          distribution: distA,
-          mean: audioNoiseMean,
-          noiseStd: audioNoiseStd,
-          correlated: corrA,
-          correlationA: audioArCoef,
-          seed: seedA,
-          maxSamples: effectiveSampleCount,
-        }),
-        runAudioNoiseAsync(activeAudioSource, {
-          distribution: distB,
-          mean: audioNoiseMean,
-          noiseStd: audioNoiseStd,
-          correlated: corrB,
-          correlationA: audioArCoef,
-          seed: seedForB,
-          maxSamples: effectiveSampleCount,
-        }),
-      ]);
-
-      const [cleanSpectrogram, condASpectrogram, condBSpectrogram] = await Promise.all([
-        runSpectrogramAsync(condA.cleanSamples, condA.sampleRate, 256, 128),
-        runSpectrogramAsync(condA.noisySamples, condA.sampleRate, 256, 128),
-        runSpectrogramAsync(condB.noisySamples, condB.sampleRate, 256, 128),
-      ]);
-
-      if (runSeqRef.current !== reqId) return;
-
-      setAudioBundle({
-        condA,
-        condB,
-        labelA,
-        labelB,
-        distA,
-        distB,
-        corrA,
-        corrB,
-        cleanSpectrogram,
-        condASpectrogram,
-        condBSpectrogram,
-      });
-    } catch (err) {
-      if (runSeqRef.current !== reqId) return;
-      setAudioWorkerError(
-        err instanceof Error ? err.message : 'Audio signal simulation failed.',
-      );
-    } finally {
-      if (runSeqRef.current === reqId) {
-        setAudioProcessing(false);
+      if (targetParams.audioComparisonMode === 'dist') {
+        distA = targetParams.audioNoiseChoice === 'uniform' ? 'uniform' : 'gaussian';
+        distB = distA === 'gaussian' ? 'uniform' : 'gaussian';
+        corrA = false;
+        corrB = false;
+        seedForB = targetParams.seedA;
+        labelA = `Cond A (${distA === 'gaussian' ? 'Gaussian' : 'Uniform'})`;
+        labelB = `Cond B (${distB === 'gaussian' ? 'Gaussian' : 'Uniform'})`;
+      } else if (targetParams.audioComparisonMode === 'realization') {
+        distA = targetParams.audioNoiseChoice === 'uniform' ? 'uniform' : 'gaussian';
+        distB = distA;
+        corrA = targetParams.audioNoiseChoice === 'correlated';
+        corrB = corrA;
+        seedForB = targetParams.seedB;
+        labelA = `Cond A (Seed ${targetParams.seedA})`;
+        labelB = `Cond B (Seed ${targetParams.seedB})`;
+      } else {
+        distA = targetParams.audioNoiseChoice === 'uniform' ? 'uniform' : 'gaussian';
+        distB = distA;
+        corrA = false;
+        corrB = true;
+        seedForB = targetParams.seedA;
+        labelA = `Cond A (White ${distA === 'gaussian' ? 'Gaussian' : 'Uniform'})`;
+        labelB = `Cond B (AR(1) a=${targetParams.audioArCoef.toFixed(2)})`;
       }
-    }
-  }, [
-    activeAudioSource,
-    audioArCoef,
-    audioComparisonMode,
-    audioNoiseChoice,
-    audioNoiseMean,
-    audioNoiseStd,
-    effectiveSampleCount,
-    seedA,
-    seedB,
-  ]);
 
-  // Run worker computation whenever Audio Lab inputs change while Audio tab is active
+      try {
+        const [condA, condB] = await Promise.all([
+          runAudioNoiseAsync(source, {
+            distribution: distA,
+            mean: targetParams.audioNoiseMean,
+            noiseStd: targetParams.audioNoiseStd,
+            correlated: corrA,
+            correlationA: targetParams.audioArCoef,
+            seed: targetParams.seedA,
+            maxSamples,
+          }),
+          runAudioNoiseAsync(source, {
+            distribution: distB,
+            mean: targetParams.audioNoiseMean,
+            noiseStd: targetParams.audioNoiseStd,
+            correlated: corrB,
+            correlationA: targetParams.audioArCoef,
+            seed: seedForB,
+            maxSamples,
+          }),
+        ]);
+
+        const [cleanSpectrogram, condASpectrogram, condBSpectrogram] = await Promise.all([
+          runSpectrogramAsync(condA.cleanSamples, condA.sampleRate, 256, 128),
+          runSpectrogramAsync(condA.noisySamples, condA.sampleRate, 256, 128),
+          runSpectrogramAsync(condB.noisySamples, condB.sampleRate, 256, 128),
+        ]);
+
+        if (runSeqRef.current !== reqId) return;
+
+        setAudioBundle({
+          params: targetParams,
+          sourceLabel: source.label,
+          condA,
+          condB,
+          labelA,
+          labelB,
+          distA,
+          distB,
+          corrA,
+          corrB,
+          cleanSpectrogram,
+          condASpectrogram,
+          condBSpectrogram,
+        });
+        audioCtrl.finishAsyncRun(asyncToken, targetParams);
+      } catch (err) {
+        if (runSeqRef.current !== reqId) return;
+        audioCtrl.cancelAsyncRun();
+        setAudioWorkerError(
+          err instanceof Error ? err.message : 'Audio signal simulation failed.',
+        );
+      }
+    },
+    [audioCtrl, resolveAudioSource],
+  );
+
+  // When Auto-run is enabled and draft changes in Audio tab, execute automatically
   useEffect(() => {
-    if (appMode !== 'audio') return;
-    void executeAudioSimulation();
-  }, [appMode, executeAudioSimulation]);
+    if (appMode !== 'audio' || !audioCtrl.autoRun) return;
+    if (audioCtrl.executed === audioCtrl.draft) return;
+    void executeAudioSimulation(audioCtrl.draft);
+  }, [appMode, audioCtrl.autoRun, audioCtrl.draft, audioCtrl.executed, executeAudioSimulation]);
 
   const handleAudioFileSelected = async (file: File) => {
     setUploadLoading(true);
@@ -279,10 +353,16 @@ export const Investigator01: React.FC<Props> = ({
     try {
       const { audio, notice } = await decodeUploadedAudioFile(file);
       setUploadedAudio(audio);
-      setAudioSourceMode('uploaded');
-      setAudioSampleCount(audio.samples.length);
+      const nextParams: Inv1AudioParams = {
+        ...audioDraft,
+        audioSourceMode: 'uploaded',
+        audioSampleCount: audio.samples.length,
+        uploadVersion: audioDraft.uploadVersion + 1,
+      };
+      audioCtrl.updateDraft(nextParams);
       const baseSummary = `Loaded "${file.name}" (${audio.durationSec.toFixed(2)}s · ${audio.sampleRate} Hz mono · ${formatBytes(file.size)}).`;
       setUploadNotice(notice ? `${baseSummary} ${notice}` : baseSummary);
+      await executeAudioSimulation(nextParams, audio);
     } catch (err) {
       setUploadError(
         err instanceof Error ? err.message : 'Could not decode the selected audio file.',
@@ -292,78 +372,79 @@ export const Investigator01: React.FC<Props> = ({
     }
   };
 
-  const handleReset = () => {
-    setThMean(0);
-    setThVariance(1.0);
-    setThLength(400);
-    setSeedA(101);
-    setSeedB(202);
-    setThDist('gaussian');
+  const handleCancelOrRevertAudio = () => {
+    if (audioCtrl.status === 'running') {
+      runSeqRef.current += 1;
+      audioCtrl.cancelAsyncRun();
+    } else {
+      audioCtrl.cancelOrRevert();
+    }
+  };
 
-    setMedSamples(300);
-    setMedNoiseStd(0.18);
-    setMedOffset(0.0);
-    setMedCorrelated(false);
-    setMedComparisonMode('dist');
-    setMedDistA('gaussian');
-
-    setAudioSourceMode('harmonic');
-    setAudioDurationSec(DEFAULT_AUDIO_DURATION_SEC);
+  const handleRestoreAudioDefaults = () => {
     setUploadedAudio(null);
     setUploadError(null);
     setUploadNotice(null);
-    setAudioComparisonMode('dist');
-    setAudioNoiseChoice('gaussian');
-    setAudioArCoef(0.78);
-    setAudioNoiseStd(0.12);
-    setAudioNoiseMean(0.0);
-    setAudioSampleCount(Math.round(DEFAULT_AUDIO_SAMPLE_RATE * DEFAULT_AUDIO_DURATION_SEC));
     setWaveformView('full');
     setSpecCompareTarget('condA');
     setAudioWorkerError(null);
+    audioCtrl.restoreDefaults();
+    void executeAudioSimulation(DEFAULT_INV1_AUDIO, null);
   };
 
-  // Theoretical computations
+  const handleReset = () => {
+    thCtrl.restoreDefaults();
+    medCtrl.restoreDefaults();
+    handleRestoreAudioDefaults();
+  };
+
+  // Theoretical computations (strictly from thExec)
   const theoreticalData = useMemo(() => {
     const gSig = generateRandomSignal({
       distribution: 'gaussian',
-      length: thLength,
-      mean: thMean,
-      variance: thVariance,
-      seed: seedA,
+      length: thExec.thLength,
+      mean: thExec.thMean,
+      variance: thExec.thVariance,
+      seed: thExec.seedA,
     });
     const uSig = generateRandomSignal({
       distribution: 'uniform',
-      length: thLength,
-      mean: thMean,
-      variance: thVariance,
-      seed: seedA,
+      length: thExec.thLength,
+      mean: thExec.thMean,
+      variance: thExec.thVariance,
+      seed: thExec.seedA,
     });
     const r2Sig = generateRandomSignal({
-      distribution: thDist,
-      length: thLength,
-      mean: thMean,
-      variance: thVariance,
-      seed: seedB,
+      distribution: thExec.thDist,
+      length: thExec.thLength,
+      mean: thExec.thMean,
+      variance: thExec.thVariance,
+      seed: thExec.seedB,
     });
-    const primarySig = thDist === 'gaussian' ? gSig : uSig;
+    const primarySig = thExec.thDist === 'gaussian' ? gSig : uSig;
     const primaryStats = computeStatistics(primarySig);
     const secondStats = computeStatistics(r2Sig);
-    const histPrimary = computeNormalizedHistogram(primarySig, 24, thDist, thMean, thVariance);
-    const histAlt = computeNormalizedHistogram(
-      thDist === 'gaussian' ? uSig : gSig,
+    const histPrimary = computeNormalizedHistogram(
+      primarySig,
       24,
-      thDist === 'gaussian' ? 'uniform' : 'gaussian',
-      thMean,
-      thVariance,
+      thExec.thDist,
+      thExec.thMean,
+      thExec.thVariance,
+    );
+    const histAlt = computeNormalizedHistogram(
+      thExec.thDist === 'gaussian' ? uSig : gSig,
+      24,
+      thExec.thDist === 'gaussian' ? 'uniform' : 'gaussian',
+      thExec.thMean,
+      thExec.thVariance,
     );
 
     let diffSq = 0;
-    for (let i = 0; i < thLength; i++) {
+    for (let i = 0; i < thExec.thLength; i++) {
       const d = primarySig[i] - r2Sig[i];
       diffSq += d * d;
     }
-    const realizationRmsDiff = Math.sqrt(diffSq / thLength);
+    const realizationRmsDiff = Math.sqrt(diffSq / thExec.thLength);
 
     return {
       gSig,
@@ -376,61 +457,65 @@ export const Investigator01: React.FC<Props> = ({
       histAlt,
       realizationRmsDiff,
     };
-  }, [thLength, thMean, thVariance, seedA, seedB, thDist]);
+  }, [thExec]);
 
-  // Real-world Medical Sensor A vs B (preserved intact)
+  // Real-world Medical Sensor A vs B (strictly from medExec)
   const medicalData = useMemo(() => {
     const condA = simulateMedicalSensor({
-      noiseType: medDistA,
-      noiseStd: medNoiseStd,
-      dcOffset: medOffset,
-      numSamples: medSamples,
-      correlatedNoise: medCorrelated,
+      noiseType: medExec.medDistA,
+      noiseStd: medExec.medNoiseStd,
+      dcOffset: medExec.medOffset,
+      numSamples: medExec.medSamples,
+      correlatedNoise: medExec.medCorrelated,
       correlationA: 0.78,
-      seed: seedA,
+      seed: medExec.seedA,
     });
     const distB: NoiseDistribution =
-      medComparisonMode === 'dist' ? (medDistA === 'gaussian' ? 'uniform' : 'gaussian') : medDistA;
-    const seedForB = medComparisonMode === 'dist' ? seedA : seedB;
+      medExec.medComparisonMode === 'dist'
+        ? medExec.medDistA === 'gaussian'
+          ? 'uniform'
+          : 'gaussian'
+        : medExec.medDistA;
+    const seedForB = medExec.medComparisonMode === 'dist' ? medExec.seedA : medExec.seedB;
 
     const condB = simulateMedicalSensor({
       noiseType: distB,
-      noiseStd: medNoiseStd,
-      dcOffset: medOffset,
-      numSamples: medSamples,
-      correlatedNoise: medCorrelated,
+      noiseStd: medExec.medNoiseStd,
+      dcOffset: medExec.medOffset,
+      numSamples: medExec.medSamples,
+      correlatedNoise: medExec.medCorrelated,
       correlationA: 0.78,
       seed: seedForB,
     });
 
     let diffSq = 0;
-    for (let i = 0; i < medSamples; i++) {
+    for (let i = 0; i < medExec.medSamples; i++) {
       const d = condA.measured[i] - condB.measured[i];
       diffSq += d * d;
     }
-    const interRunRms = Math.sqrt(diffSq / medSamples);
+    const interRunRms = Math.sqrt(diffSq / medExec.medSamples);
 
     return {
       condA,
       condB,
       labelA:
-        medComparisonMode === 'dist'
-          ? `Cond A (${medDistA === 'gaussian' ? 'Gaussian' : 'Uniform'})`
-          : `Realization A (Seed ${seedA})`,
+        medExec.medComparisonMode === 'dist'
+          ? `Cond A (${medExec.medDistA === 'gaussian' ? 'Gaussian' : 'Uniform'})`
+          : `Realization A (Seed ${medExec.seedA})`,
       labelB:
-        medComparisonMode === 'dist'
+        medExec.medComparisonMode === 'dist'
           ? `Cond B (${distB === 'gaussian' ? 'Gaussian' : 'Uniform'})`
-          : `Realization B (Seed ${seedB})`,
+          : `Realization B (Seed ${medExec.seedB})`,
       interRunRms,
     };
-  }, [medDistA, medNoiseStd, medOffset, medSamples, medCorrelated, medComparisonMode, seedA, seedB]);
+  }, [medExec]);
 
-  // Memoized audio tracks so AudioPlayerBar doesn't recreate Object URLs on unrelated renders
+  // Memoized audio tracks tied strictly to executed audioBundle
   const audioTracks = useMemo<AudioTrackInput[]>(
     () => [
       {
         id: 'orig',
-        label: `Original (${activeAudioSource.label})`,
+        label: `Original (${audioBundle.sourceLabel})`,
         samples: audioBundle.condA.cleanSamples,
         sampleRate: audioBundle.condA.sampleRate,
         filename: 'inv01_original_audio.wav',
@@ -453,7 +538,7 @@ export const Investigator01: React.FC<Props> = ({
         accent: 'amber',
       },
     ],
-    [activeAudioSource.label, audioBundle],
+    [audioBundle],
   );
 
   // Waveform plot series (decimated <= 2,000 points or zoomed first 30 ms)
@@ -480,24 +565,86 @@ export const Investigator01: React.FC<Props> = ({
     };
   }, [audioBundle, waveformView]);
 
+  const handleExportTheoryJson = () => {
+    downloadBlob(
+      'inv01_theoretical_signal_generation.json',
+      new Blob(
+        [
+          JSON.stringify(
+            {
+              investigation: 'Investigator 01 — Theoretical Signal Generation',
+              runNumber: thCtrl.runNumber,
+              parameters: thExec,
+              results: {
+                seedAStats: theoreticalData.primaryStats,
+                seedBStats: theoreticalData.secondStats,
+                realizationRmsDiff: theoreticalData.realizationRmsDiff,
+              },
+            },
+            null,
+            2,
+          ),
+        ],
+        { type: 'application/json' },
+      ),
+    );
+  };
+
+  const handleExportMedicalJson = () => {
+    downloadBlob(
+      'inv01_medical_sensor_results.json',
+      new Blob(
+        [
+          JSON.stringify(
+            {
+              investigation: 'Investigator 01 — Medical Sensor Measurement',
+              runNumber: medCtrl.runNumber,
+              parameters: medExec,
+              results: {
+                conditionA: {
+                  label: medicalData.labelA,
+                  noiseStats: medicalData.condA.noiseStats,
+                  rmse: medicalData.condA.rmse,
+                  snrDb: medicalData.condA.snrDb,
+                },
+                conditionB: {
+                  label: medicalData.labelB,
+                  noiseStats: medicalData.condB.noiseStats,
+                  rmse: medicalData.condB.rmse,
+                  snrDb: medicalData.condB.snrDb,
+                },
+                interRunRms: medicalData.interRunRms,
+              },
+            },
+            null,
+            2,
+          ),
+        ],
+        { type: 'application/json' },
+      ),
+    );
+  };
+
   const handleExportAudioJson = () => {
+    const p = audioBundle.params;
     const payload = {
       investigation: 'Investigator 01 — Audio Signal Generation & Analysis',
+      runNumber: audioCtrl.runNumber,
       source: {
-        label: activeAudioSource.label,
+        label: audioBundle.sourceLabel,
         sampleRateHz: audioBundle.condA.sampleRate,
         analyzedSamples: audioBundle.condA.cleanSamples.length,
         durationSec: audioBundle.condA.durationSec,
       },
       parameters: {
-        comparisonMode: audioComparisonMode,
-        noiseChoice: audioNoiseChoice,
-        targetMean: audioNoiseMean,
-        targetStd: audioNoiseStd,
-        targetVariance: audioNoiseStd * audioNoiseStd,
-        ar1Coefficient: audioArCoef,
-        seedA,
-        seedB,
+        comparisonMode: p.audioComparisonMode,
+        noiseChoice: p.audioNoiseChoice,
+        targetMean: p.audioNoiseMean,
+        targetStd: p.audioNoiseStd,
+        targetVariance: p.audioNoiseStd * p.audioNoiseStd,
+        ar1Coefficient: p.audioArCoef,
+        seedA: p.seedA,
+        seedB: p.seedB,
       },
       results: {
         conditionA: {
@@ -524,7 +671,7 @@ export const Investigator01: React.FC<Props> = ({
     );
   };
 
-  // Numerical results table (switched per active application tab)
+  // Numerical results table (strictly reading executed states)
   const medicalNumericalRows: NumericalRow[] = [
     {
       metric: 'Noise Sample Mean',
@@ -535,14 +682,14 @@ export const Investigator01: React.FC<Props> = ({
     },
     {
       metric: 'Noise Unbiased Variance',
-      theoretical: (medNoiseStd * medNoiseStd).toFixed(4),
+      theoretical: (medExec.medNoiseStd * medExec.medNoiseStd).toFixed(4),
       conditionA: medicalData.condA.noiseStats.unbiasedVariance.toFixed(4),
       conditionB: medicalData.condB.noiseStats.unbiasedVariance.toFixed(4),
       unit: 'mV^2',
     },
     {
       metric: 'Total Sensor RMSE (vs Ref)',
-      theoretical: Math.hypot(medNoiseStd, medOffset).toFixed(4),
+      theoretical: Math.hypot(medExec.medNoiseStd, medExec.medOffset).toFixed(4),
       conditionA: medicalData.condA.rmse.toFixed(4),
       conditionB: medicalData.condB.rmse.toFixed(4),
       unit: 'mV',
@@ -550,9 +697,9 @@ export const Investigator01: React.FC<Props> = ({
     {
       metric: 'Measured Peak Deviation (Max |Noise|)',
       theoretical:
-        medDistA === 'uniform'
-          ? (Math.sqrt(3) * medNoiseStd).toFixed(4)
-          : `~${(3 * medNoiseStd).toFixed(4)}`,
+        medExec.medDistA === 'uniform'
+          ? (Math.sqrt(3) * medExec.medNoiseStd).toFixed(4)
+          : `~${(3 * medExec.medNoiseStd).toFixed(4)}`,
       conditionA: Math.max(
         Math.abs(medicalData.condA.noiseStats.min),
         Math.abs(medicalData.condA.noiseStats.max),
@@ -572,24 +719,25 @@ export const Investigator01: React.FC<Props> = ({
     },
   ];
 
+  const audioExec = audioBundle.params;
   const audioNumericalRows: NumericalRow[] = [
     {
       metric: 'Noise Sample Mean (vs Target mu)',
-      theoretical: audioNoiseMean.toFixed(4),
+      theoretical: audioExec.audioNoiseMean.toFixed(4),
       conditionA: audioBundle.condA.noiseStats.sampleMean.toFixed(4),
       conditionB: audioBundle.condB.noiseStats.sampleMean.toFixed(4),
       unit: 'FS',
     },
     {
       metric: 'Noise Unbiased Variance (vs Target sigma^2)',
-      theoretical: (audioNoiseStd * audioNoiseStd).toFixed(5),
+      theoretical: (audioExec.audioNoiseStd * audioExec.audioNoiseStd).toFixed(5),
       conditionA: audioBundle.condA.noiseStats.unbiasedVariance.toFixed(5),
       conditionB: audioBundle.condB.noiseStats.unbiasedVariance.toFixed(5),
       unit: 'FS^2',
     },
     {
       metric: 'Noise Sample Std Dev (vs Target sigma)',
-      theoretical: audioNoiseStd.toFixed(4),
+      theoretical: audioExec.audioNoiseStd.toFixed(4),
       conditionA: audioBundle.condA.noiseStats.sampleStd.toFixed(4),
       conditionB: audioBundle.condB.noiseStats.sampleStd.toFixed(4),
       unit: 'FS',
@@ -598,7 +746,7 @@ export const Investigator01: React.FC<Props> = ({
       metric: 'Lag-1 Temporal Noise Correlation rho[1]',
       theoretical:
         audioBundle.corrA || audioBundle.corrB
-          ? `${audioBundle.corrA ? audioArCoef.toFixed(2) : '0.00'} / ${audioBundle.corrB ? audioArCoef.toFixed(2) : '0.00'}`
+          ? `${audioBundle.corrA ? audioExec.audioArCoef.toFixed(2) : '0.00'} / ${audioBundle.corrB ? audioExec.audioArCoef.toFixed(2) : '0.00'}`
           : '0.000',
       conditionA: audioBundle.condA.lag1Correlation.toFixed(4),
       conditionB: audioBundle.condB.lag1Correlation.toFixed(4),
@@ -629,9 +777,9 @@ export const Investigator01: React.FC<Props> = ({
             <button
               key={d}
               type="button"
-              onClick={() => setThDist(d)}
+              onClick={() => thCtrl.updateDraft({ thDist: d })}
               className={`py-1.5 rounded text-xs font-medium capitalize transition-colors ${
-                thDist === d
+                thDraft.thDist === d
                   ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/40'
                   : 'text-slate-400 hover:text-slate-200'
               }`}
@@ -647,7 +795,7 @@ export const Investigator01: React.FC<Props> = ({
           <label htmlFor="inv1-mean" className="text-slate-300">
             Target Mean (mu)
           </label>
-          <span className="font-mono tabular-nums text-cyan-300">{thMean.toFixed(2)}</span>
+          <span className="font-mono tabular-nums text-cyan-300">{thDraft.thMean.toFixed(2)}</span>
         </div>
         <input
           id="inv1-mean"
@@ -655,8 +803,8 @@ export const Investigator01: React.FC<Props> = ({
           min={-3}
           max={3}
           step={0.25}
-          value={thMean}
-          onChange={(e) => setThMean(Number(e.target.value))}
+          value={thDraft.thMean}
+          onChange={(e) => thCtrl.updateDraft({ thMean: Number(e.target.value) })}
           className="w-full"
         />
       </div>
@@ -666,7 +814,9 @@ export const Investigator01: React.FC<Props> = ({
           <label htmlFor="inv1-var" className="text-slate-300">
             Target Variance (sigma^2)
           </label>
-          <span className="font-mono tabular-nums text-cyan-300">{thVariance.toFixed(2)}</span>
+          <span className="font-mono tabular-nums text-cyan-300">
+            {thDraft.thVariance.toFixed(2)}
+          </span>
         </div>
         <input
           id="inv1-var"
@@ -674,8 +824,8 @@ export const Investigator01: React.FC<Props> = ({
           min={0.25}
           max={4.0}
           step={0.25}
-          value={thVariance}
-          onChange={(e) => setThVariance(Number(e.target.value))}
+          value={thDraft.thVariance}
+          onChange={(e) => thCtrl.updateDraft({ thVariance: Number(e.target.value) })}
           className="w-full"
         />
       </div>
@@ -685,7 +835,7 @@ export const Investigator01: React.FC<Props> = ({
           <label htmlFor="inv1-len" className="text-slate-300">
             Sample Length (N)
           </label>
-          <span className="font-mono tabular-nums text-cyan-300">{thLength}</span>
+          <span className="font-mono tabular-nums text-cyan-300">{thDraft.thLength}</span>
         </div>
         <input
           id="inv1-len"
@@ -693,8 +843,8 @@ export const Investigator01: React.FC<Props> = ({
           min={100}
           max={2000}
           step={100}
-          value={thLength}
-          onChange={(e) => setThLength(Number(e.target.value))}
+          value={thDraft.thLength}
+          onChange={(e) => thCtrl.updateDraft({ thLength: Number(e.target.value) })}
           className="w-full"
         />
       </div>
@@ -707,8 +857,8 @@ export const Investigator01: React.FC<Props> = ({
           <input
             id="inv1-seeda"
             type="number"
-            value={seedA}
-            onChange={(e) => setSeedA(Number(e.target.value) || 1)}
+            value={thDraft.seedA}
+            onChange={(e) => thCtrl.updateDraft({ seedA: Number(e.target.value) || 1 })}
             className="w-full bg-[#080D18] border border-slate-700 rounded px-2.5 py-1.5 font-mono text-slate-100"
           />
         </div>
@@ -719,8 +869,8 @@ export const Investigator01: React.FC<Props> = ({
           <input
             id="inv1-seedb"
             type="number"
-            value={seedB}
-            onChange={(e) => setSeedB(Number(e.target.value) || 2)}
+            value={thDraft.seedB}
+            onChange={(e) => thCtrl.updateDraft({ seedB: Number(e.target.value) || 2 })}
             className="w-full bg-[#080D18] border border-slate-700 rounded px-2.5 py-1.5 font-mono text-slate-100"
           />
         </div>
@@ -748,25 +898,37 @@ export const Investigator01: React.FC<Props> = ({
           </span>
         </div>
       </div>
+
+      <ExperimentControlBar
+        status={thCtrl.status}
+        runNumber={thCtrl.runNumber}
+        isDirty={thCtrl.isDirty}
+        autoRun={thCtrl.autoRun}
+        onToggleAutoRun={thCtrl.setAutoRun}
+        onRun={thCtrl.runExperiment}
+        onCancel={thCtrl.cancelOrRevert}
+        onRestoreDefaults={thCtrl.restoreDefaults}
+        onExportJson={handleExportTheoryJson}
+      />
     </div>
   );
 
   const theoreticalPlots = (
     <div className="space-y-4">
       <LineSeriesPlot
-        title={`Two Independent ${thDist === 'gaussian' ? 'Gaussian' : 'Uniform'} Realizations (Seed ${seedA} vs Seed ${seedB})`}
+        title={`Two Independent ${thExec.thDist === 'gaussian' ? 'Gaussian' : 'Uniform'} Realizations (Seed ${thExec.seedA} vs Seed ${thExec.seedB})`}
         xLabel="Sample Index n"
         yLabel="Amplitude x[n]"
         series={[
           {
             id: 'seedA',
-            label: `Realization A (Seed ${seedA})`,
+            label: `Realization A (Seed ${thExec.seedA})`,
             color: '#06B6D4',
             points: theoreticalData.primarySig.slice(0, 160).map((y, x) => ({ x, y })),
           },
           {
             id: 'seedB',
-            label: `Realization B (Seed ${seedB})`,
+            label: `Realization B (Seed ${thExec.seedB})`,
             color: '#F59E0B',
             points: theoreticalData.r2Sig.slice(0, 160).map((y, x) => ({ x, y })),
           },
@@ -776,23 +938,24 @@ export const Investigator01: React.FC<Props> = ({
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         <HistogramPdfPlot
-          title={`Primary (${thDist === 'gaussian' ? 'Gaussian' : 'Uniform'}) Density`}
+          title={`Primary (${thExec.thDist === 'gaussian' ? 'Gaussian' : 'Uniform'}) Density`}
           xLabel="Value x"
           bins={theoreticalData.histPrimary.bins}
           pdfCurve={theoreticalData.histPrimary.pdfCurve}
           sampleMean={theoreticalData.primaryStats.sampleMean}
-          theoreticalMean={thMean}
+          theoreticalMean={thExec.thMean}
         />
         <HistogramPdfPlot
-          title={`Matched-Variance ${thDist === 'gaussian' ? 'Uniform' : 'Gaussian'} Density`}
+          title={`Matched-Variance ${thExec.thDist === 'gaussian' ? 'Uniform' : 'Gaussian'} Density`}
           xLabel="Value x"
           bins={theoreticalData.histAlt.bins}
           pdfCurve={theoreticalData.histAlt.pdfCurve}
           sampleMean={
-            computeStatistics(thDist === 'gaussian' ? theoreticalData.uSig : theoreticalData.gSig)
-              .sampleMean
+            computeStatistics(
+              thExec.thDist === 'gaussian' ? theoreticalData.uSig : theoreticalData.gSig,
+            ).sampleMean
           }
-          theoreticalMean={thMean}
+          theoreticalMean={thExec.thMean}
           barColor="#F59E0B"
           curveColor="#06B6D4"
         />
@@ -807,9 +970,9 @@ export const Investigator01: React.FC<Props> = ({
         <div className="grid grid-cols-2 gap-1.5 bg-[#080D18] p-1 rounded-md border border-slate-800">
           <button
             type="button"
-            onClick={() => setMedComparisonMode('dist')}
+            onClick={() => medCtrl.updateDraft({ medComparisonMode: 'dist' })}
             className={`py-1.5 px-2 rounded text-xs font-medium transition-colors ${
-              medComparisonMode === 'dist'
+              medDraft.medComparisonMode === 'dist'
                 ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/40'
                 : 'text-slate-400 hover:text-slate-200'
             }`}
@@ -818,9 +981,9 @@ export const Investigator01: React.FC<Props> = ({
           </button>
           <button
             type="button"
-            onClick={() => setMedComparisonMode('realization')}
+            onClick={() => medCtrl.updateDraft({ medComparisonMode: 'realization' })}
             className={`py-1.5 px-2 rounded text-xs font-medium transition-colors ${
-              medComparisonMode === 'realization'
+              medDraft.medComparisonMode === 'realization'
                 ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/40'
                 : 'text-slate-400 hover:text-slate-200'
             }`}
@@ -836,8 +999,10 @@ export const Investigator01: React.FC<Props> = ({
         </label>
         <select
           id="med-dist-select"
-          value={medDistA}
-          onChange={(e) => setMedDistA(e.target.value as NoiseDistribution)}
+          value={medDraft.medDistA}
+          onChange={(e) =>
+            medCtrl.updateDraft({ medDistA: e.target.value as NoiseDistribution })
+          }
           className="w-full bg-[#080D18] border border-slate-700 rounded px-2.5 py-1.5 text-slate-100"
         >
           <option value="gaussian">Gaussian Measurement Noise</option>
@@ -850,7 +1015,9 @@ export const Investigator01: React.FC<Props> = ({
           <label htmlFor="med-std" className="text-slate-300">
             Noise Intensity (sigma)
           </label>
-          <span className="font-mono tabular-nums text-cyan-300">{medNoiseStd.toFixed(2)} mV</span>
+          <span className="font-mono tabular-nums text-cyan-300">
+            {medDraft.medNoiseStd.toFixed(2)} mV
+          </span>
         </div>
         <input
           id="med-std"
@@ -858,8 +1025,8 @@ export const Investigator01: React.FC<Props> = ({
           min={0.02}
           max={0.6}
           step={0.02}
-          value={medNoiseStd}
-          onChange={(e) => setMedNoiseStd(Number(e.target.value))}
+          value={medDraft.medNoiseStd}
+          onChange={(e) => medCtrl.updateDraft({ medNoiseStd: Number(e.target.value) })}
           className="w-full"
         />
       </div>
@@ -869,7 +1036,9 @@ export const Investigator01: React.FC<Props> = ({
           <label htmlFor="med-offset" className="text-slate-300">
             Calibration DC Offset
           </label>
-          <span className="font-mono tabular-nums text-cyan-300">{medOffset.toFixed(2)} mV</span>
+          <span className="font-mono tabular-nums text-cyan-300">
+            {medDraft.medOffset.toFixed(2)} mV
+          </span>
         </div>
         <input
           id="med-offset"
@@ -877,8 +1046,8 @@ export const Investigator01: React.FC<Props> = ({
           min={-0.5}
           max={0.5}
           step={0.05}
-          value={medOffset}
-          onChange={(e) => setMedOffset(Number(e.target.value))}
+          value={medDraft.medOffset}
+          onChange={(e) => medCtrl.updateDraft({ medOffset: Number(e.target.value) })}
           className="w-full"
         />
       </div>
@@ -888,7 +1057,7 @@ export const Investigator01: React.FC<Props> = ({
           <label htmlFor="med-samples" className="text-slate-300">
             Sample Count (N)
           </label>
-          <span className="font-mono tabular-nums text-cyan-300">{medSamples}</span>
+          <span className="font-mono tabular-nums text-cyan-300">{medDraft.medSamples}</span>
         </div>
         <input
           id="med-samples"
@@ -896,21 +1065,60 @@ export const Investigator01: React.FC<Props> = ({
           min={100}
           max={1000}
           step={50}
-          value={medSamples}
-          onChange={(e) => setMedSamples(Number(e.target.value))}
+          value={medDraft.medSamples}
+          onChange={(e) => medCtrl.updateDraft({ medSamples: Number(e.target.value) })}
           className="w-full"
         />
+      </div>
+
+      <div className="grid grid-cols-2 gap-2.5">
+        <div className="space-y-1">
+          <label htmlFor="med-seeda" className="block text-slate-300">
+            Seed A
+          </label>
+          <input
+            id="med-seeda"
+            type="number"
+            value={medDraft.seedA}
+            onChange={(e) => medCtrl.updateDraft({ seedA: Number(e.target.value) || 1 })}
+            className="w-full bg-[#080D18] border border-slate-700 rounded px-2.5 py-1.5 font-mono text-slate-100"
+          />
+        </div>
+        <div className="space-y-1">
+          <label htmlFor="med-seedb" className="block text-slate-300">
+            Seed B
+          </label>
+          <input
+            id="med-seedb"
+            type="number"
+            value={medDraft.seedB}
+            onChange={(e) => medCtrl.updateDraft({ seedB: Number(e.target.value) || 2 })}
+            className="w-full bg-[#080D18] border border-slate-700 rounded px-2.5 py-1.5 font-mono text-slate-100"
+          />
+        </div>
       </div>
 
       <label className="flex items-center gap-2.5 pt-1 text-slate-200 cursor-pointer">
         <input
           type="checkbox"
-          checked={medCorrelated}
-          onChange={(e) => setMedCorrelated(e.target.checked)}
+          checked={medDraft.medCorrelated}
+          onChange={(e) => medCtrl.updateDraft({ medCorrelated: e.target.checked })}
           className="rounded border-slate-600 bg-slate-900"
         />
         <span>Use temporally correlated AR(1) sensor noise (a = 0.78)</span>
       </label>
+
+      <ExperimentControlBar
+        status={medCtrl.status}
+        runNumber={medCtrl.runNumber}
+        isDirty={medCtrl.isDirty}
+        autoRun={medCtrl.autoRun}
+        onToggleAutoRun={medCtrl.setAutoRun}
+        onRun={medCtrl.runExperiment}
+        onCancel={medCtrl.cancelOrRevert}
+        onRestoreDefaults={medCtrl.restoreDefaults}
+        onExportJson={handleExportMedicalJson}
+      />
     </div>
   );
 
@@ -985,15 +1193,14 @@ export const Investigator01: React.FC<Props> = ({
         </label>
         <select
           id="audio-source-select"
-          value={audioSourceMode}
+          value={audioDraft.audioSourceMode}
           onChange={(e) => {
             const val = e.target.value as AudioSourceMode;
-            setAudioSourceMode(val);
-            if (val === 'uploaded' && uploadedAudio) {
-              setAudioSampleCount(uploadedAudio.samples.length);
-            } else {
-              setAudioSampleCount(Math.round(DEFAULT_AUDIO_SAMPLE_RATE * audioDurationSec));
-            }
+            const nextSamples =
+              val === 'uploaded' && uploadedAudio
+                ? uploadedAudio.samples.length
+                : Math.round(DEFAULT_AUDIO_SAMPLE_RATE * audioDraft.audioDurationSec);
+            audioCtrl.updateDraft({ audioSourceMode: val, audioSampleCount: nextSamples });
           }}
           className="w-full bg-[#080D18] border border-slate-700 rounded px-2.5 py-1.5 text-slate-100"
         >
@@ -1007,14 +1214,14 @@ export const Investigator01: React.FC<Props> = ({
         </select>
       </div>
 
-      {audioSourceMode !== 'uploaded' && (
+      {audioDraft.audioSourceMode !== 'uploaded' && (
         <div className="space-y-1">
           <div className="flex justify-between">
             <label htmlFor="audio-duration" className="text-slate-300">
               Synthetic Clip Duration (16 kHz)
             </label>
             <span className="font-mono tabular-nums text-cyan-300">
-              {audioDurationSec.toFixed(1)} s
+              {audioDraft.audioDurationSec.toFixed(1)} s
             </span>
           </div>
           <input
@@ -1023,11 +1230,13 @@ export const Investigator01: React.FC<Props> = ({
             min={0.5}
             max={4.0}
             step={0.5}
-            value={audioDurationSec}
+            value={audioDraft.audioDurationSec}
             onChange={(e) => {
               const dur = Number(e.target.value);
-              setAudioDurationSec(dur);
-              setAudioSampleCount(Math.round(DEFAULT_AUDIO_SAMPLE_RATE * dur));
+              audioCtrl.updateDraft({
+                audioDurationSec: dur,
+                audioSampleCount: Math.round(DEFAULT_AUDIO_SAMPLE_RATE * dur),
+              });
             }}
             className="w-full"
           />
@@ -1057,9 +1266,9 @@ export const Investigator01: React.FC<Props> = ({
             <button
               key={mode.id}
               type="button"
-              onClick={() => setAudioComparisonMode(mode.id)}
+              onClick={() => audioCtrl.updateDraft({ audioComparisonMode: mode.id })}
               className={`py-1.5 px-1.5 rounded text-[11px] font-medium transition-colors whitespace-nowrap ${
-                audioComparisonMode === mode.id
+                audioDraft.audioComparisonMode === mode.id
                   ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/40'
                   : 'text-slate-400 hover:text-slate-200'
               }`}
@@ -1076,8 +1285,10 @@ export const Investigator01: React.FC<Props> = ({
         </label>
         <select
           id="audio-noise-model"
-          value={audioNoiseChoice}
-          onChange={(e) => setAudioNoiseChoice(e.target.value as AudioNoiseChoice)}
+          value={audioDraft.audioNoiseChoice}
+          onChange={(e) =>
+            audioCtrl.updateDraft({ audioNoiseChoice: e.target.value as AudioNoiseChoice })
+          }
           className="w-full bg-[#080D18] border border-slate-700 rounded px-2.5 py-1.5 text-slate-100"
         >
           <option value="gaussian">Gaussian Temporal Noise</option>
@@ -1086,14 +1297,15 @@ export const Investigator01: React.FC<Props> = ({
         </select>
       </div>
 
-      {(audioNoiseChoice === 'correlated' || audioComparisonMode === 'correlation') && (
+      {(audioDraft.audioNoiseChoice === 'correlated' ||
+        audioDraft.audioComparisonMode === 'correlation') && (
         <div className="space-y-1">
           <div className="flex justify-between">
             <label htmlFor="audio-ar-coef" className="text-slate-300">
               AR(1) Correlation Coefficient (a)
             </label>
             <span className="font-mono tabular-nums text-cyan-300">
-              {audioArCoef.toFixed(2)}
+              {audioDraft.audioArCoef.toFixed(2)}
             </span>
           </div>
           <input
@@ -1102,8 +1314,8 @@ export const Investigator01: React.FC<Props> = ({
             min={-0.9}
             max={0.9}
             step={0.05}
-            value={audioArCoef}
-            onChange={(e) => setAudioArCoef(Number(e.target.value))}
+            value={audioDraft.audioArCoef}
+            onChange={(e) => audioCtrl.updateDraft({ audioArCoef: Number(e.target.value) })}
             className="w-full"
           />
         </div>
@@ -1115,7 +1327,7 @@ export const Investigator01: React.FC<Props> = ({
             Noise Intensity (sigma)
           </label>
           <span className="font-mono tabular-nums text-cyan-300">
-            {audioNoiseStd.toFixed(2)} FS
+            {audioDraft.audioNoiseStd.toFixed(2)} FS
           </span>
         </div>
         <input
@@ -1124,8 +1336,8 @@ export const Investigator01: React.FC<Props> = ({
           min={0.0}
           max={0.45}
           step={0.01}
-          value={audioNoiseStd}
-          onChange={(e) => setAudioNoiseStd(Number(e.target.value))}
+          value={audioDraft.audioNoiseStd}
+          onChange={(e) => audioCtrl.updateDraft({ audioNoiseStd: Number(e.target.value) })}
           className="w-full"
         />
       </div>
@@ -1136,7 +1348,7 @@ export const Investigator01: React.FC<Props> = ({
             Noise Mean Bias (mu)
           </label>
           <span className="font-mono tabular-nums text-cyan-300">
-            {audioNoiseMean.toFixed(2)} FS
+            {audioDraft.audioNoiseMean.toFixed(2)} FS
           </span>
         </div>
         <input
@@ -1145,8 +1357,8 @@ export const Investigator01: React.FC<Props> = ({
           min={-0.2}
           max={0.2}
           step={0.02}
-          value={audioNoiseMean}
-          onChange={(e) => setAudioNoiseMean(Number(e.target.value))}
+          value={audioDraft.audioNoiseMean}
+          onChange={(e) => audioCtrl.updateDraft({ audioNoiseMean: Number(e.target.value) })}
           className="w-full"
         />
       </div>
@@ -1157,17 +1369,17 @@ export const Investigator01: React.FC<Props> = ({
             Analysis Sample Count (N)
           </label>
           <span className="font-mono tabular-nums text-cyan-300">
-            {effectiveSampleCount.toLocaleString()}
+            {draftEffectiveSampleCount.toLocaleString()}
           </span>
         </div>
         <input
           id="audio-sample-count"
           type="range"
-          min={Math.min(1000, activeAudioSource.samples.length)}
-          max={Math.min(activeAudioSource.samples.length, MEDIA_LIMITS.audio.maxSamples)}
-          step={Math.max(250, Math.floor(activeAudioSource.samples.length / 24))}
-          value={effectiveSampleCount}
-          onChange={(e) => setAudioSampleCount(Number(e.target.value))}
+          min={Math.min(1000, draftAudioSource.samples.length)}
+          max={Math.min(draftAudioSource.samples.length, MEDIA_LIMITS.audio.maxSamples)}
+          step={Math.max(250, Math.floor(draftAudioSource.samples.length / 24))}
+          value={draftEffectiveSampleCount}
+          onChange={(e) => audioCtrl.updateDraft({ audioSampleCount: Number(e.target.value) })}
           className="w-full"
         />
       </div>
@@ -1180,8 +1392,8 @@ export const Investigator01: React.FC<Props> = ({
           <input
             id="audio-seeda"
             type="number"
-            value={seedA}
-            onChange={(e) => setSeedA(Number(e.target.value) || 1)}
+            value={audioDraft.seedA}
+            onChange={(e) => audioCtrl.updateDraft({ seedA: Number(e.target.value) || 1 })}
             className="w-full bg-[#080D18] border border-slate-700 rounded px-2.5 py-1.5 font-mono text-slate-100"
           />
         </div>
@@ -1192,40 +1404,26 @@ export const Investigator01: React.FC<Props> = ({
           <input
             id="audio-seedb"
             type="number"
-            value={seedB}
-            onChange={(e) => setSeedB(Number(e.target.value) || 2)}
+            value={audioDraft.seedB}
+            onChange={(e) => audioCtrl.updateDraft({ seedB: Number(e.target.value) || 2 })}
             className="w-full bg-[#080D18] border border-slate-700 rounded px-2.5 py-1.5 font-mono text-slate-100"
           />
         </div>
       </div>
 
-      <div className="flex flex-wrap gap-2 pt-2 border-t border-slate-800">
-        <button
-          type="button"
-          onClick={() => void executeAudioSimulation()}
-          disabled={audioProcessing}
-          className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold text-slate-950 bg-cyan-400 rounded-md hover:bg-cyan-300 disabled:opacity-60 transition-colors whitespace-nowrap"
-        >
-          <Play className="w-3.5 h-3.5" aria-hidden="true" />
-          {audioProcessing ? 'Computing...' : 'Run Simulation'}
-        </button>
-        <button
-          type="button"
-          onClick={handleReset}
-          className="inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-200 bg-[#080D18] border border-slate-700 rounded-md hover:border-slate-500 transition-colors whitespace-nowrap"
-        >
-          <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
-          Reset
-        </button>
-        <button
-          type="button"
-          onClick={handleExportAudioJson}
-          className="inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-200 bg-[#080D18] border border-slate-700 rounded-md hover:border-slate-500 transition-colors whitespace-nowrap"
-        >
-          <Download className="w-3.5 h-3.5" aria-hidden="true" />
-          JSON
-        </button>
-      </div>
+      <ExperimentControlBar
+        status={audioCtrl.status}
+        runNumber={audioCtrl.runNumber}
+        isDirty={audioCtrl.isDirty}
+        autoRun={audioCtrl.autoRun}
+        onToggleAutoRun={audioCtrl.setAutoRun}
+        onRun={() => void executeAudioSimulation(audioDraft)}
+        onCancel={handleCancelOrRevertAudio}
+        onRestoreDefaults={handleRestoreAudioDefaults}
+        onExportJson={handleExportAudioJson}
+        canCancel={audioCtrl.status === 'running' || audioCtrl.isDirty}
+        runLabel="Run Audio Lab"
+      />
 
       {audioWorkerError && (
         <div
@@ -1240,10 +1438,8 @@ export const Investigator01: React.FC<Props> = ({
 
   const audioApplicationPlots = (
     <div className="space-y-4">
-      {/* Synchronized Audio Playback & WAV Downloads */}
       <AudioPlayerBar tracks={audioTracks} />
 
-      {/* Waveform View Switcher + Plots */}
       <div className="flex flex-wrap items-center justify-between gap-2 bg-[#080D18] border border-slate-800 rounded-lg px-3.5 py-2 text-xs">
         <span className="text-slate-300 font-medium">
           Waveform Resolution ({audioWaveforms.cleanPts.length.toLocaleString()} plotted pts max 2,000)
@@ -1275,7 +1471,7 @@ export const Investigator01: React.FC<Props> = ({
       </div>
 
       <LineSeriesPlot
-        title={`Original Clean Audio Waveform (${activeAudioSource.label})`}
+        title={`Original Clean Audio Waveform (${audioBundle.sourceLabel})`}
         xLabel="Time (s)"
         yLabel="Amplitude (FS)"
         height={200}
@@ -1324,7 +1520,6 @@ export const Investigator01: React.FC<Props> = ({
         testId="inv1-audio-noisy-waveform"
       />
 
-      {/* Amplitude Distribution Histograms + Analytical PDF */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         <HistogramPdfPlot
           title={`${audioBundle.labelA} Noise Amplitude Distribution`}
@@ -1332,7 +1527,7 @@ export const Investigator01: React.FC<Props> = ({
           bins={audioBundle.condA.histogram.bins}
           pdfCurve={audioBundle.condA.histogram.pdfCurve}
           sampleMean={audioBundle.condA.noiseStats.sampleMean}
-          theoreticalMean={audioNoiseMean}
+          theoreticalMean={audioExec.audioNoiseMean}
           testId="inv1-audio-hist-a"
         />
         <HistogramPdfPlot
@@ -1341,14 +1536,13 @@ export const Investigator01: React.FC<Props> = ({
           bins={audioBundle.condB.histogram.bins}
           pdfCurve={audioBundle.condB.histogram.pdfCurve}
           sampleMean={audioBundle.condB.noiseStats.sampleMean}
-          theoreticalMean={audioNoiseMean}
+          theoreticalMean={audioExec.audioNoiseMean}
           barColor="#F59E0B"
           curveColor="#06B6D4"
           testId="inv1-audio-hist-b"
         />
       </div>
 
-      {/* STFT Spectrogram Comparison */}
       <div className="space-y-2">
         <div className="flex flex-wrap items-center justify-between gap-2 bg-[#080D18] border border-slate-800 rounded-lg px-3.5 py-2 text-xs">
           <span className="text-slate-300 font-medium">
@@ -1448,6 +1642,23 @@ export const Investigator01: React.FC<Props> = ({
     </div>
   );
 
+  const activeAppBanner =
+    appMode === 'medical'
+      ? medCtrl.isDirty && (
+          <PendingResultsBanner
+            runNumber={medCtrl.runNumber}
+            onRun={medCtrl.runExperiment}
+            onRevert={medCtrl.cancelOrRevert}
+          />
+        )
+      : audioCtrl.isDirty && (
+          <PendingResultsBanner
+            runNumber={audioCtrl.runNumber}
+            onRun={() => void executeAudioSimulation(audioDraft)}
+            onRevert={handleCancelOrRevertAudio}
+          />
+        );
+
   return (
     <InvestigatorLayout
       spec={spec}
@@ -1461,16 +1672,24 @@ export const Investigator01: React.FC<Props> = ({
           : 'Audio analysis processes mono signals up to 8 s and 24 kHz (max 20 MB upload) without modifying the original source audio buffer. Medical Sensor Measurement remains available via Tab 1.'
       }
       applicationTitleOverride={
-        appMode === 'medical'
-          ? spec.applicationTitle
-          : 'Audio Signal Generation & Analysis'
+        appMode === 'medical' ? spec.applicationTitle : 'Audio Signal Generation & Analysis'
       }
       applicationHeaderSlot={switcherHeader}
       theoreticalControls={theoreticalControls}
+      theoreticalBanner={
+        thCtrl.isDirty ? (
+          <PendingResultsBanner
+            runNumber={thCtrl.runNumber}
+            onRun={thCtrl.runExperiment}
+            onRevert={thCtrl.cancelOrRevert}
+          />
+        ) : undefined
+      }
       theoreticalPlots={theoreticalPlots}
       applicationControls={
         appMode === 'medical' ? medicalApplicationControls : audioApplicationControls
       }
+      applicationBanner={activeAppBanner || undefined}
       applicationPlots={
         appMode === 'medical' ? medicalApplicationPlots : audioApplicationPlots
       }
@@ -1481,11 +1700,11 @@ export const Investigator01: React.FC<Props> = ({
         appMode === 'medical'
           ? {
               whatChanged:
-                medComparisonMode === 'dist'
-                  ? `Condition A applies ${medDistA} noise (sigma = ${medNoiseStd.toFixed(2)} mV) while Condition B applies ${medDistA === 'gaussian' ? 'uniform' : 'gaussian'} noise at identical variance (${(medNoiseStd * medNoiseStd).toFixed(4)} mV^2).`
-                  : `Both conditions draw from ${medDistA} noise with identical mean and variance, changing only the random seed (${seedA} vs ${seedB}).`,
+                medExec.medComparisonMode === 'dist'
+                  ? `Condition A applies ${medExec.medDistA} noise (sigma = ${medExec.medNoiseStd.toFixed(2)} mV) while Condition B applies ${medExec.medDistA === 'gaussian' ? 'uniform' : 'gaussian'} noise at identical variance (${(medExec.medNoiseStd * medExec.medNoiseStd).toFixed(4)} mV^2).`
+                  : `Both conditions draw from ${medExec.medDistA} noise with identical mean and variance, changing only the random seed (${medExec.seedA} vs ${medExec.seedB}).`,
               whyItChanged:
-                medComparisonMode === 'dist'
+                medExec.medComparisonMode === 'dist'
                   ? 'Gaussian noise allows unbounded tail spikes whereas Uniform noise caps amplitude strictly at +/- sqrt(3)*sigma.'
                   : 'Each seed initializes an independent pseudorandom trajectory, producing an inter-realization RMS difference of ' +
                     medicalData.interRunRms.toFixed(4) +
@@ -1497,15 +1716,15 @@ export const Investigator01: React.FC<Props> = ({
             }
           : {
               whatChanged:
-                audioComparisonMode === 'dist'
-                  ? `Condition A injects ${audioBundle.distA} temporal noise (mu = ${audioNoiseMean.toFixed(2)}, sigma = ${audioNoiseStd.toFixed(2)}) into "${activeAudioSource.label}" while Condition B injects ${audioBundle.distB} noise with matched theoretical moments.`
-                  : audioComparisonMode === 'realization'
-                    ? `Both conditions inject ${audioNoiseChoice} noise into "${activeAudioSource.label}" with identical target mean (${audioNoiseMean.toFixed(2)}) and std (${audioNoiseStd.toFixed(2)}), changing only the PRNG seed (${seedA} vs ${seedB}).`
-                    : `Condition A injects memoryless white ${audioBundle.distA} noise while Condition B injects temporally correlated AR(1) noise (a = ${audioArCoef.toFixed(2)}) at matched marginal variance (${(audioNoiseStd * audioNoiseStd).toFixed(5)}).`,
+                audioExec.audioComparisonMode === 'dist'
+                  ? `Condition A injects ${audioBundle.distA} temporal noise (mu = ${audioExec.audioNoiseMean.toFixed(2)}, sigma = ${audioExec.audioNoiseStd.toFixed(2)}) into "${audioBundle.sourceLabel}" while Condition B injects ${audioBundle.distB} noise with matched theoretical moments.`
+                  : audioExec.audioComparisonMode === 'realization'
+                    ? `Both conditions inject ${audioExec.audioNoiseChoice} noise into "${audioBundle.sourceLabel}" with identical target mean (${audioExec.audioNoiseMean.toFixed(2)}) and std (${audioExec.audioNoiseStd.toFixed(2)}), changing only the PRNG seed (${audioExec.seedA} vs ${audioExec.seedB}).`
+                    : `Condition A injects memoryless white ${audioBundle.distA} noise while Condition B injects temporally correlated AR(1) noise (a = ${audioExec.audioArCoef.toFixed(2)}) at matched marginal variance (${(audioExec.audioNoiseStd * audioExec.audioNoiseStd).toFixed(5)}).`,
               whyItChanged:
-                audioComparisonMode === 'dist'
+                audioExec.audioComparisonMode === 'dist'
                   ? 'Gaussian noise spreads extreme amplitude spikes into unbounded tails, whereas Uniform noise confines every perturbation strictly to [mu - sqrt(3)*sigma, mu + sqrt(3)*sigma].'
-                  : audioComparisonMode === 'realization'
+                  : audioExec.audioComparisonMode === 'realization'
                     ? 'Deterministic seeded draws guarantee reproducible results for each seed, while independent seeds yield distinct instantaneous noise waveforms around the same statistical distribution.'
                     : 'AR(1) filtering concentrates noise energy across adjacent samples (measured lag-1 rho = ' +
                       audioBundle.condB.lag1Correlation.toFixed(3) +
@@ -1520,10 +1739,10 @@ export const Investigator01: React.FC<Props> = ({
       }
       interpretationText={
         appMode === 'medical'
-          ? `With N = ${medSamples} samples and sigma = ${medNoiseStd.toFixed(2)} mV, Condition A measured noise variance = ${medicalData.condA.noiseStats.unbiasedVariance.toFixed(4)} mV^2 (RMSE = ${medicalData.condA.rmse.toFixed(4)} mV, SNR = ${medicalData.condA.snrDb.toFixed(2)} dB), while Condition B measured variance = ${medicalData.condB.noiseStats.unbiasedVariance.toFixed(4)} mV^2 (RMSE = ${medicalData.condB.rmse.toFixed(4)} mV). Notice that the observed peak noise deviation in Gaussian mode routinely exceeds the Uniform cap of +/- ${(Math.sqrt(3) * medNoiseStd).toFixed(3)} mV.`
-          : `Analyzing N = ${audioBundle.condA.cleanSamples.length.toLocaleString()} mono samples (${audioBundle.condA.sampleRate} Hz) of "${activeAudioSource.label}": Condition A achieved sample noise mean = ${audioBundle.condA.noiseStats.sampleMean.toFixed(4)}, unbiased variance = ${audioBundle.condA.noiseStats.unbiasedVariance.toFixed(5)}, and measured SNR = ${formatSnrDb(audioBundle.condA.snrDb)} dB (expected ${formatSnrDb(audioBundle.condA.expectedSnrDb)} dB). Condition B achieved sample mean = ${audioBundle.condB.noiseStats.sampleMean.toFixed(4)}, variance = ${audioBundle.condB.noiseStats.unbiasedVariance.toFixed(5)}, and measured SNR = ${formatSnrDb(audioBundle.condB.snrDb)} dB.`
+          ? `With N = ${medExec.medSamples} samples and sigma = ${medExec.medNoiseStd.toFixed(2)} mV, Condition A measured noise variance = ${medicalData.condA.noiseStats.unbiasedVariance.toFixed(4)} mV^2 (RMSE = ${medicalData.condA.rmse.toFixed(4)} mV, SNR = ${medicalData.condA.snrDb.toFixed(2)} dB), while Condition B measured variance = ${medicalData.condB.noiseStats.unbiasedVariance.toFixed(4)} mV^2 (RMSE = ${medicalData.condB.rmse.toFixed(4)} mV). Notice that the observed peak noise deviation in Gaussian mode routinely exceeds the Uniform cap of +/- ${(Math.sqrt(3) * medExec.medNoiseStd).toFixed(3)} mV.`
+          : `Analyzing N = ${audioBundle.condA.cleanSamples.length.toLocaleString()} mono samples (${audioBundle.condA.sampleRate} Hz) of "${audioBundle.sourceLabel}": Condition A achieved sample noise mean = ${audioBundle.condA.noiseStats.sampleMean.toFixed(4)}, unbiased variance = ${audioBundle.condA.noiseStats.unbiasedVariance.toFixed(5)}, and measured SNR = ${formatSnrDb(audioBundle.condA.snrDb)} dB (expected ${formatSnrDb(audioBundle.condA.expectedSnrDb)} dB). Condition B achieved sample mean = ${audioBundle.condB.noiseStats.sampleMean.toFixed(4)}, variance = ${audioBundle.condB.noiseStats.unbiasedVariance.toFixed(5)}, and measured SNR = ${formatSnrDb(audioBundle.condB.snrDb)} dB.`
       }
-      directAnswerText={`Gaussian and uniform signals with matched mean (${thMean.toFixed(2)}) and variance (${thVariance.toFixed(2)}) differ in probability density shape and tail support: Gaussian noise concentrates near the mean with unbounded tails, while Uniform noise spreads density flatly over [mu - sqrt(3)*sigma, mu + sqrt(3)*sigma]. Two realizations from the same distribution produce distinct waveforms (measured sample-by-sample RMS difference = ${theoreticalData.realizationRmsDiff.toFixed(3)}) because a distribution specifies the ensemble probability law rather than a deterministic sample sequence.`}
+      directAnswerText={`Gaussian and uniform signals with matched mean (${thExec.thMean.toFixed(2)}) and variance (${thExec.thVariance.toFixed(2)}) differ in probability density shape and tail support: Gaussian noise concentrates near the mean with unbounded tails, while Uniform noise spreads density flatly over [mu - sqrt(3)*sigma, mu + sqrt(3)*sigma]. Two realizations from the same distribution produce distinct waveforms (measured sample-by-sample RMS difference = ${theoreticalData.realizationRmsDiff.toFixed(3)}) because a distribution specifies the ensemble probability law rather than a deterministic sample sequence.`}
     />
   );
 };

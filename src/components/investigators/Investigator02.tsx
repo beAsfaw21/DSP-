@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Download, Play, RotateCcw } from 'lucide-react';
+import { Download } from 'lucide-react';
 import { simulateTemperatureMonitoring, TempRegime } from '../../applications/models';
 import { InvestigatorSpec } from '../../data/investigators';
 import {
@@ -19,12 +19,14 @@ import {
   SyntheticImagePreset,
 } from '../../dsp/multimedia';
 import { runImageNoiseAsync } from '../../dsp/multimediaClient';
+import { useExperimentState } from '../../hooks/useExperimentState';
 import {
   canvasRgbaToPngBlob,
   decodeUploadedImageFile,
   downloadBlob,
   formatBytes,
 } from '../../utils/mediaBrowser';
+import { ExperimentControlBar, PendingResultsBanner } from '../ExperimentControlBar';
 import { InvestigatorLayout, NumericalRow } from '../InvestigatorLayout';
 import { ImageCanvasPair } from '../multimedia/ImageCanvasPair';
 import { MediaUploadDropzone } from '../multimedia/MediaUploadDropzone';
@@ -49,7 +51,41 @@ interface UploadedImageMeta {
   sizeBytes: number;
 }
 
+interface Inv2TheoryParams {
+  thDist: NoiseDistribution;
+  thMean: number;
+  thVariance: number;
+  thN: number;
+  thSeed: number;
+}
+
+interface Inv2TempParams {
+  regimeA: TempRegime;
+  regimeB: TempRegime;
+  nominalTempC: number;
+  noiseStd: number;
+  sensorOffset: number;
+  shortWindowN: number;
+  longWindowN: number;
+  compareMode: 'regime' | 'window';
+}
+
+interface Inv2ImgParams {
+  imgSourceMode: ImageSourceMode;
+  imgCompareMode: ImageComparisonMode;
+  imgDistA: NoiseDistribution;
+  imgNoiseStdA: number;
+  imgNoiseStdB: number;
+  imgNoiseMean: number;
+  imgSeedA: number;
+  imgSeedB: number;
+  uploadVersion: number;
+}
+
 interface ImageSimulationBundle {
+  params: Inv2ImgParams;
+  sourceLabel: string;
+  origRgba: Uint8ClampedArray;
   width: number;
   height: number;
   condA: ImageNoiseResult;
@@ -62,7 +98,39 @@ interface ImageSimulationBundle {
   stdB: number;
   seedA: number;
   seedB: number;
+  uploadedMetaSnapshot: UploadedImageMeta | null;
 }
+
+const DEFAULT_INV2_THEORY: Inv2TheoryParams = {
+  thDist: 'gaussian',
+  thMean: 10.0,
+  thVariance: 2.0,
+  thN: 1000,
+  thSeed: 303,
+};
+
+const DEFAULT_INV2_TEMP: Inv2TempParams = {
+  regimeA: 'stable',
+  regimeB: 'step_change',
+  nominalTempC: 75.0,
+  noiseStd: 0.75,
+  sensorOffset: 0.0,
+  shortWindowN: 100,
+  longWindowN: 1000,
+  compareMode: 'regime',
+};
+
+const DEFAULT_INV2_IMG: Inv2ImgParams = {
+  imgSourceMode: 'calibration_chart',
+  imgCompareMode: 'dist',
+  imgDistA: 'gaussian',
+  imgNoiseStdA: 18,
+  imgNoiseStdB: 36,
+  imgNoiseMean: 0,
+  imgSeedA: 404,
+  imgSeedB: 505,
+  uploadVersion: 0,
+};
 
 const REGIME_LABELS: Record<TempRegime, string> = {
   stable: 'Stable Operating Condition',
@@ -79,56 +147,51 @@ export const Investigator02: React.FC<Props> = ({
 }) => {
   const [appMode, setAppMode] = useState<ApplicationMode>('temperature');
 
-  // Theoretical experiment
-  const [thDist, setThDist] = useState<NoiseDistribution>('gaussian');
-  const [thMean, setThMean] = useState(10.0);
-  const [thVariance, setThVariance] = useState(2.0);
-  const [thN, setThN] = useState(1000);
-  const [thSeed, setThSeed] = useState(303);
+  const thCtrl = useExperimentState<Inv2TheoryParams>(DEFAULT_INV2_THEORY, false);
+  const tempCtrl = useExperimentState<Inv2TempParams>(DEFAULT_INV2_TEMP, false);
+  const imgCtrl = useExperimentState<Inv2ImgParams>(DEFAULT_INV2_IMG, false);
 
-  // Industrial Temperature Monitoring Simulator
-  const [regimeA, setRegimeA] = useState<TempRegime>('stable');
-  const [regimeB, setRegimeB] = useState<TempRegime>('step_change');
-  const [nominalTempC, setNominalTempC] = useState(75.0);
-  const [noiseStd, setNoiseStd] = useState(0.75);
-  const [sensorOffset, setSensorOffset] = useState(0.0);
-  const [shortWindowN, setShortWindowN] = useState(100);
-  const [longWindowN, setLongWindowN] = useState(1000);
-  const [compareMode, setCompareMode] = useState<'regime' | 'window'>('regime');
+  const thDraft = thCtrl.draft;
+  const thExec = thCtrl.executed;
+  const tempDraft = tempCtrl.draft;
+  const tempExec = tempCtrl.executed;
+  const imgDraft = imgCtrl.draft;
 
-  // Image Noise Laboratory state
-  const [imgSourceMode, setImgSourceMode] = useState<ImageSourceMode>('calibration_chart');
+  // Image upload state
   const [uploadedMeta, setUploadedMeta] = useState<UploadedImageMeta | null>(null);
   const [imgUploadLoading, setImgUploadLoading] = useState(false);
   const [imgUploadError, setImgUploadError] = useState<string | null>(null);
   const [imgUploadNotice, setImgUploadNotice] = useState<string | null>(null);
-
-  const [imgCompareMode, setImgCompareMode] = useState<ImageComparisonMode>('dist');
-  const [imgDistA, setImgDistA] = useState<NoiseDistribution>('gaussian');
-  const [imgNoiseStdA, setImgNoiseStdA] = useState(18);
-  const [imgNoiseStdB, setImgNoiseStdB] = useState(36);
-  const [imgNoiseMean, setImgNoiseMean] = useState(0);
-  const [imgSeedA, setImgSeedA] = useState(404);
-  const [imgSeedB, setImgSeedB] = useState(505);
-  const [imgProcessing, setImgProcessing] = useState(false);
   const [imgWorkerError, setImgWorkerError] = useState<string | null>(null);
 
-  // Active immutable source image
-  const activeImageSource = useMemo<ImageBufferData>(() => {
-    if (imgSourceMode === 'uploaded' && uploadedMeta) {
-      return uploadedMeta.image;
-    }
-    const preset: SyntheticImagePreset =
-      imgSourceMode === 'uploaded' ? 'calibration_chart' : imgSourceMode;
-    const size = preset === 'constant_gray' ? 128 : 256;
-    return generateSyntheticTestImage(size, size, preset);
-  }, [imgSourceMode, uploadedMeta]);
+  const resolveImageSource = useCallback(
+    (params: Inv2ImgParams, metaOverride?: UploadedImageMeta | null): ImageBufferData => {
+      const meta = metaOverride !== undefined ? metaOverride : uploadedMeta;
+      if (params.imgSourceMode === 'uploaded' && meta) {
+        return meta.image;
+      }
+      const preset: SyntheticImagePreset =
+        params.imgSourceMode === 'uploaded' ? 'calibration_chart' : params.imgSourceMode;
+      const size = preset === 'constant_gray' ? 128 : 256;
+      return generateSyntheticTestImage(size, size, preset);
+    },
+    [uploadedMeta],
+  );
+
+  // Active draft source preview metadata (for control panel display)
+  const draftImageSource = useMemo(
+    () => resolveImageSource(imgDraft),
+    [imgDraft, resolveImageSource],
+  );
 
   const [imgBundle, setImgBundle] = useState<ImageSimulationBundle>(() => {
     const initImg = generateSyntheticTestImage(256, 256, 'calibration_chart');
     const condA = applyImageNoise(initImg, 'gaussian', 18, 404, 0);
     const condB = applyImageNoise(initImg, 'uniform', 18, 404, 0);
     return {
+      params: DEFAULT_INV2_IMG,
+      sourceLabel: initImg.label,
+      origRgba: initImg.rgba,
       width: initImg.width,
       height: initImg.height,
       condA,
@@ -141,85 +204,87 @@ export const Investigator02: React.FC<Props> = ({
       stdB: 18,
       seedA: 404,
       seedB: 404,
+      uploadedMetaSnapshot: null,
     };
   });
 
   const runSeqRef = useRef(0);
 
-  const executeImageSimulation = useCallback(async () => {
-    const reqId = ++runSeqRef.current;
-    setImgProcessing(true);
-    setImgWorkerError(null);
+  const executeImageSimulation = useCallback(
+    async (targetParams: Inv2ImgParams, metaOverride?: UploadedImageMeta | null) => {
+      const reqId = ++runSeqRef.current;
+      const asyncToken = imgCtrl.beginAsyncRun();
+      setImgWorkerError(null);
 
-    let distA: NoiseDistribution = imgDistA;
-    let distB: NoiseDistribution = imgDistA;
-    let stdA = imgNoiseStdA;
-    let stdB = imgNoiseStdA;
-    let seedA = imgSeedA;
-    let seedB = imgSeedA;
-    let labelA = '';
-    let labelB = '';
+      let distA: NoiseDistribution = targetParams.imgDistA;
+      let distB: NoiseDistribution = targetParams.imgDistA;
+      const stdA = targetParams.imgNoiseStdA;
+      let stdB = targetParams.imgNoiseStdA;
+      const seedA = targetParams.imgSeedA;
+      let seedB = targetParams.imgSeedA;
+      let labelA = '';
+      let labelB = '';
 
-    if (imgCompareMode === 'dist') {
-      distB = imgDistA === 'gaussian' ? 'uniform' : 'gaussian';
-      labelA = `Cond A (${distA === 'gaussian' ? 'Gaussian' : 'Uniform'})`;
-      labelB = `Cond B (${distB === 'gaussian' ? 'Gaussian' : 'Uniform'})`;
-    } else if (imgCompareMode === 'seed') {
-      seedB = imgSeedB;
-      labelA = `Cond A (Seed ${seedA})`;
-      labelB = `Cond B (Seed ${seedB})`;
-    } else {
-      stdB = imgNoiseStdB;
-      labelA = `Cond A (sigma=${stdA})`;
-      labelB = `Cond B (sigma=${stdB})`;
-    }
-
-    const sourceSnapshot = activeImageSource;
-    try {
-      const [condA, condB] = await Promise.all([
-        runImageNoiseAsync(sourceSnapshot, distA, stdA, seedA, imgNoiseMean),
-        runImageNoiseAsync(sourceSnapshot, distB, stdB, seedB, imgNoiseMean),
-      ]);
-      if (runSeqRef.current !== reqId) return;
-      setImgBundle({
-        width: sourceSnapshot.width,
-        height: sourceSnapshot.height,
-        condA,
-        condB,
-        labelA,
-        labelB,
-        distA,
-        distB,
-        stdA,
-        stdB,
-        seedA,
-        seedB,
-      });
-    } catch (err) {
-      if (runSeqRef.current !== reqId) return;
-      setImgWorkerError(
-        err instanceof Error ? err.message : 'Spatial image noise processing failed.',
-      );
-    } finally {
-      if (runSeqRef.current === reqId) {
-        setImgProcessing(false);
+      if (targetParams.imgCompareMode === 'dist') {
+        distB = targetParams.imgDistA === 'gaussian' ? 'uniform' : 'gaussian';
+        labelA = `Cond A (${distA === 'gaussian' ? 'Gaussian' : 'Uniform'})`;
+        labelB = `Cond B (${distB === 'gaussian' ? 'Gaussian' : 'Uniform'})`;
+      } else if (targetParams.imgCompareMode === 'seed') {
+        seedB = targetParams.imgSeedB;
+        labelA = `Cond A (Seed ${seedA})`;
+        labelB = `Cond B (Seed ${seedB})`;
+      } else {
+        stdB = targetParams.imgNoiseStdB;
+        labelA = `Cond A (sigma=${stdA})`;
+        labelB = `Cond B (sigma=${stdB})`;
       }
-    }
-  }, [
-    activeImageSource,
-    imgCompareMode,
-    imgDistA,
-    imgNoiseMean,
-    imgNoiseStdA,
-    imgNoiseStdB,
-    imgSeedA,
-    imgSeedB,
-  ]);
 
+      const metaSnapshot = metaOverride !== undefined ? metaOverride : uploadedMeta;
+      const sourceSnapshot = resolveImageSource(targetParams, metaSnapshot);
+
+      try {
+        const [condA, condB] = await Promise.all([
+          runImageNoiseAsync(sourceSnapshot, distA, stdA, seedA, targetParams.imgNoiseMean),
+          runImageNoiseAsync(sourceSnapshot, distB, stdB, seedB, targetParams.imgNoiseMean),
+        ]);
+        if (runSeqRef.current !== reqId) return;
+        setImgBundle({
+          params: targetParams,
+          sourceLabel: sourceSnapshot.label,
+          origRgba: sourceSnapshot.rgba,
+          width: sourceSnapshot.width,
+          height: sourceSnapshot.height,
+          condA,
+          condB,
+          labelA,
+          labelB,
+          distA,
+          distB,
+          stdA,
+          stdB,
+          seedA,
+          seedB,
+          uploadedMetaSnapshot:
+            targetParams.imgSourceMode === 'uploaded' ? metaSnapshot : null,
+        });
+        imgCtrl.finishAsyncRun(asyncToken, targetParams);
+      } catch (err) {
+        if (runSeqRef.current !== reqId) return;
+        imgCtrl.cancelAsyncRun();
+        setImgWorkerError(
+          err instanceof Error ? err.message : 'Spatial image noise processing failed.',
+        );
+      }
+    },
+    [imgCtrl, resolveImageSource, uploadedMeta],
+  );
+
+  // Auto-run when Image tab active and Auto-run toggle is enabled
   useEffect(() => {
-    if (appMode !== 'image') return;
-    void executeImageSimulation();
-  }, [appMode, executeImageSimulation]);
+    if (appMode !== 'image' || !imgCtrl.autoRun) return;
+    if (imgCtrl.executed === imgCtrl.draft) return;
+    void executeImageSimulation(imgCtrl.draft);
+  }, [appMode, imgCtrl.autoRun, imgCtrl.draft, imgCtrl.executed, executeImageSimulation]);
 
   const handleImageFileSelected = async (file: File) => {
     setImgUploadLoading(true);
@@ -227,16 +292,23 @@ export const Investigator02: React.FC<Props> = ({
     setImgUploadNotice(null);
     try {
       const decoded = await decodeUploadedImageFile(file);
-      setUploadedMeta({
+      const nextMeta: UploadedImageMeta = {
         image: decoded.image,
         originalWidth: decoded.originalWidth,
         originalHeight: decoded.originalHeight,
         resized: decoded.resized,
         sizeBytes: file.size,
-      });
-      setImgSourceMode('uploaded');
+      };
+      setUploadedMeta(nextMeta);
+      const nextParams: Inv2ImgParams = {
+        ...imgDraft,
+        imgSourceMode: 'uploaded',
+        uploadVersion: imgDraft.uploadVersion + 1,
+      };
+      imgCtrl.updateDraft(nextParams);
       const baseSummary = `Loaded "${file.name}" (${decoded.image.width}×${decoded.image.height} px · ${formatBytes(file.size)}).`;
       setImgUploadNotice(decoded.notice ? `${baseSummary} ${decoded.notice}` : baseSummary);
+      await executeImageSimulation(nextParams, nextMeta);
     } catch (err) {
       setImgUploadError(
         err instanceof Error ? err.message : 'Unable to decode the selected image file.',
@@ -246,6 +318,30 @@ export const Investigator02: React.FC<Props> = ({
     }
   };
 
+  const handleCancelOrRevertImg = () => {
+    if (imgCtrl.status === 'running') {
+      runSeqRef.current += 1;
+      imgCtrl.cancelAsyncRun();
+    } else {
+      imgCtrl.cancelOrRevert();
+    }
+  };
+
+  const handleRestoreImageDefaults = () => {
+    setUploadedMeta(null);
+    setImgUploadError(null);
+    setImgUploadNotice(null);
+    setImgWorkerError(null);
+    imgCtrl.restoreDefaults();
+    void executeImageSimulation(DEFAULT_INV2_IMG, null);
+  };
+
+  const handleReset = () => {
+    thCtrl.restoreDefaults();
+    tempCtrl.restoreDefaults();
+    handleRestoreImageDefaults();
+  };
+
   const handleExportPng = async (rgba: Uint8ClampedArray, filename: string) => {
     const blob = await canvasRgbaToPngBlob(rgba, imgBundle.width, imgBundle.height);
     if (blob) {
@@ -253,28 +349,85 @@ export const Investigator02: React.FC<Props> = ({
     }
   };
 
+  const handleExportTheoryJson = () => {
+    downloadBlob(
+      'inv02_probability_convergence_results.json',
+      new Blob(
+        [
+          JSON.stringify(
+            {
+              investigation: 'Investigator 02 — Theoretical Distribution & Sample Convergence',
+              runNumber: thCtrl.runNumber,
+              parameters: thExec,
+              results: {
+                stats: theoretical.stats,
+                convergence: theoretical.convergence,
+              },
+            },
+            null,
+            2,
+          ),
+        ],
+        { type: 'application/json' },
+      ),
+    );
+  };
+
+  const handleExportTempJson = () => {
+    downloadBlob(
+      'inv02_temperature_monitoring_results.json',
+      new Blob(
+        [
+          JSON.stringify(
+            {
+              investigation: 'Investigator 02 — Industrial Temperature Monitoring',
+              runNumber: tempCtrl.runNumber,
+              parameters: tempExec,
+              results: {
+                condA: {
+                  label: tempData.labelA,
+                  stats: tempData.condA.stats,
+                  exceedanceCount: tempData.condA.exceedanceCount,
+                },
+                condB: {
+                  label: tempData.labelB,
+                  stats: tempData.condB.stats,
+                  exceedanceCount: tempData.condB.exceedanceCount,
+                },
+              },
+            },
+            null,
+            2,
+          ),
+        ],
+        { type: 'application/json' },
+      ),
+    );
+  };
+
   const handleExportImageJson = () => {
+    const imgExec = imgBundle.params;
     const payload = {
       investigation: 'Investigator 02 — Spatial Image Noise Laboratory',
+      runNumber: imgCtrl.runNumber,
       domain: '2D spatial RGB pixel noise (independent across R, G, B; alpha preserved)',
       sourceImage: {
-        label: activeImageSource.label,
-        processingWidth: activeImageSource.width,
-        processingHeight: activeImageSource.height,
-        totalPixels: activeImageSource.width * activeImageSource.height,
+        label: imgBundle.sourceLabel,
+        processingWidth: imgBundle.width,
+        processingHeight: imgBundle.height,
+        totalPixels: imgBundle.width * imgBundle.height,
         totalRgbChannels: imgBundle.condA.totalChannels,
-        originalUploadDimensions:
-          imgSourceMode === 'uploaded' && uploadedMeta
-            ? {
-                width: uploadedMeta.originalWidth,
-                height: uploadedMeta.originalHeight,
-                resized: uploadedMeta.resized,
-              }
-            : null,
+        originalUploadDimensions: imgBundle.uploadedMetaSnapshot
+          ? {
+              width: imgBundle.uploadedMetaSnapshot.originalWidth,
+              height: imgBundle.uploadedMetaSnapshot.originalHeight,
+              resized: imgBundle.uploadedMetaSnapshot.resized,
+            }
+          : null,
       },
       parameters: {
-        comparisonMode: imgCompareMode,
-        targetMean: imgNoiseMean,
+        comparisonMode: imgExec.imgCompareMode,
+        targetMean: imgExec.imgNoiseMean,
         conditionA: {
           distribution: imgBundle.distA,
           targetStd: imgBundle.stdA,
@@ -320,69 +473,50 @@ export const Investigator02: React.FC<Props> = ({
     );
   };
 
-  const handleReset = () => {
-    setThDist('gaussian');
-    setThMean(10.0);
-    setThVariance(2.0);
-    setThN(1000);
-    setThSeed(303);
-
-    setRegimeA('stable');
-    setRegimeB('step_change');
-    setNominalTempC(75.0);
-    setNoiseStd(0.75);
-    setSensorOffset(0.0);
-    setShortWindowN(100);
-    setLongWindowN(1000);
-    setCompareMode('regime');
-
-    setImgSourceMode('calibration_chart');
-    setUploadedMeta(null);
-    setImgUploadError(null);
-    setImgUploadNotice(null);
-    setImgCompareMode('dist');
-    setImgDistA('gaussian');
-    setImgNoiseStdA(18);
-    setImgNoiseStdB(36);
-    setImgNoiseMean(0);
-    setImgSeedA(404);
-    setImgSeedB(505);
-    setImgWorkerError(null);
-  };
-
+  // Theoretical computations (strictly from thExec)
   const theoretical = useMemo(() => {
     const samples = generateRandomSignal({
-      distribution: thDist,
-      length: thN,
-      mean: thMean,
-      variance: thVariance,
-      seed: thSeed,
+      distribution: thExec.thDist,
+      length: thExec.thN,
+      mean: thExec.thMean,
+      variance: thExec.thVariance,
+      seed: thExec.thSeed,
     });
     const stats = computeStatistics(samples);
-    const hist = computeNormalizedHistogram(samples, 28, thDist, thMean, thVariance);
-    const convergence = computeSampleSizeConvergence(thDist, thMean, thVariance, thSeed, [
-      100,
-      1000,
-      10000,
-    ]);
+    const hist = computeNormalizedHistogram(
+      samples,
+      28,
+      thExec.thDist,
+      thExec.thMean,
+      thExec.thVariance,
+    );
+    const convergence = computeSampleSizeConvergence(
+      thExec.thDist,
+      thExec.thMean,
+      thExec.thVariance,
+      thExec.thSeed,
+      [100, 1000, 10000],
+    );
     return { samples, stats, hist, convergence };
-  }, [thDist, thN, thMean, thVariance, thSeed]);
+  }, [thExec]);
 
+  // Temperature monitoring computations (strictly from tempExec)
   const tempData = useMemo(() => {
     const condA = simulateTemperatureMonitoring({
-      regime: regimeA,
-      nominalTempC,
-      noiseStd,
-      sensorOffset,
-      numObservations: compareMode === 'window' ? shortWindowN : longWindowN,
+      regime: tempExec.regimeA,
+      nominalTempC: tempExec.nominalTempC,
+      noiseStd: tempExec.noiseStd,
+      sensorOffset: tempExec.sensorOffset,
+      numObservations:
+        tempExec.compareMode === 'window' ? tempExec.shortWindowN : tempExec.longWindowN,
       seed: 404,
     });
     const condB = simulateTemperatureMonitoring({
-      regime: compareMode === 'window' ? regimeA : regimeB,
-      nominalTempC,
-      noiseStd,
-      sensorOffset,
-      numObservations: longWindowN,
+      regime: tempExec.compareMode === 'window' ? tempExec.regimeA : tempExec.regimeB,
+      nominalTempC: tempExec.nominalTempC,
+      noiseStd: tempExec.noiseStd,
+      sensorOffset: tempExec.sensorOffset,
+      numObservations: tempExec.longWindowN,
       seed: 505,
     });
 
@@ -390,24 +524,15 @@ export const Investigator02: React.FC<Props> = ({
       condA,
       condB,
       labelA:
-        compareMode === 'window'
-          ? `Short Window (N=${shortWindowN})`
-          : `Regime A (${regimeA.replace('_', ' ')})`,
+        tempExec.compareMode === 'window'
+          ? `Short Window (N=${tempExec.shortWindowN})`
+          : `Regime A (${tempExec.regimeA.replace('_', ' ')})`,
       labelB:
-        compareMode === 'window'
-          ? `Long Window (N=${longWindowN})`
-          : `Regime B (${regimeB.replace('_', ' ')})`,
+        tempExec.compareMode === 'window'
+          ? `Long Window (N=${tempExec.longWindowN})`
+          : `Regime B (${tempExec.regimeB.replace('_', ' ')})`,
     };
-  }, [
-    regimeA,
-    regimeB,
-    nominalTempC,
-    noiseStd,
-    sensorOffset,
-    shortWindowN,
-    longWindowN,
-    compareMode,
-  ]);
+  }, [tempExec]);
 
   const tempNumericalRows: NumericalRow[] = [
     {
@@ -419,27 +544,27 @@ export const Investigator02: React.FC<Props> = ({
     },
     {
       metric: 'Unbiased Sample Variance (s^2)',
-      theoretical: (noiseStd * noiseStd).toFixed(4),
+      theoretical: (tempExec.noiseStd * tempExec.noiseStd).toFixed(4),
       conditionA: tempData.condA.stats.unbiasedVariance.toFixed(4),
       conditionB: tempData.condB.stats.unbiasedVariance.toFixed(4),
       unit: '°C^2',
     },
     {
       metric: 'Sample Standard Deviation (s)',
-      theoretical: noiseStd.toFixed(4),
+      theoretical: tempExec.noiseStd.toFixed(4),
       conditionA: tempData.condA.stats.sampleStd.toFixed(4),
       conditionB: tempData.condB.stats.sampleStd.toFixed(4),
       unit: '°C',
     },
     {
       metric: 'Standard Error of Mean (s / sqrt(N))',
-      theoretical: (noiseStd / Math.sqrt(tempData.condB.stats.n)).toFixed(4),
+      theoretical: (tempExec.noiseStd / Math.sqrt(tempData.condB.stats.n)).toFixed(4),
       conditionA: tempData.condA.stats.standardErrorOfMean.toFixed(4),
       conditionB: tempData.condB.stats.standardErrorOfMean.toFixed(4),
       unit: '°C',
     },
     {
-      metric: `Threshold Exceedances (> ${(nominalTempC + 3).toFixed(1)} °C)`,
+      metric: `Threshold Exceedances (> ${(tempExec.nominalTempC + 3).toFixed(1)} °C)`,
       theoretical: '—',
       conditionA: String(tempData.condA.exceedanceCount),
       conditionB: String(tempData.condB.exceedanceCount),
@@ -447,6 +572,7 @@ export const Investigator02: React.FC<Props> = ({
     },
   ];
 
+  const imgExec = imgBundle.params;
   const imageNumericalRows: NumericalRow[] = [
     {
       metric: 'Mean Luminance Y (BT.601)',
@@ -471,7 +597,7 @@ export const Investigator02: React.FC<Props> = ({
     },
     {
       metric: 'Realized Noise Mean (Post-Clip vs mu)',
-      theoretical: imgNoiseMean.toFixed(3),
+      theoretical: imgExec.imgNoiseMean.toFixed(3),
       conditionA: imgBundle.condA.measuredNoiseStats.sampleMean.toFixed(3),
       conditionB: imgBundle.condB.measuredNoiseStats.sampleMean.toFixed(3),
       unit: 'levels',
@@ -532,9 +658,9 @@ export const Investigator02: React.FC<Props> = ({
             <button
               key={d}
               type="button"
-              onClick={() => setThDist(d)}
+              onClick={() => thCtrl.updateDraft({ thDist: d })}
               className={`py-1.5 rounded text-xs font-medium capitalize transition-colors ${
-                thDist === d
+                thDraft.thDist === d
                   ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/40'
                   : 'text-slate-400 hover:text-slate-200'
               }`}
@@ -552,9 +678,9 @@ export const Investigator02: React.FC<Props> = ({
             <button
               key={nVal}
               type="button"
-              onClick={() => setThN(nVal)}
+              onClick={() => thCtrl.updateDraft({ thN: nVal })}
               className={`py-1.5 rounded font-mono text-xs border transition-colors ${
-                thN === nVal
+                thDraft.thN === nVal
                   ? 'bg-cyan-500/20 text-cyan-300 border-cyan-500/50'
                   : 'bg-[#080D18] text-slate-400 border-slate-800 hover:text-slate-200'
               }`}
@@ -570,7 +696,7 @@ export const Investigator02: React.FC<Props> = ({
           <label htmlFor="inv2-mean" className="text-slate-300">
             Population Mean (mu)
           </label>
-          <span className="font-mono tabular-nums text-cyan-300">{thMean.toFixed(1)}</span>
+          <span className="font-mono tabular-nums text-cyan-300">{thDraft.thMean.toFixed(1)}</span>
         </div>
         <input
           id="inv2-mean"
@@ -578,8 +704,8 @@ export const Investigator02: React.FC<Props> = ({
           min={-5}
           max={20}
           step={0.5}
-          value={thMean}
-          onChange={(e) => setThMean(Number(e.target.value))}
+          value={thDraft.thMean}
+          onChange={(e) => thCtrl.updateDraft({ thMean: Number(e.target.value) })}
           className="w-full"
         />
       </div>
@@ -589,7 +715,9 @@ export const Investigator02: React.FC<Props> = ({
           <label htmlFor="inv2-var" className="text-slate-300">
             Population Variance (sigma^2)
           </label>
-          <span className="font-mono tabular-nums text-cyan-300">{thVariance.toFixed(2)}</span>
+          <span className="font-mono tabular-nums text-cyan-300">
+            {thDraft.thVariance.toFixed(2)}
+          </span>
         </div>
         <input
           id="inv2-var"
@@ -597,15 +725,15 @@ export const Investigator02: React.FC<Props> = ({
           min={0.5}
           max={6.0}
           step={0.25}
-          value={thVariance}
-          onChange={(e) => setThVariance(Number(e.target.value))}
+          value={thDraft.thVariance}
+          onChange={(e) => thCtrl.updateDraft({ thVariance: Number(e.target.value) })}
           className="w-full"
         />
       </div>
 
       <div className="pt-2 border-t border-slate-800 space-y-1.5">
         <div className="text-[11px] font-semibold text-slate-300">
-          Multi-Decade Convergence (Seed {thSeed})
+          Multi-Decade Convergence (Seed {thExec.thSeed})
         </div>
         {theoretical.convergence.map((pt) => (
           <div key={pt.n} className="flex justify-between text-[11px] font-mono tabular-nums">
@@ -616,23 +744,35 @@ export const Investigator02: React.FC<Props> = ({
           </div>
         ))}
       </div>
+
+      <ExperimentControlBar
+        status={thCtrl.status}
+        runNumber={thCtrl.runNumber}
+        isDirty={thCtrl.isDirty}
+        autoRun={thCtrl.autoRun}
+        onToggleAutoRun={thCtrl.setAutoRun}
+        onRun={thCtrl.runExperiment}
+        onCancel={thCtrl.cancelOrRevert}
+        onRestoreDefaults={thCtrl.restoreDefaults}
+        onExportJson={handleExportTheoryJson}
+      />
     </div>
   );
 
   const theoreticalPlots = (
     <div className="space-y-4">
       <HistogramPdfPlot
-        title={`Normalized Histogram vs Theoretical PDF (N = ${thN.toLocaleString()})`}
+        title={`Normalized Histogram vs Theoretical PDF (N = ${thExec.thN.toLocaleString()})`}
         xLabel="Random Variable Value x"
         bins={theoretical.hist.bins}
         pdfCurve={theoretical.hist.pdfCurve}
         sampleMean={theoretical.stats.sampleMean}
-        theoreticalMean={thMean}
+        theoreticalMean={thExec.thMean}
         testId="inv2-theoretical-hist"
       />
       <LineSeriesPlot
         title="Standard Error & Mean Estimation Error vs Sample Size N"
-        xLabel="Sample Size Index (100, 1000, 10000)"
+        xLabel="Sample Size Index (log10 N: 2=100, 3=1000, 4=10000)"
         yLabel="Error Magnitude"
         series={[
           {
@@ -665,9 +805,9 @@ export const Investigator02: React.FC<Props> = ({
         <div className="grid grid-cols-2 gap-1.5 bg-[#080D18] p-1 rounded-md border border-slate-800">
           <button
             type="button"
-            onClick={() => setCompareMode('regime')}
+            onClick={() => tempCtrl.updateDraft({ compareMode: 'regime' })}
             className={`py-1.5 rounded text-xs font-medium transition-colors ${
-              compareMode === 'regime'
+              tempDraft.compareMode === 'regime'
                 ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/40'
                 : 'text-slate-400 hover:text-slate-200'
             }`}
@@ -676,9 +816,9 @@ export const Investigator02: React.FC<Props> = ({
           </button>
           <button
             type="button"
-            onClick={() => setCompareMode('window')}
+            onClick={() => tempCtrl.updateDraft({ compareMode: 'window' })}
             className={`py-1.5 rounded text-xs font-medium transition-colors ${
-              compareMode === 'window'
+              tempDraft.compareMode === 'window'
                 ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/40'
                 : 'text-slate-400 hover:text-slate-200'
             }`}
@@ -694,8 +834,8 @@ export const Investigator02: React.FC<Props> = ({
         </label>
         <select
           id="temp-regime-a"
-          value={regimeA}
-          onChange={(e) => setRegimeA(e.target.value as TempRegime)}
+          value={tempDraft.regimeA}
+          onChange={(e) => tempCtrl.updateDraft({ regimeA: e.target.value as TempRegime })}
           className="w-full bg-[#080D18] border border-slate-700 rounded px-2.5 py-1.5 text-slate-100"
         >
           {(Object.keys(REGIME_LABELS) as TempRegime[]).map((r) => (
@@ -706,15 +846,15 @@ export const Investigator02: React.FC<Props> = ({
         </select>
       </div>
 
-      {compareMode === 'regime' && (
+      {tempDraft.compareMode === 'regime' && (
         <div className="space-y-1">
           <label htmlFor="temp-regime-b" className="block text-slate-300">
             Condition B Regime
           </label>
           <select
             id="temp-regime-b"
-            value={regimeB}
-            onChange={(e) => setRegimeB(e.target.value as TempRegime)}
+            value={tempDraft.regimeB}
+            onChange={(e) => tempCtrl.updateDraft({ regimeB: e.target.value as TempRegime })}
             className="w-full bg-[#080D18] border border-slate-700 rounded px-2.5 py-1.5 text-slate-100"
           >
             {(Object.keys(REGIME_LABELS) as TempRegime[]).map((r) => (
@@ -726,7 +866,8 @@ export const Investigator02: React.FC<Props> = ({
         </div>
       )}
 
-      {(regimeA === 'unstable' || (compareMode === 'regime' && regimeB === 'unstable')) && (
+      {(tempDraft.regimeA === 'unstable' ||
+        (tempDraft.compareMode === 'regime' && tempDraft.regimeB === 'unstable')) && (
         <div className="bg-[#080D18] border border-amber-500/30 rounded p-2.5 text-[11px] text-amber-200/90 leading-relaxed">
           <strong className="text-amber-300">Simulated Unstable Regime: </strong>
           Models control-loop hunting plus overheating ramp:
@@ -741,7 +882,9 @@ export const Investigator02: React.FC<Props> = ({
           <label htmlFor="temp-noise" className="text-slate-300">
             Measurement Noise (sigma)
           </label>
-          <span className="font-mono tabular-nums text-cyan-300">{noiseStd.toFixed(2)} °C</span>
+          <span className="font-mono tabular-nums text-cyan-300">
+            {tempDraft.noiseStd.toFixed(2)} °C
+          </span>
         </div>
         <input
           id="temp-noise"
@@ -749,8 +892,8 @@ export const Investigator02: React.FC<Props> = ({
           min={0.1}
           max={2.5}
           step={0.05}
-          value={noiseStd}
-          onChange={(e) => setNoiseStd(Number(e.target.value))}
+          value={tempDraft.noiseStd}
+          onChange={(e) => tempCtrl.updateDraft({ noiseStd: Number(e.target.value) })}
           className="w-full"
         />
       </div>
@@ -760,7 +903,9 @@ export const Investigator02: React.FC<Props> = ({
           <label htmlFor="temp-offset" className="text-slate-300">
             Sensor Calibration Offset
           </label>
-          <span className="font-mono tabular-nums text-cyan-300">{sensorOffset.toFixed(2)} °C</span>
+          <span className="font-mono tabular-nums text-cyan-300">
+            {tempDraft.sensorOffset.toFixed(2)} °C
+          </span>
         </div>
         <input
           id="temp-offset"
@@ -768,8 +913,8 @@ export const Investigator02: React.FC<Props> = ({
           min={-2.0}
           max={2.0}
           step={0.1}
-          value={sensorOffset}
-          onChange={(e) => setSensorOffset(Number(e.target.value))}
+          value={tempDraft.sensorOffset}
+          onChange={(e) => tempCtrl.updateDraft({ sensorOffset: Number(e.target.value) })}
           className="w-full"
         />
       </div>
@@ -779,7 +924,7 @@ export const Investigator02: React.FC<Props> = ({
           <label htmlFor="temp-longn" className="text-slate-300">
             Observation Window N
           </label>
-          <span className="font-mono tabular-nums text-cyan-300">{longWindowN}</span>
+          <span className="font-mono tabular-nums text-cyan-300">{tempDraft.longWindowN}</span>
         </div>
         <input
           id="temp-longn"
@@ -787,19 +932,21 @@ export const Investigator02: React.FC<Props> = ({
           min={200}
           max={5000}
           step={200}
-          value={longWindowN}
-          onChange={(e) => setLongWindowN(Number(e.target.value))}
+          value={tempDraft.longWindowN}
+          onChange={(e) => tempCtrl.updateDraft({ longWindowN: Number(e.target.value) })}
           className="w-full"
         />
       </div>
 
-      {compareMode === 'window' && (
+      {tempDraft.compareMode === 'window' && (
         <div className="space-y-1">
           <div className="flex justify-between">
             <label htmlFor="temp-shortn" className="text-slate-300">
               Short Window N_A
             </label>
-            <span className="font-mono tabular-nums text-amber-300">{shortWindowN}</span>
+            <span className="font-mono tabular-nums text-amber-300">
+              {tempDraft.shortWindowN}
+            </span>
           </div>
           <input
             id="temp-shortn"
@@ -807,12 +954,24 @@ export const Investigator02: React.FC<Props> = ({
             min={30}
             max={250}
             step={10}
-            value={shortWindowN}
-            onChange={(e) => setShortWindowN(Number(e.target.value))}
+            value={tempDraft.shortWindowN}
+            onChange={(e) => tempCtrl.updateDraft({ shortWindowN: Number(e.target.value) })}
             className="w-full"
           />
         </div>
       )}
+
+      <ExperimentControlBar
+        status={tempCtrl.status}
+        runNumber={tempCtrl.runNumber}
+        isDirty={tempCtrl.isDirty}
+        autoRun={tempCtrl.autoRun}
+        onToggleAutoRun={tempCtrl.setAutoRun}
+        onRun={tempCtrl.runExperiment}
+        onCancel={tempCtrl.cancelOrRevert}
+        onRestoreDefaults={tempCtrl.restoreDefaults}
+        onExportJson={handleExportTempJson}
+      />
     </div>
   );
 
@@ -823,8 +982,8 @@ export const Investigator02: React.FC<Props> = ({
         xLabel="Observation Index k"
         yLabel="Temperature (°C)"
         referenceHorizontal={{
-          y: nominalTempC + 3.0,
-          label: `Alarm ${(nominalTempC + 3).toFixed(1)} °C`,
+          y: tempExec.nominalTempC + 3.0,
+          label: `Alarm ${(tempExec.nominalTempC + 3).toFixed(1)} °C`,
         }}
         series={[
           {
@@ -874,8 +1033,10 @@ export const Investigator02: React.FC<Props> = ({
         </label>
         <select
           id="image-source-select"
-          value={imgSourceMode}
-          onChange={(e) => setImgSourceMode(e.target.value as ImageSourceMode)}
+          value={imgDraft.imgSourceMode}
+          onChange={(e) =>
+            imgCtrl.updateDraft({ imgSourceMode: e.target.value as ImageSourceMode })
+          }
           className="w-full bg-[#080D18] border border-slate-700 rounded px-2.5 py-1.5 text-slate-100"
         >
           <option value="calibration_chart">Built-in Calibration Chart (256×256)</option>
@@ -901,18 +1062,18 @@ export const Investigator02: React.FC<Props> = ({
       {/* Image processing metadata box */}
       <div className="bg-[#080D18] border border-slate-800 rounded-md p-2.5 space-y-1 text-[11px] text-slate-300">
         <div className="flex justify-between">
-          <span className="text-slate-400">Processing Canvas:</span>
+          <span className="text-slate-400">Draft Canvas Size:</span>
           <span className="font-mono tabular-nums text-cyan-300">
-            {activeImageSource.width} × {activeImageSource.height} px
+            {draftImageSource.width} × {draftImageSource.height} px
           </span>
         </div>
         <div className="flex justify-between">
-          <span className="text-slate-400">Sampled RGB Channels:</span>
+          <span className="text-slate-400">Executed RGB Channels:</span>
           <span className="font-mono tabular-nums text-slate-200">
             {imgBundle.condA.totalChannels.toLocaleString()}
           </span>
         </div>
-        {imgSourceMode === 'uploaded' && uploadedMeta && (
+        {imgDraft.imgSourceMode === 'uploaded' && uploadedMeta && (
           <div className="flex justify-between">
             <span className="text-slate-400">Uploaded Original:</span>
             <span className="font-mono tabular-nums text-slate-200">
@@ -939,9 +1100,9 @@ export const Investigator02: React.FC<Props> = ({
             <button
               key={mode.id}
               type="button"
-              onClick={() => setImgCompareMode(mode.id)}
+              onClick={() => imgCtrl.updateDraft({ imgCompareMode: mode.id })}
               className={`py-1.5 px-1.5 rounded text-[11px] font-medium transition-colors whitespace-nowrap ${
-                imgCompareMode === mode.id
+                imgDraft.imgCompareMode === mode.id
                   ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/40'
                   : 'text-slate-400 hover:text-slate-200'
               }`}
@@ -958,8 +1119,10 @@ export const Investigator02: React.FC<Props> = ({
         </label>
         <select
           id="img-dist-a"
-          value={imgDistA}
-          onChange={(e) => setImgDistA(e.target.value as NoiseDistribution)}
+          value={imgDraft.imgDistA}
+          onChange={(e) =>
+            imgCtrl.updateDraft({ imgDistA: e.target.value as NoiseDistribution })
+          }
           className="w-full bg-[#080D18] border border-slate-700 rounded px-2.5 py-1.5 text-slate-100"
         >
           <option value="gaussian">Gaussian 2D Spatial Noise</option>
@@ -970,11 +1133,13 @@ export const Investigator02: React.FC<Props> = ({
       <div className="space-y-1">
         <div className="flex justify-between">
           <label htmlFor="img-std-a" className="text-slate-300">
-            {imgCompareMode === 'intensity'
+            {imgDraft.imgCompareMode === 'intensity'
               ? 'Condition A Intensity (sigma_A)'
               : 'Noise Intensity (sigma)'}
           </label>
-          <span className="font-mono tabular-nums text-cyan-300">{imgNoiseStdA} lv</span>
+          <span className="font-mono tabular-nums text-cyan-300">
+            {imgDraft.imgNoiseStdA} lv
+          </span>
         </div>
         <input
           id="img-std-a"
@@ -982,19 +1147,21 @@ export const Investigator02: React.FC<Props> = ({
           min={0}
           max={65}
           step={1}
-          value={imgNoiseStdA}
-          onChange={(e) => setImgNoiseStdA(Number(e.target.value))}
+          value={imgDraft.imgNoiseStdA}
+          onChange={(e) => imgCtrl.updateDraft({ imgNoiseStdA: Number(e.target.value) })}
           className="w-full"
         />
       </div>
 
-      {imgCompareMode === 'intensity' && (
+      {imgDraft.imgCompareMode === 'intensity' && (
         <div className="space-y-1">
           <div className="flex justify-between">
             <label htmlFor="img-std-b" className="text-slate-300">
               Condition B Intensity (sigma_B)
             </label>
-            <span className="font-mono tabular-nums text-amber-300">{imgNoiseStdB} lv</span>
+            <span className="font-mono tabular-nums text-amber-300">
+              {imgDraft.imgNoiseStdB} lv
+            </span>
           </div>
           <input
             id="img-std-b"
@@ -1002,8 +1169,8 @@ export const Investigator02: React.FC<Props> = ({
             min={0}
             max={65}
             step={1}
-            value={imgNoiseStdB}
-            onChange={(e) => setImgNoiseStdB(Number(e.target.value))}
+            value={imgDraft.imgNoiseStdB}
+            onChange={(e) => imgCtrl.updateDraft({ imgNoiseStdB: Number(e.target.value) })}
             className="w-full"
           />
         </div>
@@ -1014,7 +1181,9 @@ export const Investigator02: React.FC<Props> = ({
           <label htmlFor="img-mean" className="text-slate-300">
             Additive Brightness Bias (mu)
           </label>
-          <span className="font-mono tabular-nums text-cyan-300">{imgNoiseMean} lv</span>
+          <span className="font-mono tabular-nums text-cyan-300">
+            {imgDraft.imgNoiseMean} lv
+          </span>
         </div>
         <input
           id="img-mean"
@@ -1022,8 +1191,8 @@ export const Investigator02: React.FC<Props> = ({
           min={-30}
           max={30}
           step={2}
-          value={imgNoiseMean}
-          onChange={(e) => setImgNoiseMean(Number(e.target.value))}
+          value={imgDraft.imgNoiseMean}
+          onChange={(e) => imgCtrl.updateDraft({ imgNoiseMean: Number(e.target.value) })}
           className="w-full"
         />
       </div>
@@ -1036,8 +1205,8 @@ export const Investigator02: React.FC<Props> = ({
           <input
             id="img-seeda"
             type="number"
-            value={imgSeedA}
-            onChange={(e) => setImgSeedA(Number(e.target.value) || 1)}
+            value={imgDraft.imgSeedA}
+            onChange={(e) => imgCtrl.updateDraft({ imgSeedA: Number(e.target.value) || 1 })}
             className="w-full bg-[#080D18] border border-slate-700 rounded px-2.5 py-1.5 font-mono text-slate-100"
           />
         </div>
@@ -1048,34 +1217,28 @@ export const Investigator02: React.FC<Props> = ({
           <input
             id="img-seedb"
             type="number"
-            value={imgSeedB}
-            onChange={(e) => setImgSeedB(Number(e.target.value) || 2)}
+            value={imgDraft.imgSeedB}
+            onChange={(e) => imgCtrl.updateDraft({ imgSeedB: Number(e.target.value) || 2 })}
             className="w-full bg-[#080D18] border border-slate-700 rounded px-2.5 py-1.5 font-mono text-slate-100"
           />
         </div>
       </div>
 
-      <div className="flex flex-wrap gap-2 pt-2 border-t border-slate-800">
-        <button
-          type="button"
-          onClick={() => void executeImageSimulation()}
-          disabled={imgProcessing}
-          className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold text-slate-950 bg-cyan-400 rounded-md hover:bg-cyan-300 disabled:opacity-60 transition-colors whitespace-nowrap"
-        >
-          <Play className="w-3.5 h-3.5" aria-hidden="true" />
-          {imgProcessing ? 'Processing...' : 'Run Simulation'}
-        </button>
-        <button
-          type="button"
-          onClick={handleReset}
-          className="inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-200 bg-[#080D18] border border-slate-700 rounded-md hover:border-slate-500 transition-colors whitespace-nowrap"
-        >
-          <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
-          Reset
-        </button>
-      </div>
+      <ExperimentControlBar
+        status={imgCtrl.status}
+        runNumber={imgCtrl.runNumber}
+        isDirty={imgCtrl.isDirty}
+        autoRun={imgCtrl.autoRun}
+        onToggleAutoRun={imgCtrl.setAutoRun}
+        onRun={() => void executeImageSimulation(imgDraft)}
+        onCancel={handleCancelOrRevertImg}
+        onRestoreDefaults={handleRestoreImageDefaults}
+        onExportJson={handleExportImageJson}
+        canCancel={imgCtrl.status === 'running' || imgCtrl.isDirty}
+        runLabel="Run Image Lab"
+      />
 
-      <div className="grid grid-cols-3 gap-1.5">
+      <div className="grid grid-cols-2 gap-1.5">
         <button
           type="button"
           onClick={() =>
@@ -1084,7 +1247,7 @@ export const Investigator02: React.FC<Props> = ({
           className="inline-flex items-center justify-center gap-1 px-2 py-1.5 text-[11px] font-medium text-cyan-200 bg-[#080D18] border border-slate-700 rounded hover:border-cyan-500/50 whitespace-nowrap"
         >
           <Download className="w-3 h-3" aria-hidden="true" />
-          PNG A
+          Download PNG A
         </button>
         <button
           type="button"
@@ -1094,15 +1257,7 @@ export const Investigator02: React.FC<Props> = ({
           className="inline-flex items-center justify-center gap-1 px-2 py-1.5 text-[11px] font-medium text-amber-200 bg-[#080D18] border border-slate-700 rounded hover:border-amber-500/50 whitespace-nowrap"
         >
           <Download className="w-3 h-3" aria-hidden="true" />
-          PNG B
-        </button>
-        <button
-          type="button"
-          onClick={handleExportImageJson}
-          className="inline-flex items-center justify-center gap-1 px-2 py-1.5 text-[11px] font-medium text-slate-200 bg-[#080D18] border border-slate-700 rounded hover:border-slate-500 whitespace-nowrap"
-        >
-          <Download className="w-3 h-3" aria-hidden="true" />
-          JSON
+          Download PNG B
         </button>
       </div>
 
@@ -1117,28 +1272,23 @@ export const Investigator02: React.FC<Props> = ({
     </div>
   );
 
-  const bundleMatchesActiveSource =
-    imgBundle.width === activeImageSource.width &&
-    imgBundle.height === activeImageSource.height &&
-    imgBundle.condA.noisyRgba.length === activeImageSource.rgba.length;
-
+  // Image canvases & histograms ALWAYS match imgBundle's own executed source dimensions & buffers
   const imageApplicationPlots = (
     <div className="space-y-4">
       <ImageCanvasPair
         testId="inv2-image-canvas-pair"
-        originalTitle="Original Image"
-        originalRgba={activeImageSource.rgba}
+        originalTitle={`Original (${imgBundle.sourceLabel})`}
+        originalRgba={imgBundle.origRgba}
         processedTitle={imgBundle.labelA}
-        processedRgba={bundleMatchesActiveSource ? imgBundle.condA.noisyRgba : activeImageSource.rgba}
+        processedRgba={imgBundle.condA.noisyRgba}
         processedDownloadName="inv02_condition_a_noisy.png"
         comparisonTitle={imgBundle.labelB}
-        comparisonRgba={bundleMatchesActiveSource ? imgBundle.condB.noisyRgba : activeImageSource.rgba}
+        comparisonRgba={imgBundle.condB.noisyRgba}
         comparisonDownloadName="inv02_condition_b_noisy.png"
-        width={activeImageSource.width}
-        height={activeImageSource.height}
+        width={imgBundle.width}
+        height={imgBundle.height}
       />
 
-      {/* Metric summary strip right under canvases */}
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
         <div className="bg-[#080D18] border border-slate-800 rounded-lg p-3 space-y-1">
           <div className="font-semibold text-cyan-300">{imgBundle.labelA} Quality &amp; Noise</div>
@@ -1170,9 +1320,8 @@ export const Investigator02: React.FC<Props> = ({
         </div>
       </div>
 
-      {/* Original Luminance Histogram */}
       <HistogramPdfPlot
-        title={`Original Image Luminance Histogram (${activeImageSource.width}×${activeImageSource.height} px)`}
+        title={`Original Image Luminance Histogram (${imgBundle.width}×${imgBundle.height} px)`}
         xLabel="Luminance Y [0..255]"
         bins={imgBundle.condA.originalLumaHistogram.bins}
         pdfCurve={imgBundle.condA.originalLumaHistogram.pdfCurve}
@@ -1184,7 +1333,6 @@ export const Investigator02: React.FC<Props> = ({
         testId="inv2-image-orig-luma-hist"
       />
 
-      {/* Condition A vs Condition B Noisy Luminance Histograms */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         <HistogramPdfPlot
           title={`${imgBundle.labelA} Luminance Histogram`}
@@ -1192,7 +1340,7 @@ export const Investigator02: React.FC<Props> = ({
           bins={imgBundle.condA.lumaHistogram.bins}
           pdfCurve={imgBundle.condA.lumaHistogram.pdfCurve}
           sampleMean={imgBundle.condA.noisyLumaStats.sampleMean}
-          theoreticalMean={imgBundle.condA.originalLumaStats.sampleMean + imgNoiseMean}
+          theoreticalMean={imgBundle.condA.originalLumaStats.sampleMean + imgExec.imgNoiseMean}
           testId="inv2-image-luma-hist-a"
         />
         <HistogramPdfPlot
@@ -1201,14 +1349,13 @@ export const Investigator02: React.FC<Props> = ({
           bins={imgBundle.condB.lumaHistogram.bins}
           pdfCurve={imgBundle.condB.lumaHistogram.pdfCurve}
           sampleMean={imgBundle.condB.noisyLumaStats.sampleMean}
-          theoreticalMean={imgBundle.condB.originalLumaStats.sampleMean + imgNoiseMean}
+          theoreticalMean={imgBundle.condB.originalLumaStats.sampleMean + imgExec.imgNoiseMean}
           barColor="#F59E0B"
           curveColor="#06B6D4"
           testId="inv2-image-luma-hist-b"
         />
       </div>
 
-      {/* Realized Spatial Noise Histograms + Analytical PDF Overlays */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         <HistogramPdfPlot
           title={`${imgBundle.labelA} Spatial Noise vs Analytical PDF`}
@@ -1216,7 +1363,7 @@ export const Investigator02: React.FC<Props> = ({
           bins={imgBundle.condA.noiseHistogram.bins}
           pdfCurve={imgBundle.condA.noiseHistogram.pdfCurve}
           sampleMean={imgBundle.condA.measuredNoiseStats.sampleMean}
-          theoreticalMean={imgNoiseMean}
+          theoreticalMean={imgExec.imgNoiseMean}
           testId="inv2-image-noise-hist-a"
         />
         <HistogramPdfPlot
@@ -1225,7 +1372,7 @@ export const Investigator02: React.FC<Props> = ({
           bins={imgBundle.condB.noiseHistogram.bins}
           pdfCurve={imgBundle.condB.noiseHistogram.pdfCurve}
           sampleMean={imgBundle.condB.measuredNoiseStats.sampleMean}
-          theoreticalMean={imgNoiseMean}
+          theoreticalMean={imgExec.imgNoiseMean}
           barColor="#F59E0B"
           curveColor="#06B6D4"
           testId="inv2-image-noise-hist-b"
@@ -1276,6 +1423,23 @@ export const Investigator02: React.FC<Props> = ({
     </div>
   );
 
+  const activeAppBanner =
+    appMode === 'temperature'
+      ? tempCtrl.isDirty && (
+          <PendingResultsBanner
+            runNumber={tempCtrl.runNumber}
+            onRun={tempCtrl.runExperiment}
+            onRevert={tempCtrl.cancelOrRevert}
+          />
+        )
+      : imgCtrl.isDirty && (
+          <PendingResultsBanner
+            runNumber={imgCtrl.runNumber}
+            onRun={() => void executeImageSimulation(imgDraft)}
+            onRevert={handleCancelOrRevertImg}
+          />
+        );
+
   return (
     <InvestigatorLayout
       spec={spec}
@@ -1293,10 +1457,20 @@ export const Investigator02: React.FC<Props> = ({
       }
       applicationHeaderSlot={switcherHeader}
       theoreticalControls={theoreticalControls}
+      theoreticalBanner={
+        thCtrl.isDirty ? (
+          <PendingResultsBanner
+            runNumber={thCtrl.runNumber}
+            onRun={thCtrl.runExperiment}
+            onRevert={thCtrl.cancelOrRevert}
+          />
+        ) : undefined
+      }
       theoreticalPlots={theoreticalPlots}
       applicationControls={
         appMode === 'temperature' ? tempApplicationControls : imageApplicationControls
       }
+      applicationBanner={activeAppBanner || undefined}
       applicationPlots={appMode === 'temperature' ? tempApplicationPlots : imageApplicationPlots}
       numericalRows={appMode === 'temperature' ? tempNumericalRows : imageNumericalRows}
       conditionALabel={appMode === 'temperature' ? tempData.labelA : imgBundle.labelA}
@@ -1305,11 +1479,11 @@ export const Investigator02: React.FC<Props> = ({
         appMode === 'temperature'
           ? {
               whatChanged:
-                compareMode === 'window'
-                  ? `Observation length increased from N = ${shortWindowN} (Condition A) to N = ${longWindowN} (Condition B) under the ${regimeA.replace('_', ' ')} regime.`
-                  : `Operating regime changed from ${regimeA.replace('_', ' ')} to ${regimeB.replace('_', ' ')} at N = ${longWindowN} samples.`,
+                tempExec.compareMode === 'window'
+                  ? `Observation length increased from N = ${tempExec.shortWindowN} (Condition A) to N = ${tempExec.longWindowN} (Condition B) under the ${tempExec.regimeA.replace('_', ' ')} regime.`
+                  : `Operating regime changed from ${tempExec.regimeA.replace('_', ' ')} to ${tempExec.regimeB.replace('_', ' ')} at N = ${tempExec.longWindowN} samples.`,
               whyItChanged:
-                compareMode === 'window'
+                tempExec.compareMode === 'window'
                   ? 'Longer observation windows average out zero-mean random noise, tightening the standard error of the sample mean by sqrt(N_B / N_A).'
                   : 'Non-stationary thermal drift, step shifts, or unstable thermal cycling inject deterministic trend/oscillation variance on top of random sensor noise, inflating s^2 and creating skewed or multi-modal histograms.',
               mathProperty:
@@ -1319,17 +1493,17 @@ export const Investigator02: React.FC<Props> = ({
             }
           : {
               whatChanged:
-                imgCompareMode === 'dist'
-                  ? `Condition A applies 2D ${imgBundle.distA} spatial noise (mu=${imgNoiseMean}, sigma=${imgBundle.stdA}) across RGB pixels while Condition B applies ${imgBundle.distB} noise at identical moments.`
-                  : imgCompareMode === 'seed'
+                imgExec.imgCompareMode === 'dist'
+                  ? `Condition A applies 2D ${imgBundle.distA} spatial noise (mu=${imgExec.imgNoiseMean}, sigma=${imgBundle.stdA}) across RGB pixels while Condition B applies ${imgBundle.distB} noise at identical moments.`
+                  : imgExec.imgCompareMode === 'seed'
                     ? `Both conditions apply 2D ${imgBundle.distA} spatial noise (sigma=${imgBundle.stdA}) using distinct PRNG seeds (${imgBundle.seedA} vs ${imgBundle.seedB}).`
                     : `Condition A applies sigma_A=${imgBundle.stdA} spatial noise while Condition B increases/changes spatial noise intensity to sigma_B=${imgBundle.stdB} (${imgBundle.distA}).`,
               whyItChanged:
-                imgCompareMode === 'dist'
+                imgExec.imgCompareMode === 'dist'
                   ? 'Gaussian pixel noise creates occasional high-magnitude outlier speckles beyond +/- sqrt(3)*sigma, whereas Uniform noise caps additive error strictly within +/- sqrt(3)*sigma before [0, 255] quantization.'
-                  : imgCompareMode === 'seed'
+                  : imgExec.imgCompareMode === 'seed'
                     ? 'Independent spatial PRNG seeds place random pixel fluctuations at uncorrelated (x, y) coordinates while preserving nearly identical global MSE, PSNR, and luminance variance across N = ' +
-                      `${activeImageSource.width * activeImageSource.height} pixels.`
+                      `${imgBundle.width * imgBundle.height} pixels.`
                     : 'Doubling spatial noise std sigma quadruples MSE (~sigma^2) and lowers PSNR by ~6.02 dB (10*log10(4)), visibly smoothing luminance histogram sharp edges into broader Gaussian peaks.',
               mathProperty:
                 'MSE = (1 / 3WH) sum (I_noisy - I_orig)^2, RMSE = sqrt(MSE), PSNR = 10*log10(255^2 / MSE), SNR = 10*log10(P_signal / MSE), with BT.601 luminance Y = 0.299R + 0.587G + 0.114B; clamping pixels to [0, 255] attenuates realized variance near black/white extremes.',
@@ -1340,9 +1514,9 @@ export const Investigator02: React.FC<Props> = ({
       interpretationText={
         appMode === 'temperature'
           ? `In the theoretical convergence experiment, moving from N = 100 to N = 10,000 reduced the theoretical standard error from ${theoretical.convergence[0].theoreticalSE.toFixed(4)} to ${theoretical.convergence[2].theoreticalSE.toFixed(4)} (a 10x reduction). In the industrial simulator, ${tempData.labelA} measured mean = ${tempData.condA.stats.sampleMean.toFixed(3)} °C and s^2 = ${tempData.condA.stats.unbiasedVariance.toFixed(4)} °C^2, whereas ${tempData.labelB} measured mean = ${tempData.condB.stats.sampleMean.toFixed(3)} °C and s^2 = ${tempData.condB.stats.unbiasedVariance.toFixed(4)} °C^2 with ${tempData.condB.exceedanceCount} alarm threshold exceedances.`
-          : `Processing "${activeImageSource.label}" (${activeImageSource.width}×${activeImageSource.height} px, ${imgBundle.condA.totalChannels.toLocaleString()} RGB channels): Original mean luminance = ${imgBundle.condA.originalLumaStats.sampleMean.toFixed(2)} (std = ${imgBundle.condA.originalLumaStats.sampleStd.toFixed(2)}). ${imgBundle.labelA} measured MSE = ${imgBundle.condA.quality.mse.toFixed(2)} (RMSE = ${imgBundle.condA.quality.rmse.toFixed(2)}, PSNR = ${formatPsnrDb(imgBundle.condA.quality.psnrDb)} dB, clipped = ${imgBundle.condA.clippedChannelCount.toLocaleString()} ch), whereas ${imgBundle.labelB} measured MSE = ${imgBundle.condB.quality.mse.toFixed(2)} (PSNR = ${formatPsnrDb(imgBundle.condB.quality.psnrDb)} dB, clipped = ${imgBundle.condB.clippedChannelCount.toLocaleString()} ch).`
+          : `Processing "${imgBundle.sourceLabel}" (${imgBundle.width}×${imgBundle.height} px, ${imgBundle.condA.totalChannels.toLocaleString()} RGB channels): Original mean luminance = ${imgBundle.condA.originalLumaStats.sampleMean.toFixed(2)} (std = ${imgBundle.condA.originalLumaStats.sampleStd.toFixed(2)}). ${imgBundle.labelA} measured MSE = ${imgBundle.condA.quality.mse.toFixed(2)} (RMSE = ${imgBundle.condA.quality.rmse.toFixed(2)}, PSNR = ${formatPsnrDb(imgBundle.condA.quality.psnrDb)} dB, clipped = ${imgBundle.condA.clippedChannelCount.toLocaleString()} ch), whereas ${imgBundle.labelB} measured MSE = ${imgBundle.condB.quality.mse.toFixed(2)} (PSNR = ${formatPsnrDb(imgBundle.condB.quality.psnrDb)} dB, clipped = ${imgBundle.condB.clippedChannelCount.toLocaleString()} ch).`
       }
-      directAnswerText={`Increasing the number of samples N improves estimation accuracy predictably: sample mean standard error decays as sigma / sqrt(N) (falling from ${theoretical.convergence[0].theoreticalSE.toFixed(4)} at N=100 to ${theoretical.convergence[2].theoreticalSE.toFixed(4)} at N=10,000), unbiased sample variance s^2 converges smoothly toward sigma^2 (${thVariance.toFixed(2)}), and normalized histograms align closely with the true analytical PDF as bin count fluctuations vanish.`}
+      directAnswerText={`Increasing the number of samples N improves estimation accuracy predictably: sample mean standard error decays as sigma / sqrt(N) (falling from ${theoretical.convergence[0].theoreticalSE.toFixed(4)} at N=100 to ${theoretical.convergence[2].theoreticalSE.toFixed(4)} at N=10,000), unbiased sample variance s^2 converges smoothly toward sigma^2 (${thExec.thVariance.toFixed(2)}), and normalized histograms align closely with the true analytical PDF as bin count fluctuations vanish.`}
     />
   );
 };

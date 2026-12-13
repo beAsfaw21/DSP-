@@ -49,17 +49,35 @@ export const PresentationMode: React.FC<PresentationModeProps> = ({
 }) => {
   const [slideIdx, setSlideIdx] = useState(0);
   const [showNotes, setShowNotes] = useState(true);
-  // Live demo slider inside presentation slides
+
+  // Live interactive parameters across all 5 investigator demo slides
+  const [demoInv1Dist, setDemoInv1Dist] = useState<'gaussian' | 'uniform'>('gaussian');
+  const [demoInv1Sigma, setDemoInv1Sigma] = useState(0.2);
+  const [demoInv2N, setDemoInv2N] = useState<100 | 1000 | 10000>(1000);
+  const [demoInv2Regime, setDemoInv2Regime] = useState<'step_change' | 'unstable'>('step_change');
   const [demoParam, setDemoParam] = useState(0.75);
   const [demoSnr, setDemoSnr] = useState(3.0);
+  const [demoMod, setDemoMod] = useState<'bpsk' | 'qpsk'>('bpsk');
 
   // Live deterministic simulation outputs for presentation evidence
   const evidence = useMemo(() => {
-    const g1 = generateRandomSignal({ distribution: 'gaussian', length: 300, mean: 0, variance: 1, seed: 101 });
-    const g2 = generateRandomSignal({ distribution: 'gaussian', length: 300, mean: 0, variance: 1, seed: 202 });
+    const g1 = generateRandomSignal({
+      distribution: demoInv1Dist,
+      length: 300,
+      mean: 0,
+      variance: 1,
+      seed: 101,
+    });
+    const g2 = generateRandomSignal({
+      distribution: demoInv1Dist,
+      length: 300,
+      mean: 0,
+      variance: 1,
+      seed: 202,
+    });
     const medG = simulateMedicalSensor({
       noiseType: 'gaussian',
-      noiseStd: 0.2,
+      noiseStd: demoInv1Sigma,
       dcOffset: 0,
       numSamples: 250,
       correlatedNoise: false,
@@ -68,7 +86,7 @@ export const PresentationMode: React.FC<PresentationModeProps> = ({
     });
     const medU = simulateMedicalSensor({
       noiseType: 'uniform',
-      noiseStd: 0.2,
+      noiseStd: demoInv1Sigma,
       dcOffset: 0,
       numSamples: 250,
       correlatedNoise: false,
@@ -82,26 +100,37 @@ export const PresentationMode: React.FC<PresentationModeProps> = ({
       nominalTempC: 75,
       noiseStd: 0.75,
       sensorOffset: 0,
-      numObservations: 1000,
+      numObservations: demoInv2N,
       seed: 404,
     });
-    const tempStep = simulateTemperatureMonitoring({
-      regime: 'step_change',
+    const tempFault = simulateTemperatureMonitoring({
+      regime: demoInv2Regime,
       nominalTempC: 75,
       noiseStd: 0.75,
       sensorOffset: 0,
-      numObservations: 1000,
+      numObservations: demoInv2N,
       seed: 505,
     });
-    const hist1000 = computeNormalizedHistogram(
-      generateRandomSignal({ distribution: 'gaussian', length: 1000, mean: 75, variance: 0.75 * 0.75, seed: 303 }),
+    const histSample = computeNormalizedHistogram(
+      generateRandomSignal({
+        distribution: 'gaussian',
+        length: demoInv2N,
+        mean: 75,
+        variance: 0.75 * 0.75,
+        seed: 303,
+      }),
       24,
       'gaussian',
       75,
       0.75 * 0.75,
     );
 
-    const ar1 = generateAR1Signal({ length: 1200, a: demoParam, innovationVariance: 1 - demoParam * demoParam, seed: 601 });
+    const ar1 = generateAR1Signal({
+      length: 1200,
+      a: demoParam,
+      innovationVariance: 1 - demoParam * demoParam,
+      seed: 601,
+    });
     const ar1Acf = computeAutocorrelation(ar1, 30, 'biased', demoParam);
     const vibPeriodic = simulateMachineVibration({
       mode: 'periodic',
@@ -123,7 +152,12 @@ export const PresentationMode: React.FC<PresentationModeProps> = ({
       0.5,
     );
     const corrPsd = computeWelchPsd(
-      generateAR1Signal({ length: 4096, a: demoParam, innovationVariance: 1 - demoParam * demoParam, seed: 801 }),
+      generateAR1Signal({
+        length: 4096,
+        a: demoParam,
+        innovationVariance: 1 - demoParam * demoParam,
+        seed: 801,
+      }),
       1000,
       256,
       0.5,
@@ -144,11 +178,37 @@ export const PresentationMode: React.FC<PresentationModeProps> = ({
       seed: 902,
     });
 
-    const commHi = simulateDigitalCommunication({ modulation: 'bpsk', numBits: 2500, snrDb: 8.5, seed: 505 });
-    const commLo = simulateDigitalCommunication({ modulation: 'bpsk', numBits: 2500, snrDb: demoSnr, seed: 505 });
+    const commHi = simulateDigitalCommunication({
+      modulation: demoMod,
+      numBits: 2500,
+      snrDb: 8.5,
+      seed: 505,
+    });
+    const commLo = simulateDigitalCommunication({
+      modulation: demoMod,
+      numBits: 2500,
+      snrDb: demoSnr,
+      seed: 505,
+    });
 
-    return { g1, g2, medG, medU, conv, tempStable, tempStep, hist1000, ar1Acf, vibPeriodic, whitePsd, corrPsd, wirelessInt, commHi, commLo };
-  }, [demoParam, demoSnr]);
+    return {
+      g1,
+      g2,
+      medG,
+      medU,
+      conv,
+      tempStable,
+      tempFault,
+      histSample,
+      ar1Acf,
+      vibPeriodic,
+      whitePsd,
+      corrPsd,
+      wirelessInt,
+      commHi,
+      commLo,
+    };
+  }, [demoInv1Dist, demoInv1Sigma, demoInv2N, demoInv2Regime, demoParam, demoSnr, demoMod]);
 
   const slides: SlideItem[] = useMemo(() => {
     const buildInvestigatorSlides = (invId: InvestigatorId): SlideItem[] => {
@@ -181,10 +241,10 @@ export const PresentationMode: React.FC<PresentationModeProps> = ({
             </div>
             <div className="bg-[#0F1624] border border-slate-800 rounded-lg p-4 space-y-3">
               <div className="text-xs font-semibold uppercase tracking-wider text-slate-400">
-                Mathematical Equations & Hypothesis
+                Mathematical Equations &amp; Hypothesis
               </div>
               {spec.equations.map((eq) => (
-                <div key={eq.label} className="bg-[#080D18] border border-slate-800 rounded p-3 space-y-1">
+                <div key={eq.label} className="bg-[#080D18] rounded p-3 space-y-1">
                   <div className="text-xs font-semibold text-cyan-300">{eq.label}</div>
                   <div className="text-xs font-mono text-slate-100">{eq.formula}</div>
                 </div>
@@ -207,32 +267,102 @@ export const PresentationMode: React.FC<PresentationModeProps> = ({
           notes: spec.presenterNotes,
           body: (
             <div className="space-y-4">
+              <div className="flex flex-wrap items-center gap-4 bg-[#0F1624] border border-slate-800 rounded px-4 py-2 text-xs">
+                <div className="flex items-center gap-2">
+                  <span className="text-slate-300">Distribution:</span>
+                  {(['gaussian', 'uniform'] as const).map((d) => (
+                    <button
+                      key={d}
+                      type="button"
+                      onClick={() => setDemoInv1Dist(d)}
+                      className={`px-2.5 py-1 rounded capitalize font-medium border ${
+                        demoInv1Dist === d
+                          ? 'bg-cyan-500/20 text-cyan-300 border-cyan-500/40'
+                          : 'bg-[#080D18] text-slate-400 border-slate-700'
+                      }`}
+                    >
+                      {d}
+                    </button>
+                  ))}
+                </div>
+                <div className="flex items-center gap-2">
+                  <label htmlFor="pres-inv1-sigma" className="text-slate-300">
+                    Noise sigma:
+                  </label>
+                  <input
+                    id="pres-inv1-sigma"
+                    type="range"
+                    min={0.05}
+                    max={0.5}
+                    step={0.05}
+                    value={demoInv1Sigma}
+                    onChange={(e) => setDemoInv1Sigma(Number(e.target.value))}
+                    className="w-36"
+                  />
+                  <span className="font-mono text-cyan-300 tabular-nums">
+                    {demoInv1Sigma.toFixed(2)} mV
+                  </span>
+                </div>
+              </div>
+
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
                 <LineSeriesPlot
-                  title="Two Gaussian Realizations (Seed 101 vs Seed 202)"
+                  title={`Two ${demoInv1Dist === 'gaussian' ? 'Gaussian' : 'Uniform'} Realizations (Seed 101 vs Seed 202)`}
                   xLabel="Sample Index n"
                   yLabel="Amplitude"
-                  height={215}
+                  height={210}
                   series={[
-                    { id: 'g1', label: 'Seed 101', color: '#06B6D4', points: evidence.g1.slice(0, 120).map((y, x) => ({ x, y })) },
-                    { id: 'g2', label: 'Seed 202', color: '#F59E0B', points: evidence.g2.slice(0, 120).map((y, x) => ({ x, y })) },
+                    {
+                      id: 'g1',
+                      label: 'Seed 101',
+                      color: '#06B6D4',
+                      points: evidence.g1.slice(0, 120).map((y, x) => ({ x, y })),
+                    },
+                    {
+                      id: 'g2',
+                      label: 'Seed 202',
+                      color: '#F59E0B',
+                      points: evidence.g2.slice(0, 120).map((y, x) => ({ x, y })),
+                    },
                   ]}
                 />
                 <LineSeriesPlot
-                  title="Medical Sensor: Gaussian vs Uniform Noise (sigma = 0.20 mV)"
+                  title={`Medical Sensor: Gaussian vs Uniform Noise (sigma = ${demoInv1Sigma.toFixed(2)} mV)`}
                   xLabel="Time (s)"
                   yLabel="Amplitude (mV)"
-                  height={215}
+                  height={210}
                   series={[
-                    { id: 'ref', label: 'Reference', color: '#10B981', points: evidence.medG.time.slice(0, 160).map((x, i) => ({ x, y: evidence.medG.reference[i] })) },
-                    { id: 'mg', label: `Gaussian (RMSE ${evidence.medG.rmse.toFixed(3)})`, color: '#06B6D4', points: evidence.medG.time.slice(0, 160).map((x, i) => ({ x, y: evidence.medG.measured[i] })) },
-                    { id: 'mu', label: `Uniform (RMSE ${evidence.medU.rmse.toFixed(3)})`, color: '#F59E0B', dashed: true, points: evidence.medU.time.slice(0, 160).map((x, i) => ({ x, y: evidence.medU.measured[i] })) },
+                    {
+                      id: 'ref',
+                      label: 'Reference',
+                      color: '#10B981',
+                      points: evidence.medG.time
+                        .slice(0, 160)
+                        .map((x, i) => ({ x, y: evidence.medG.reference[i] })),
+                    },
+                    {
+                      id: 'mg',
+                      label: `Gaussian (RMSE ${evidence.medG.rmse.toFixed(3)})`,
+                      color: '#06B6D4',
+                      points: evidence.medG.time
+                        .slice(0, 160)
+                        .map((x, i) => ({ x, y: evidence.medG.measured[i] })),
+                    },
+                    {
+                      id: 'mu',
+                      label: `Uniform (RMSE ${evidence.medU.rmse.toFixed(3)})`,
+                      color: '#F59E0B',
+                      dashed: true,
+                      points: evidence.medU.time
+                        .slice(0, 160)
+                        .map((x, i) => ({ x, y: evidence.medU.measured[i] })),
+                    },
                   ]}
                 />
               </div>
               <div className="bg-[#080D18] border border-cyan-500/40 rounded-lg p-4 text-sm text-slate-100">
                 <strong className="text-cyan-300">Answer: </strong>
-                Gaussian noise produces unbounded outlier tails while Uniform noise stays strictly within +/- sqrt(3)*sigma (+/- 0.346 mV here). Independent seeds draw distinct trajectories from the same ensemble distribution.
+                Gaussian noise produces unbounded outlier tails while Uniform noise stays strictly within +/- sqrt(3)*sigma (+/- {(Math.sqrt(3) * demoInv1Sigma).toFixed(3)} mV here). Independent seeds draw distinct trajectories from the same ensemble distribution.
               </div>
             </div>
           ),
@@ -246,30 +376,88 @@ export const PresentationMode: React.FC<PresentationModeProps> = ({
           notes: spec.presenterNotes,
           body: (
             <div className="space-y-4">
+              <div className="flex flex-wrap items-center gap-4 bg-[#0F1624] border border-slate-800 rounded px-4 py-2 text-xs">
+                <div className="flex items-center gap-1.5">
+                  <span className="text-slate-300">Sample Size N:</span>
+                  {([100, 1000, 10000] as const).map((n) => (
+                    <button
+                      key={n}
+                      type="button"
+                      onClick={() => setDemoInv2N(n)}
+                      className={`px-2 py-1 rounded font-mono border ${
+                        demoInv2N === n
+                          ? 'bg-cyan-500/20 text-cyan-300 border-cyan-500/40'
+                          : 'bg-[#080D18] text-slate-400 border-slate-700'
+                      }`}
+                    >
+                      {n.toLocaleString()}
+                    </button>
+                  ))}
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <span className="text-slate-300">Fault Regime:</span>
+                  {(
+                    [
+                      { id: 'step_change', label: 'Step +4°C' },
+                      { id: 'unstable', label: 'Unstable Cycling' },
+                    ] as const
+                  ).map((r) => (
+                    <button
+                      key={r.id}
+                      type="button"
+                      onClick={() => setDemoInv2Regime(r.id)}
+                      className={`px-2 py-1 rounded border ${
+                        demoInv2Regime === r.id
+                          ? 'bg-amber-500/20 text-amber-300 border-amber-500/40'
+                          : 'bg-[#080D18] text-slate-400 border-slate-700'
+                      }`}
+                    >
+                      {r.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
                 <HistogramPdfPlot
-                  title="Normalized Histogram vs Analytical PDF (N = 1,000)"
+                  title={`Normalized Histogram vs Analytical PDF (N = ${demoInv2N.toLocaleString()})`}
                   xLabel="Temperature (°C)"
-                  bins={evidence.hist1000.bins}
-                  pdfCurve={evidence.hist1000.pdfCurve}
+                  bins={evidence.histSample.bins}
+                  pdfCurve={evidence.histSample.pdfCurve}
                   sampleMean={75.0}
                   theoreticalMean={75.0}
-                  height={215}
+                  height={210}
                 />
                 <LineSeriesPlot
-                  title="Industrial Temperature: Stable vs Step Change (+4 °C)"
+                  title={`Industrial Temperature: Stable vs ${demoInv2Regime === 'step_change' ? 'Step Change (+4 °C)' : 'Unstable Overheat'}`}
                   xLabel="Observation Index"
                   yLabel="Temperature (°C)"
-                  height={215}
+                  height={210}
                   series={[
-                    { id: 'st', label: `Stable (s^2=${evidence.tempStable.stats.unbiasedVariance.toFixed(2)})`, color: '#06B6D4', points: evidence.tempStable.index.slice(0, 300).map((x, i) => ({ x, y: evidence.tempStable.readings[i] })) },
-                    { id: 'sc', label: `Step Change (s^2=${evidence.tempStep.stats.unbiasedVariance.toFixed(2)})`, color: '#F59E0B', points: evidence.tempStep.index.slice(0, 300).map((x, i) => ({ x, y: evidence.tempStep.readings[i] })) },
+                    {
+                      id: 'st',
+                      label: `Stable (s^2=${evidence.tempStable.stats.unbiasedVariance.toFixed(2)})`,
+                      color: '#06B6D4',
+                      points: evidence.tempStable.index
+                        .slice(0, 300)
+                        .map((x, i) => ({ x, y: evidence.tempStable.readings[i] })),
+                    },
+                    {
+                      id: 'sc',
+                      label: `${demoInv2Regime === 'step_change' ? 'Step' : 'Unstable'} (s^2=${evidence.tempFault.stats.unbiasedVariance.toFixed(2)})`,
+                      color: '#F59E0B',
+                      points: evidence.tempFault.index
+                        .slice(0, 300)
+                        .map((x, i) => ({ x, y: evidence.tempFault.readings[i] })),
+                    },
                   ]}
                 />
               </div>
               <div className="bg-[#080D18] border border-cyan-500/40 rounded-lg p-4 text-sm text-slate-100">
                 <strong className="text-cyan-300">Answer: </strong>
-                Increasing N from 100 to 10,000 drops standard error by 10x (from {evidence.conv[0].theoreticalSE.toFixed(4)} to {evidence.conv[2].theoreticalSE.toFixed(4)} °C) and aligns empirical histograms tightly to the true PDF.
+                Increasing N from 100 to 10,000 drops standard error by 10x (from{' '}
+                {evidence.conv[0].theoreticalSE.toFixed(4)} to{' '}
+                {evidence.conv[2].theoreticalSE.toFixed(4)} °C) and aligns empirical histograms tightly to the true PDF.
               </div>
             </div>
           ),
@@ -283,10 +471,23 @@ export const PresentationMode: React.FC<PresentationModeProps> = ({
           notes: spec.presenterNotes,
           body: (
             <div className="space-y-4">
-              <div className="flex items-center gap-4 bg-[#0F1624] border border-slate-800 rounded px-4 py-2 text-xs">
-                <label htmlFor="pres-ar1" className="text-slate-300">Interactive AR(1) a:</label>
-                <input id="pres-ar1" type="range" min={-0.9} max={0.9} step={0.05} value={demoParam} onChange={(e) => setDemoParam(Number(e.target.value))} className="w-48" />
-                <span className="font-mono text-cyan-300">{demoParam.toFixed(2)} (Lag-1 rho = {evidence.ar1Acf.lag1Correlation.toFixed(3)})</span>
+              <div className="flex flex-wrap items-center gap-4 bg-[#0F1624] border border-slate-800 rounded px-4 py-2 text-xs">
+                <label htmlFor="pres-ar1" className="text-slate-300">
+                  Interactive AR(1) a:
+                </label>
+                <input
+                  id="pres-ar1"
+                  type="range"
+                  min={-0.9}
+                  max={0.9}
+                  step={0.05}
+                  value={demoParam}
+                  onChange={(e) => setDemoParam(Number(e.target.value))}
+                  className="w-48"
+                />
+                <span className="font-mono text-cyan-300">
+                  {demoParam.toFixed(2)} (Lag-1 rho = {evidence.ar1Acf.lag1Correlation.toFixed(3)})
+                </span>
               </div>
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
                 <AutocorrelationStemPlot
@@ -322,9 +523,20 @@ export const PresentationMode: React.FC<PresentationModeProps> = ({
           notes: spec.presenterNotes,
           body: (
             <div className="space-y-4">
-              <div className="flex items-center gap-4 bg-[#0F1624] border border-slate-800 rounded px-4 py-2 text-xs">
-                <label htmlFor="pres-psd-a" className="text-slate-300">Interactive AR(1) a:</label>
-                <input id="pres-psd-a" type="range" min={-0.85} max={0.85} step={0.05} value={demoParam} onChange={(e) => setDemoParam(Number(e.target.value))} className="w-48" />
+              <div className="flex flex-wrap items-center gap-4 bg-[#0F1624] border border-slate-800 rounded px-4 py-2 text-xs">
+                <label htmlFor="pres-psd-a" className="text-slate-300">
+                  Interactive AR(1) a:
+                </label>
+                <input
+                  id="pres-psd-a"
+                  type="range"
+                  min={-0.85}
+                  max={0.85}
+                  step={0.05}
+                  value={demoParam}
+                  onChange={(e) => setDemoParam(Number(e.target.value))}
+                  className="w-48"
+                />
                 <span className="font-mono text-cyan-300">{demoParam.toFixed(2)}</span>
               </div>
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
@@ -334,9 +546,28 @@ export const PresentationMode: React.FC<PresentationModeProps> = ({
                   yLabel="PSD (dB/Hz)"
                   height={210}
                   series={[
-                    { id: 'c', label: 'AR(1) Welch', color: '#06B6D4', points: evidence.corrPsd.points.map((p) => ({ x: p.freq, y: p.psdDb })) },
-                    { id: 't', label: 'Wiener-Khinchin', color: '#10B981', dashed: true, points: evidence.corrPsd.points.map((p) => ({ x: p.freq, y: p.theoreticalPsdDb ?? p.psdDb })) },
-                    { id: 'w', label: 'White Welch', color: '#F59E0B', points: evidence.whitePsd.points.map((p) => ({ x: p.freq, y: p.psdDb })) },
+                    {
+                      id: 'c',
+                      label: 'AR(1) Welch',
+                      color: '#06B6D4',
+                      points: evidence.corrPsd.points.map((p) => ({ x: p.freq, y: p.psdDb })),
+                    },
+                    {
+                      id: 't',
+                      label: 'Wiener-Khinchin',
+                      color: '#10B981',
+                      dashed: true,
+                      points: evidence.corrPsd.points.map((p) => ({
+                        x: p.freq,
+                        y: p.theoreticalPsdDb ?? p.psdDb,
+                      })),
+                    },
+                    {
+                      id: 'w',
+                      label: 'White Welch',
+                      color: '#F59E0B',
+                      points: evidence.whitePsd.points.map((p) => ({ x: p.freq, y: p.psdDb })),
+                    },
                   ]}
                 />
                 <LineSeriesPlot
@@ -345,7 +576,15 @@ export const PresentationMode: React.FC<PresentationModeProps> = ({
                   yLabel="PSD (dB/Hz)"
                   height={210}
                   series={[
-                    { id: 'rx', label: `Peak ${evidence.wirelessInt.welchPsd.peakFreq.toFixed(0)} Hz`, color: '#F59E0B', points: evidence.wirelessInt.welchPsd.points.map((p) => ({ x: p.freq, y: p.psdDb })) },
+                    {
+                      id: 'rx',
+                      label: `Peak ${evidence.wirelessInt.welchPsd.peakFreq.toFixed(0)} Hz`,
+                      color: '#F59E0B',
+                      points: evidence.wirelessInt.welchPsd.points.map((p) => ({
+                        x: p.freq,
+                        y: p.psdDb,
+                      })),
+                    },
                   ]}
                 />
               </div>
@@ -360,27 +599,59 @@ export const PresentationMode: React.FC<PresentationModeProps> = ({
         demoSlide = {
           id: 'inv05-demo',
           sectionLabel: `Investigation 05 · Live Evidence & Answer`,
-          title: 'BPSK Constellation Dispersion & Empirical BER Waterfall',
+          title: `${demoMod.toUpperCase()} Constellation Dispersion & Empirical BER Waterfall`,
           presenter: name,
           notes: spec.presenterNotes,
           body: (
             <div className="space-y-4">
-              <div className="flex items-center gap-4 bg-[#0F1624] border border-slate-800 rounded px-4 py-2 text-xs">
-                <label htmlFor="pres-snr" className="text-slate-300">Low-SNR Comparison (Eb/N0):</label>
-                <input id="pres-snr" type="range" min={0} max={8} step={0.5} value={demoSnr} onChange={(e) => setDemoSnr(Number(e.target.value))} className="w-48" />
-                <span className="font-mono text-amber-300">{demoSnr.toFixed(1)} dB (BER = {evidence.commLo.empiricalBer.toExponential(2)})</span>
+              <div className="flex flex-wrap items-center gap-4 bg-[#0F1624] border border-slate-800 rounded px-4 py-2 text-xs">
+                <div className="flex items-center gap-1.5">
+                  <span className="text-slate-300">Modulation:</span>
+                  {(['bpsk', 'qpsk'] as const).map((m) => (
+                    <button
+                      key={m}
+                      type="button"
+                      onClick={() => setDemoMod(m)}
+                      className={`px-2.5 py-1 rounded uppercase font-medium border ${
+                        demoMod === m
+                          ? 'bg-cyan-500/20 text-cyan-300 border-cyan-500/40'
+                          : 'bg-[#080D18] text-slate-400 border-slate-700'
+                      }`}
+                    >
+                      {m}
+                    </button>
+                  ))}
+                </div>
+                <div className="flex items-center gap-2">
+                  <label htmlFor="pres-snr" className="text-slate-300">
+                    Low-SNR Comparison (Eb/N0):
+                  </label>
+                  <input
+                    id="pres-snr"
+                    type="range"
+                    min={0}
+                    max={8}
+                    step={0.5}
+                    value={demoSnr}
+                    onChange={(e) => setDemoSnr(Number(e.target.value))}
+                    className="w-40"
+                  />
+                  <span className="font-mono text-amber-300">
+                    {demoSnr.toFixed(1)} dB (BER = {evidence.commLo.empiricalBer.toExponential(2)})
+                  </span>
+                </div>
               </div>
               <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
                 <ConstellationPlot
                   title={`High SNR: 8.5 dB (BER ${evidence.commHi.empiricalBer.toExponential(1)})`}
                   points={evidence.commHi.constellation}
-                  modulation="bpsk"
+                  modulation={demoMod}
                   height={210}
                 />
                 <ConstellationPlot
                   title={`Low SNR: ${demoSnr.toFixed(1)} dB (BER ${evidence.commLo.empiricalBer.toExponential(2)})`}
                   points={evidence.commLo.constellation}
-                  modulation="bpsk"
+                  modulation={demoMod}
                   height={210}
                 />
                 <LineSeriesPlot
@@ -391,8 +662,25 @@ export const PresentationMode: React.FC<PresentationModeProps> = ({
                   yDomain={[1e-5, 0.25]}
                   height={210}
                   series={[
-                    { id: 'th', label: 'Q(sqrt(2*Eb/N0))', color: '#10B981', dashed: true, points: evidence.commLo.snrSweep.map((p) => ({ x: p.snrDb, y: Math.max(p.theoreticalBer, 1e-6) })) },
-                    { id: 'em', label: 'Simulated', color: '#06B6D4', points: evidence.commLo.snrSweep.map((p) => ({ x: p.snrDb, y: Math.max(p.empiricalBer, 1e-6) })) },
+                    {
+                      id: 'th',
+                      label: 'Q(sqrt(2*Eb/N0))',
+                      color: '#10B981',
+                      dashed: true,
+                      points: evidence.commLo.snrSweep.map((p) => ({
+                        x: p.snrDb,
+                        y: Math.max(p.theoreticalBer, 1e-6),
+                      })),
+                    },
+                    {
+                      id: 'em',
+                      label: 'Simulated',
+                      color: '#06B6D4',
+                      points: evidence.commLo.snrSweep.map((p) => ({
+                        x: p.snrDb,
+                        y: Math.max(p.empiricalBer, 1e-6),
+                      })),
+                    },
                   ]}
                 />
               </div>
@@ -412,7 +700,7 @@ export const PresentationMode: React.FC<PresentationModeProps> = ({
       return buildInvestigatorSlides(target.investigatorId);
     }
 
-    // Unified 16-slide Group Presentation
+    // Unified 15-slide Group Presentation (3 intro + 10 inv + 2 closing)
     const introSlides: SlideItem[] = [
       {
         id: 'g-title',
@@ -430,9 +718,14 @@ export const PresentationMode: React.FC<PresentationModeProps> = ({
             </p>
             <div className="grid grid-cols-1 sm:grid-cols-5 gap-3">
               {INVESTIGATORS.map((inv) => (
-                <div key={inv.id} className="bg-[#0F1624] border border-slate-800 rounded-lg p-3.5 space-y-1">
+                <div
+                  key={inv.id}
+                  className="bg-[#0F1624] border border-slate-800 rounded-lg p-3.5 space-y-1"
+                >
                   <div className="text-xs font-mono text-cyan-400">Inv {inv.number}</div>
-                  <div className="text-sm font-semibold text-slate-100">{investigatorNames[inv.id]}</div>
+                  <div className="text-sm font-semibold text-slate-100">
+                    {investigatorNames[inv.id]}
+                  </div>
                   <div className="text-xs text-slate-400">{inv.shortTitle}</div>
                 </div>
               ))}
@@ -451,13 +744,36 @@ export const PresentationMode: React.FC<PresentationModeProps> = ({
         body: (
           <div className="grid grid-cols-1 md:grid-cols-5 gap-3">
             {[
-              { s: '01', t: 'PDF & Seeds', d: 'Gaussian vs Uniform distribution shape & realization independence' },
-              { s: '02', t: 'Moments & N', d: '1/sqrt(N) mean precision & Bessel-corrected variance' },
-              { s: '03', t: 'Time Memory', d: 'AR(1) autocorrelation rho[k] = a^|k| & periodic detection' },
-              { s: '04', t: 'Spectral Power', d: 'Welch PSD & Wiener-Khinchin frequency shaping' },
-              { s: '05', t: 'Link BER', d: 'BPSK/QPSK reliability under AWGN noise variance' },
+              {
+                s: '01',
+                t: 'PDF & Seeds',
+                d: 'Gaussian vs Uniform distribution shape & realization independence',
+              },
+              {
+                s: '02',
+                t: 'Moments & N',
+                d: '1/sqrt(N) mean precision & Bessel-corrected variance',
+              },
+              {
+                s: '03',
+                t: 'Time Memory',
+                d: 'AR(1) autocorrelation rho[k] = a^|k| & periodic detection',
+              },
+              {
+                s: '04',
+                t: 'Spectral Power',
+                d: 'Welch PSD & Wiener-Khinchin frequency shaping',
+              },
+              {
+                s: '05',
+                t: 'Link BER',
+                d: 'BPSK/QPSK reliability under AWGN noise variance',
+              },
             ].map((item) => (
-              <div key={item.s} className="bg-[#0F1624] border border-slate-800 rounded-lg p-4 space-y-2">
+              <div
+                key={item.s}
+                className="bg-[#0F1624] border border-slate-800 rounded-lg p-4 space-y-2"
+              >
                 <div className="text-xs font-mono text-cyan-400">Stage {item.s}</div>
                 <div className="text-sm font-semibold text-slate-100">{item.t}</div>
                 <p className="text-xs text-slate-400 leading-relaxed">{item.d}</p>
@@ -477,12 +793,27 @@ export const PresentationMode: React.FC<PresentationModeProps> = ({
         body: (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {[
-              { l: 'Sample Mean & Unbiased Variance', eq: 'x_bar = (1/N) sum(x[n]),   s^2 = (1/(N-1)) sum((x[n]-x_bar)^2)' },
-              { l: 'AR(1) Process & Normalized ACF', eq: 'x[n] = a*x[n-1] + w[n],   rho[k] = a^|k|,   95% Bound = +/- 1.96/sqrt(N)' },
-              { l: 'Wiener-Khinchin & Welch PSD', eq: 'S_xx(f) = F{R_xx[k]},   integral_0^{fs/2} P_hat(f) df = sigma_x^2' },
-              { l: 'AWGN BPSK / Gray-QPSK BER', eq: 'sigma^2 = N0/2 = 1/(2*Eb/N0),   P_b = Q(sqrt(2*Eb/N0))' },
+              {
+                l: 'Sample Mean & Unbiased Variance',
+                eq: 'x_bar = (1/N) sum(x[n]),   s^2 = (1/(N-1)) sum((x[n]-x_bar)^2)',
+              },
+              {
+                l: 'AR(1) Process & Normalized ACF',
+                eq: 'x[n] = a*x[n-1] + w[n],   rho[k] = a^|k|,   95% Bound = +/- 1.96/sqrt(N)',
+              },
+              {
+                l: 'Wiener-Khinchin & Welch PSD',
+                eq: 'S_xx(f) = F{R_xx[k]},   integral_0^{fs/2} P_hat(f) df = sigma_x^2',
+              },
+              {
+                l: 'AWGN BPSK / Gray-QPSK BER',
+                eq: 'sigma^2 = N0/2 = 1/(2*Eb/N0),   P_b = Q(sqrt(2*Eb/N0))',
+              },
             ].map((m) => (
-              <div key={m.l} className="bg-[#0F1624] border border-slate-800 rounded-lg p-4 space-y-1.5">
+              <div
+                key={m.l}
+                className="bg-[#0F1624] border border-slate-800 rounded-lg p-4 space-y-1.5"
+              >
                 <div className="text-xs font-semibold text-cyan-300">{m.l}</div>
                 <div className="text-xs font-mono text-slate-100">{m.eq}</div>
               </div>
@@ -500,9 +831,7 @@ export const PresentationMode: React.FC<PresentationModeProps> = ({
         sectionLabel: 'Slide 14 · Cross-Domain Synthesis',
         title: 'Unified Findings Across Time, Frequency & Digital Links',
         presenter: 'Full Research Team',
-        notes: [
-          'Summarize the mathematical thread uniting all five investigations.',
-        ],
+        notes: ['Summarize the mathematical thread uniting all five investigations.'],
         body: (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {[
@@ -511,7 +840,10 @@ export const PresentationMode: React.FC<PresentationModeProps> = ({
               '3. Autocorrelation quantifies AR(1) memory and extracts periodic shaft speeds, while white-noise lags stay within +/- 1.96/sqrt(N).',
               '4. Wiener-Khinchin duality links temporal correlation directly to Welch PSD tilt, isolating interference peaks; AWGN variance sets BPSK/QPSK BER via Q(sqrt(2*Eb/N0)).',
             ].map((pt, i) => (
-              <div key={i} className="bg-[#0F1624] border border-slate-800 rounded-lg p-4 text-sm text-slate-200 leading-relaxed">
+              <div
+                key={i}
+                className="bg-[#0F1624] border border-slate-800 rounded-lg p-4 text-sm text-slate-200 leading-relaxed"
+              >
                 {pt}
               </div>
             ))}
@@ -530,12 +862,18 @@ export const PresentationMode: React.FC<PresentationModeProps> = ({
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div className="bg-[#0F1624] border border-slate-800 rounded-lg p-5 space-y-2">
               <div className="text-xs font-semibold uppercase tracking-wider text-amber-300">
-                Key Model Assumptions & Safeguards
+                Key Model Assumptions &amp; Safeguards
               </div>
               <ul className="space-y-1.5 text-xs text-slate-300 list-disc pl-4 leading-relaxed">
-                <li>Medical sensor model uses synthetic non-clinical waveforms strictly for measurement uncertainty analysis.</li>
-                <li>Autocorrelation surfaces periodic repetition periods but does not diagnose mechanical faults in isolation.</li>
-                <li>Welch PSD segment length balances frequency resolution against chi-squared periodogram variance.</li>
+                <li>
+                  Medical sensor model uses synthetic non-clinical waveforms strictly for measurement uncertainty analysis.
+                </li>
+                <li>
+                  Autocorrelation surfaces periodic repetition periods but does not diagnose mechanical faults in isolation.
+                </li>
+                <li>
+                  Welch PSD segment length balances frequency resolution against chi-squared periodogram variance.
+                </li>
               </ul>
             </div>
             <div className="bg-[#080D18] border border-cyan-500/40 rounded-lg p-5 space-y-2">
@@ -552,16 +890,23 @@ export const PresentationMode: React.FC<PresentationModeProps> = ({
     ];
 
     return [...introSlides, ...invSlides, ...closingSlides];
-  }, [target, investigatorNames, evidence, demoParam, demoSnr]);
+  }, [target, investigatorNames, evidence, demoInv1Dist, demoInv1Sigma, demoInv2N, demoInv2Regime, demoParam, demoSnr, demoMod]);
 
   const clampedIdx = Math.min(slideIdx, slides.length - 1);
   const current = slides[clampedIdx];
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      const isFormField = tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA';
+      if (e.key === 'Escape') {
+        onClose();
+        return;
+      }
+      if (isFormField) return;
       if (e.key === 'ArrowRight') setSlideIdx((i) => Math.min(slides.length - 1, i + 1));
       if (e.key === 'ArrowLeft') setSlideIdx((i) => Math.max(0, i - 1));
+      if (e.key === 'n' || e.key === 'N') setShowNotes((v) => !v);
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
@@ -575,19 +920,44 @@ export const PresentationMode: React.FC<PresentationModeProps> = ({
       className="fixed inset-0 z-50 bg-[#070B14] text-slate-100 flex flex-col"
     >
       {/* Top Bar */}
-      <div className="border-b border-slate-800 px-6 py-3 flex items-center justify-between gap-4 bg-[#0B111E]">
-        <div className="flex items-center gap-3 text-xs">
-          <span className="font-semibold text-cyan-400">Presentation Mode</span>
-          <span aria-hidden="true" className="text-slate-600">·</span>
-          <span className="text-slate-300">{current.sectionLabel}</span>
-          <span aria-hidden="true" className="text-slate-600">·</span>
-          <span className="font-mono text-slate-400">Presenter: {current.presenter}</span>
+      <div className="border-b border-slate-800 px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3 bg-[#0B111E]">
+        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs min-w-0">
+          <span className="font-semibold text-cyan-400 whitespace-nowrap">Presentation Mode</span>
+          <span aria-hidden="true" className="text-slate-600 hidden sm:inline">
+            ·
+          </span>
+          <span className="text-slate-300 truncate max-w-[260px] sm:max-w-none">
+            {current.sectionLabel}
+          </span>
+          <span aria-hidden="true" className="text-slate-600 hidden md:inline">
+            ·
+          </span>
+          <span className="font-mono text-slate-400 hidden md:inline">
+            Presenter: {current.presenter}
+          </span>
         </div>
-        <div className="flex items-center gap-3">
+
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <label htmlFor="presentation-slide-jump" className="sr-only">
+            Jump to Slide
+          </label>
+          <select
+            id="presentation-slide-jump"
+            value={clampedIdx}
+            onChange={(e) => setSlideIdx(Number(e.target.value))}
+            className="bg-[#080D18] border border-slate-700 rounded px-2 py-1.5 text-xs text-slate-200 max-w-[190px]"
+          >
+            {slides.map((s, idx) => (
+              <option key={s.id} value={idx}>
+                {idx + 1}. {s.title}
+              </option>
+            ))}
+          </select>
+
           <button
             type="button"
             onClick={() => setShowNotes((v) => !v)}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-300 border border-slate-700 rounded hover:border-slate-500"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-300 border border-slate-700 rounded hover:border-slate-500 whitespace-nowrap"
           >
             <FileText className="w-3.5 h-3.5" aria-hidden="true" />
             {showNotes ? 'Hide Notes' : 'Show Notes'}
@@ -596,7 +966,7 @@ export const PresentationMode: React.FC<PresentationModeProps> = ({
             type="button"
             onClick={onClose}
             aria-label="Exit Presentation Mode"
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold bg-slate-800 text-slate-100 rounded hover:bg-slate-700"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold bg-slate-800 text-slate-100 rounded hover:bg-slate-700 whitespace-nowrap"
           >
             <X className="w-3.5 h-3.5" aria-hidden="true" />
             Exit
@@ -605,14 +975,14 @@ export const PresentationMode: React.FC<PresentationModeProps> = ({
       </div>
 
       {/* Main Slide Body */}
-      <div className="flex-1 overflow-y-auto px-6 lg:px-12 py-6 max-w-6xl w-full mx-auto space-y-5">
-        <h2 className="text-2xl sm:text-3xl font-semibold text-slate-50">{current.title}</h2>
+      <div className="flex-1 overflow-y-auto px-4 sm:px-6 lg:px-12 py-6 max-w-6xl w-full mx-auto space-y-5">
+        <h2 className="text-xl sm:text-3xl font-semibold text-slate-50">{current.title}</h2>
         <div>{current.body}</div>
 
         {showNotes && (
           <div className="bg-[#0F1624] border border-slate-800 rounded-lg p-4 space-y-1.5">
             <div className="text-xs font-semibold uppercase tracking-wider text-amber-300">
-              Presenter Speaking Notes
+              Presenter Speaking Notes ({current.presenter})
             </div>
             <ul className="space-y-1 text-xs text-slate-300 list-disc pl-4">
               {current.notes.map((n, idx) => (
@@ -624,24 +994,31 @@ export const PresentationMode: React.FC<PresentationModeProps> = ({
       </div>
 
       {/* Bottom Controls */}
-      <div className="border-t border-slate-800 px-6 py-3 bg-[#0B111E] flex items-center justify-between">
+      <div className="border-t border-slate-800 px-4 sm:px-6 py-3 bg-[#0B111E] flex flex-wrap items-center justify-between gap-3">
         <button
           type="button"
           disabled={clampedIdx === 0}
           onClick={() => setSlideIdx((i) => Math.max(0, i - 1))}
-          className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold rounded border border-slate-700 text-slate-200 disabled:opacity-40 hover:border-slate-500"
+          className="inline-flex items-center gap-1.5 px-3.5 sm:px-4 py-2 text-xs font-semibold rounded border border-slate-700 text-slate-200 disabled:opacity-40 hover:border-slate-500 whitespace-nowrap"
         >
           <ChevronLeft className="w-4 h-4" aria-hidden="true" />
           Previous Slide
         </button>
-        <div className="text-xs font-mono tabular-nums text-slate-400">
-          Slide {clampedIdx + 1} / {slides.length}
+
+        <div className="flex items-center gap-3 text-xs font-mono tabular-nums text-slate-400">
+          <span>
+            Slide {clampedIdx + 1} / {slides.length}
+          </span>
+          <span className="hidden md:inline text-[11px] font-sans text-slate-500">
+            Keys: ← / → navigate · N notes · Esc exit
+          </span>
         </div>
+
         <button
           type="button"
           disabled={clampedIdx === slides.length - 1}
           onClick={() => setSlideIdx((i) => Math.min(slides.length - 1, i + 1))}
-          className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold rounded bg-cyan-400 text-slate-950 disabled:opacity-40 hover:bg-cyan-300"
+          className="inline-flex items-center gap-1.5 px-3.5 sm:px-4 py-2 text-xs font-semibold rounded bg-cyan-400 text-slate-950 disabled:opacity-40 hover:bg-cyan-300 whitespace-nowrap"
         >
           Next Slide
           <ChevronRight className="w-4 h-4" aria-hidden="true" />
