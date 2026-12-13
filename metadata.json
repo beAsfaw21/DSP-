@@ -1,0 +1,6 @@
+{
+  "name": "Random Signal Analysis Laboratory",
+  "description": "Interactive Simulation and Real-World Applications of Random Signals across five DSP investigations: signal generation, statistical properties, autocorrelation, Welch PSD, and digital communication over AWGN.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

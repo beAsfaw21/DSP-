@@ -1,0 +1,113 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  simulateDigitalCommunication,
+  simulateMachineVibration,
+  simulateMedicalSensor,
+  simulateTemperatureMonitoring,
+  simulateWirelessInterference,
+} from './models';
+
+test('medical sensor simulator isolates correlated vs white measurement noise', () => {
+  const lowNoise = simulateMedicalSensor({
+    noiseType: 'gaussian',
+    noiseStd: 0.05,
+    dcOffset: 0,
+    numSamples: 500,
+    correlatedNoise: false,
+    correlationA: 0.7,
+    seed: 1,
+  });
+  const highNoise = simulateMedicalSensor({
+    noiseType: 'gaussian',
+    noiseStd: 0.5,
+    dcOffset: 0.3,
+    numSamples: 500,
+    correlatedNoise: false,
+    correlationA: 0.7,
+    seed: 1,
+  });
+
+  assert.ok(highNoise.rmse > lowNoise.rmse);
+  assert.ok(lowNoise.snrDb > highNoise.snrDb);
+});
+
+test('temperature monitoring simulator captures drift and exceedance alarms', () => {
+  const stable = simulateTemperatureMonitoring({
+    regime: 'stable',
+    nominalTempC: 75,
+    noiseStd: 0.4,
+    sensorOffset: 0,
+    numObservations: 1000,
+    seed: 10,
+  });
+  const drift = simulateTemperatureMonitoring({
+    regime: 'gradual_drift',
+    nominalTempC: 75,
+    noiseStd: 0.4,
+    sensorOffset: 0,
+    numObservations: 1000,
+    seed: 10,
+  });
+  assert.ok(drift.stats.sampleMean > stable.stats.sampleMean + 1.5);
+  assert.ok(drift.exceedanceCount > stable.exceedanceCount);
+});
+
+test('machine vibration simulator detects periodicity in autocorrelation', () => {
+  const normal = simulateMachineVibration({
+    mode: 'normal',
+    rpm: 1800,
+    periodicAmplitude: 1.5,
+    correlationA: 0.2,
+    backgroundNoiseStd: 0.5,
+    fs: 600,
+    numSamples: 1200,
+    maxLag: 60,
+    normalization: 'biased',
+    seed: 5,
+  });
+  const periodic = simulateMachineVibration({
+    mode: 'periodic',
+    rpm: 1800, // 30 Hz => period = 20 samples at 600 Hz
+    periodicAmplitude: 1.5,
+    correlationA: 0.2,
+    backgroundNoiseStd: 0.5,
+    fs: 600,
+    numSamples: 1200,
+    maxLag: 60,
+    normalization: 'biased',
+    seed: 5,
+  });
+  assert.ok(periodic.acf.normalized[20] > 0.6, `Expected strong lag-20 ACF, got ${periodic.acf.normalized[20]}`);
+  assert.ok(Math.abs(normal.acf.normalized[20]) < 0.2);
+});
+
+test('wireless interference analyzer resolves single-tone and multi-tone peaks in Welch PSD', () => {
+  const res = simulateWirelessInterference({
+    noiseType: 'white',
+    correlationA: 0.7,
+    noiseVariance: 0.25,
+    interferenceMode: 'multi',
+    freq1Hz: 250,
+    amp1: 2.0,
+    freq2Hz: 600,
+    amp2: 1.5,
+    fs: 2000,
+    nperseg: 256,
+    numSamples: 4096,
+    seed: 8,
+  });
+  assert.ok(Math.abs(res.welchPsd.peakFreq - 250) < 15);
+  assert.ok(res.interferenceToNoiseRatioDb > 5);
+});
+
+test('digital communication simulator computes valid BER metrics', () => {
+  const res = simulateDigitalCommunication({
+    modulation: 'bpsk',
+    numBits: 2000,
+    snrDb: 6,
+    seed: 33,
+  });
+  assert.equal(res.txBits.length, 2000);
+  assert.ok(res.empiricalBer >= 0 && res.empiricalBer <= 0.05);
+});

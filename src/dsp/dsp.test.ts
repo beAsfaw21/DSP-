@@ -1,0 +1,107 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  computeAutocorrelation,
+  computeNormalizedHistogram,
+  computeSampleSizeConvergence,
+  computeStatistics,
+  computeWelchPsd,
+  generateAR1Signal,
+  generateRandomSignal,
+  qFunction,
+  runDigitalCommSimulation,
+  theoreticalBerAwgn,
+} from './index';
+
+test('seeded signal generation is bit-reproducible and distinct across seeds', () => {
+  const s1 = generateRandomSignal({ distribution: 'gaussian', length: 64, mean: 2.5, variance: 4, seed: 42 });
+  const s2 = generateRandomSignal({ distribution: 'gaussian', length: 64, mean: 2.5, variance: 4, seed: 42 });
+  const s3 = generateRandomSignal({ distribution: 'gaussian', length: 64, mean: 2.5, variance: 4, seed: 99 });
+
+  assert.deepEqual(s1, s2);
+  assert.notDeepEqual(s1, s3);
+});
+
+test('Gaussian and Uniform generators match target mean and unbiased variance', () => {
+  const g = generateRandomSignal({ distribution: 'gaussian', length: 10000, mean: 3.0, variance: 2.25, seed: 101 });
+  const gStats = computeStatistics(g);
+  assert.ok(Math.abs(gStats.sampleMean - 3.0) < 0.08, `Gaussian mean ${gStats.sampleMean}`);
+  assert.ok(Math.abs(gStats.unbiasedVariance - 2.25) < 0.15, `Gaussian var ${gStats.unbiasedVariance}`);
+
+  const u = generateRandomSignal({ distribution: 'uniform', length: 10000, mean: -1.5, variance: 1.5, seed: 202 });
+  const uStats = computeStatistics(u);
+  assert.ok(Math.abs(uStats.sampleMean - -1.5) < 0.06, `Uniform mean ${uStats.sampleMean}`);
+  assert.ok(Math.abs(uStats.unbiasedVariance - 1.5) < 0.1, `Uniform var ${uStats.unbiasedVariance}`);
+});
+
+test('normalized histogram integrates to 1.0 and convergence improves with sample count', () => {
+  const samples = generateRandomSignal({ distribution: 'gaussian', length: 4000, mean: 0, variance: 1, seed: 7 });
+  const { bins, binWidth } = computeNormalizedHistogram(samples, 30, 'gaussian', 0, 1);
+  const integral = bins.reduce((acc, b) => acc + b.density * binWidth, 0);
+  assert.ok(Math.abs(integral - 1.0) < 1e-6, `Expected integral 1.0, got ${integral}`);
+
+  const conv = computeSampleSizeConvergence('gaussian', 5, 4, 123, [100, 1000, 10000]);
+  assert.equal(conv.length, 3);
+  assert.ok(conv[2].theoreticalSE < conv[1].theoreticalSE);
+  assert.ok(conv[1].theoreticalSE < conv[0].theoreticalSE);
+});
+
+test('AR(1) autocorrelation matches theoretical a^k decay while white noise stays bounded', () => {
+  const a = 0.8;
+  const ar1 = generateAR1Signal({ length: 4000, a, innovationVariance: 1, seed: 55, steadyStateInit: true });
+  const acf = computeAutocorrelation(ar1, 20, 'biased', a);
+
+  assert.equal(acf.normalized[0], 1);
+  assert.ok(Math.abs(acf.normalized[1] - a) < 0.06, `lag 1 ${acf.normalized[1]} vs ${a}`);
+  assert.ok(Math.abs(acf.normalized[2] - a * a) < 0.08, `lag 2 ${acf.normalized[2]} vs ${a * a}`);
+
+  const white = generateAR1Signal({ length: 4000, a: 0, innovationVariance: 1, seed: 55 });
+  const whiteAcf = computeAutocorrelation(white, 20, 'biased', 0);
+  assert.ok(Math.abs(whiteAcf.normalized[1]) < whiteAcf.confidenceBound95 * 1.5);
+  assert.ok(whiteAcf.normalized[1] !== 0, 'Finite-sample ACF at lag 1 is not identically zero');
+});
+
+test('Welch PSD obeys Parseval variance conservation and detects narrowband tones', () => {
+  const fs = 1000;
+  const n = 4096;
+  const noise = generateRandomSignal({ distribution: 'gaussian', length: n, mean: 0, variance: 2.0, seed: 11 });
+  const stats = computeStatistics(noise);
+  const psd = computeWelchPsd(noise, fs, 256, 0.5);
+
+  // Integrated PSD over [0, fs/2] should approximate signal variance
+  assert.ok(
+    Math.abs(psd.totalIntegratedPower - stats.unbiasedVariance) / stats.unbiasedVariance < 0.15,
+    `Parseval mismatch: integrated=${psd.totalIntegratedPower}, var=${stats.unbiasedVariance}`,
+  );
+
+  // Inject strong 125 Hz tone
+  const toneSignal = noise.map((v, i) => v + 3.0 * Math.sin((2 * Math.PI * 125 * i) / fs));
+  const tonePsd = computeWelchPsd(toneSignal, fs, 256, 0.5);
+  assert.ok(Math.abs(tonePsd.peakFreq - 125) < 10, `Expected peak near 125 Hz, got ${tonePsd.peakFreq}`);
+});
+
+test('BPSK and QPSK communication simulations match theoretical AWGN BER curves', () => {
+  assert.ok(Math.abs(qFunction(0) - 0.5) < 1e-6);
+  assert.ok(Math.abs(theoreticalBerAwgn(10) - 3.87e-6) < 2e-6);
+
+  const bpskLowSnr = runDigitalCommSimulation({
+    modulation: 'bpsk',
+    numBits: 6000,
+    snrDb: 4,
+    seed: 12,
+    customBitPrefix: '10110',
+  });
+  assert.deepEqual(bpskLowSnr.txBits.slice(0, 5), [1, 0, 1, 1, 0]);
+  assert.ok(
+    Math.abs(bpskLowSnr.empiricalBer - bpskLowSnr.theoreticalBer) < 0.01,
+    `BPSK BER ${bpskLowSnr.empiricalBer} vs theory ${bpskLowSnr.theoreticalBer}`,
+  );
+
+  const qpskHighSnr = runDigitalCommSimulation({
+    modulation: 'qpsk',
+    numBits: 4000,
+    snrDb: 12,
+    seed: 21,
+  });
+  assert.ok(qpskHighSnr.empiricalBer < 0.001, `Expected near-zero BER at 12 dB, got ${qpskHighSnr.empiricalBer}`);
+});
