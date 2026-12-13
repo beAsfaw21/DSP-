@@ -426,6 +426,12 @@ export function computeSpectrogram(
 // ============================================================================
 // 2. SPATIAL IMAGE NOISE & QUALITY METRICS (MSE, PSNR, SNR)
 // ============================================================================
+export type SyntheticImagePreset =
+  | 'calibration_chart'
+  | 'step_wedge'
+  | 'zone_plate'
+  | 'constant_gray';
+
 export interface ImageBufferData {
   width: number;
   height: number;
@@ -446,17 +452,39 @@ export interface ImageNoiseResult {
   height: number;
   originalLumaStats: StatisticalSummary;
   noisyLumaStats: StatisticalSummary;
+  intendedNoiseStats: StatisticalSummary;
   measuredNoiseStats: StatisticalSummary;
+  clippedChannelCount: number;
+  totalChannels: number;
   quality: ImageQualityMetrics;
+  originalLumaHistogram: { bins: HistogramBin[]; pdfCurve: PdfCurvePoint[]; binWidth: number };
   lumaHistogram: { bins: HistogramBin[]; pdfCurve: PdfCurvePoint[]; binWidth: number };
   noiseHistogram: { bins: HistogramBin[]; pdfCurve: PdfCurvePoint[]; binWidth: number };
 }
 
+export function formatPsnrDb(psnrDb: number): string {
+  if (psnrDb === Infinity) return '+Inf (Identical / Zero MSE)';
+  if (!Number.isFinite(psnrDb)) return 'N/A';
+  return psnrDb.toFixed(2);
+}
+
+export function formatImageSnrDb(snrDb: number): string {
+  if (snrDb === Infinity) return '+Inf (Zero Noise)';
+  if (snrDb === -Infinity) return '-Inf (Zero Signal Power)';
+  if (Number.isNaN(snrDb)) return 'Undefined (0/0)';
+  if (!Number.isFinite(snrDb)) return 'N/A';
+  return snrDb.toFixed(2);
+}
+
 /**
- * Generates a synthetic calibrated 2D test image (gradient + geometric targets)
- * so users can experiment immediately without uploading a file.
+ * Generates a synthetic calibrated 2D test image so users can experiment
+ * immediately without uploading a file.
  */
-export function generateSyntheticTestImage(width = 256, height = 256): ImageBufferData {
+export function generateSyntheticTestImage(
+  width = 256,
+  height = 256,
+  preset: SyntheticImagePreset = 'calibration_chart',
+): ImageBufferData {
   const w = Math.min(MEDIA_LIMITS.image.maxWidth, Math.max(16, Math.round(width)));
   const h = Math.min(MEDIA_LIMITS.image.maxHeight, Math.max(16, Math.round(height)));
   const rgba = new Uint8ClampedArray(w * h * 4);
@@ -466,16 +494,48 @@ export function generateSyntheticTestImage(width = 256, height = 256): ImageBuff
       const idx = (y * w + x) * 4;
       const nx = x / w;
       const ny = y / h;
-      // Smooth spatial gradient + concentric ring + step bars
-      const dx = nx - 0.5;
-      const dy = ny - 0.5;
-      const r = Math.hypot(dx, dy);
-      const ring = r < 0.34 && r > 0.24 ? 55 : 0;
-      const checker = ((Math.floor(nx * 8) + Math.floor(ny * 8)) % 2 === 0 ? 18 : -18);
+      let red = 128;
+      let green = 128;
+      let blue = 128;
 
-      const red = Math.max(0, Math.min(255, Math.round(40 + 170 * nx + ring + checker)));
-      const green = Math.max(0, Math.min(255, Math.round(55 + 150 * ny + ring * 0.7)));
-      const blue = Math.max(0, Math.min(255, Math.round(90 + 120 * (1 - nx) + (r < 0.14 ? 85 : 0))));
+      if (preset === 'calibration_chart') {
+        const dx = nx - 0.5;
+        const dy = ny - 0.5;
+        const r = Math.hypot(dx, dy);
+        const ring = r < 0.34 && r > 0.24 ? 55 : 0;
+        const checker = (Math.floor(nx * 8) + Math.floor(ny * 8)) % 2 === 0 ? 18 : -18;
+        red = Math.max(0, Math.min(255, Math.round(40 + 170 * nx + ring + checker)));
+        green = Math.max(0, Math.min(255, Math.round(55 + 150 * ny + ring * 0.7)));
+        blue = Math.max(0, Math.min(255, Math.round(90 + 120 * (1 - nx) + (r < 0.14 ? 85 : 0))));
+      } else if (preset === 'step_wedge') {
+        // 8-step discrete luminance bars on top half, continuous RGB ramp on bottom half
+        if (ny < 0.55) {
+          const step = Math.floor(nx * 8);
+          const v = Math.round((step / 7) * 255);
+          red = v;
+          green = v;
+          blue = v;
+        } else {
+          red = Math.round(255 * nx);
+          green = Math.round(255 * (1 - Math.abs(nx - 0.5) * 2));
+          blue = Math.round(255 * (1 - nx));
+        }
+      } else if (preset === 'zone_plate') {
+        // 2D radial chirp spatial frequency pattern
+        const dx = nx - 0.5;
+        const dy = ny - 0.5;
+        const r2 = dx * dx + dy * dy;
+        const wave = 0.5 + 0.5 * Math.cos(140 * Math.PI * r2);
+        const base = Math.round(30 + 195 * wave);
+        red = Math.min(255, Math.round(base * (0.85 + 0.15 * nx)));
+        green = base;
+        blue = Math.min(255, Math.round(base * (0.85 + 0.15 * (1 - ny))));
+      } else {
+        // Constant 128 mid-gray reference for isolated noise distribution verification
+        red = 128;
+        green = 128;
+        blue = 128;
+      }
 
       rgba[idx] = red;
       rgba[idx + 1] = green;
@@ -484,7 +544,14 @@ export function generateSyntheticTestImage(width = 256, height = 256): ImageBuff
     }
   }
 
-  return { width: w, height: h, rgba, label: 'Synthetic Calibration Chart' };
+  const labelMap: Record<SyntheticImagePreset, string> = {
+    calibration_chart: 'Synthetic Calibration Chart',
+    step_wedge: 'Synthetic Luminance Step Wedge',
+    zone_plate: 'Synthetic 2D Spatial Zone Plate',
+    constant_gray: 'Constant Mid-Gray (128) Reference',
+  };
+
+  return { width: w, height: h, rgba, label: labelMap[preset] };
 }
 
 /** Computes RGB luminance array [0..255] via ITU-R BT.601 weights */
@@ -505,7 +572,7 @@ export function computeImageQualityMetrics(
 ): ImageQualityMetrics {
   const numPixels = Math.min(Math.floor(originalRgba.length / 4), Math.floor(processedRgba.length / 4));
   if (numPixels === 0) {
-    return { mse: 0, rmse: 0, psnrDb: Infinity, snrDb: Infinity };
+    return { mse: 0, rmse: 0, psnrDb: Infinity, snrDb: NaN };
   }
 
   let errSqSum = 0;
@@ -525,16 +592,26 @@ export function computeImageQualityMetrics(
 
   const mse = errSqSum / totalChannels;
   const rmse = Math.sqrt(mse);
-  const psnrDb = mse > 1e-12 ? 10 * Math.log10((255 * 255) / mse) : Infinity;
   const sigPower = sigSqSum / totalChannels;
-  const snrDb = mse > 1e-12 ? 10 * Math.log10(Math.max(sigPower, 1e-12) / mse) : Infinity;
+
+  if (mse <= 1e-12) {
+    return {
+      mse,
+      rmse,
+      psnrDb: Infinity,
+      snrDb: sigPower <= 1e-12 ? NaN : Infinity,
+    };
+  }
+
+  const psnrDb = 10 * Math.log10((255 * 255) / mse);
+  const snrDb = sigPower <= 1e-12 ? -Infinity : 10 * Math.log10(sigPower / mse);
 
   return { mse, rmse, psnrDb, snrDb };
 }
 
 /**
  * Applies independent 2D spatial noise (Gaussian or Uniform in [0..255] pixel scale)
- * without mutating the source RGBA buffer.
+ * across RGB channels while preserving alpha and never mutating the source buffer.
  */
 export function applyImageNoise(
   source: ImageBufferData,
@@ -543,22 +620,40 @@ export function applyImageNoise(
   seed: number,
   mean = 0,
 ): ImageNoiseResult {
+  if (
+    !source ||
+    source.width <= 0 ||
+    source.height <= 0 ||
+    source.rgba.length < source.width * source.height * 4
+  ) {
+    throw new Error('Invalid image buffer dimensions or RGBA payload.');
+  }
+
   const numPixels = source.width * source.height;
+  const totalChannels = numPixels * 3;
   const noisyRgba = new Uint8ClampedArray(numPixels * 4);
   const rng = new SeededRNG(seed);
-  const targetVar = noiseStd * noiseStd;
+  const safeStd = Math.max(0, noiseStd);
+  const targetVar = safeStd * safeStd;
   const { a: uMin, b: uMax } = uniformBoundsFromMoments(mean, targetVar);
 
-  const realizedNoise = new Array<number>(numPixels * 3);
+  const intendedNoise = new Array<number>(totalChannels);
+  const realizedNoise = new Array<number>(totalChannels);
+  let clippedChannelCount = 0;
 
   for (let i = 0; i < numPixels; i++) {
     const o = i * 4;
     for (let c = 0; c < 3; c++) {
       const nVal =
-        distribution === 'gaussian' ? rng.gaussian(mean, noiseStd) : rng.uniform(uMin, uMax);
+        distribution === 'gaussian' ? rng.gaussian(mean, safeStd) : rng.uniform(uMin, uMax);
       const raw = source.rgba[o + c] + nVal;
-      const clamped = Math.max(0, Math.min(255, Math.round(raw)));
+      const rounded = Math.round(raw);
+      if (rounded < 0 || rounded > 255) {
+        clippedChannelCount++;
+      }
+      const clamped = Math.max(0, Math.min(255, rounded));
       noisyRgba[o + c] = clamped;
+      intendedNoise[i * 3 + c] = nVal;
       realizedNoise[i * 3 + c] = clamped - source.rgba[o + c];
     }
     noisyRgba[o + 3] = source.rgba[o + 3];
@@ -569,9 +664,18 @@ export function applyImageNoise(
 
   const originalLumaStats = computeStatistics(origLuma);
   const noisyLumaStats = computeStatistics(noisyLuma);
+  const intendedNoiseStats = computeStatistics(intendedNoise);
   const measuredNoiseStats = computeStatistics(realizedNoise);
   const quality = computeImageQualityMetrics(source.rgba, noisyRgba);
 
+  const originalLumaHistogram = computeNormalizedHistogram(
+    origLuma,
+    32,
+    'gaussian',
+    originalLumaStats.sampleMean,
+    Math.max(originalLumaStats.unbiasedVariance, 1e-4),
+    [0, 255],
+  );
   const lumaHistogram = computeNormalizedHistogram(
     noisyLuma,
     32,
@@ -594,8 +698,12 @@ export function applyImageNoise(
     height: source.height,
     originalLumaStats,
     noisyLumaStats,
+    intendedNoiseStats,
     measuredNoiseStats,
+    clippedChannelCount,
+    totalChannels,
     quality,
+    originalLumaHistogram,
     lumaHistogram,
     noiseHistogram,
   };

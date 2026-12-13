@@ -118,7 +118,7 @@ export function simulateMedicalSensor(params: MedicalSensorParams): MedicalSenso
 // ============================================================================
 // 2. INDUSTRIAL TEMPERATURE MONITORING SIMULATOR
 // ============================================================================
-export type TempRegime = 'stable' | 'gradual_drift' | 'step_change';
+export type TempRegime = 'stable' | 'gradual_drift' | 'step_change' | 'unstable';
 
 export interface TempMonitorParams {
   regime: TempRegime;
@@ -157,6 +157,7 @@ export function simulateTemperatureMonitoring(params: TempMonitorParams): TempMo
 
   const alarmThresholdC = nominalTempC + 3.0;
   let exceedanceCount = 0;
+  let baselineSum = 0;
 
   for (let i = 0; i < numObservations; i++) {
     index[i] = i;
@@ -166,8 +167,15 @@ export function simulateTemperatureMonitoring(params: TempMonitorParams): TempMo
       base = nominalTempC + 4.5 * progress;
     } else if (regime === 'step_change') {
       base = i >= Math.floor(numObservations * 0.55) ? nominalTempC + 4.0 : nominalTempC;
+    } else if (regime === 'unstable') {
+      // Simulated abnormal operating condition: thermal controller hunting + quadratic overheat trend
+      base =
+        nominalTempC +
+        2.5 * Math.sin(2 * Math.PI * 3.5 * progress) +
+        3.2 * progress * progress;
     }
     trueTemp[i] = base;
+    baselineSum += base;
     const reading = base + sensorOffset + noise[i];
     readings[i] = reading;
     if (reading > alarmThresholdC) exceedanceCount++;
@@ -177,9 +185,7 @@ export function simulateTemperatureMonitoring(params: TempMonitorParams): TempMo
   const theoreticalMean =
     regime === 'stable'
       ? nominalTempC + sensorOffset
-      : regime === 'gradual_drift'
-        ? nominalTempC + 2.25 + sensorOffset
-        : nominalTempC + 1.8 + sensorOffset;
+      : baselineSum / Math.max(1, numObservations) + sensorOffset;
 
   const theoreticalVariance =
     regime === 'stable'

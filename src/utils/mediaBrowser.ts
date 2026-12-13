@@ -124,7 +124,13 @@ export async function decodeUploadedImageFile(
   file: File,
   maxWidth: number = MEDIA_LIMITS.image.maxWidth,
   maxHeight: number = MEDIA_LIMITS.image.maxHeight,
-): Promise<{ image: ImageBufferData; notice?: string }> {
+): Promise<{
+  image: ImageBufferData;
+  originalWidth: number;
+  originalHeight: number;
+  resized: boolean;
+  notice?: string;
+}> {
   if (file.size === 0) {
     throw new Error('Uploaded image file is empty.');
   }
@@ -133,7 +139,11 @@ export async function decodeUploadedImageFile(
       `Image file exceeds ${formatBytes(MEDIA_LIMITS.image.maxBytes)} limit (got ${formatBytes(file.size)}).`,
     );
   }
-  if (!MEDIA_LIMITS.image.acceptedMimeTypes.includes(file.type as 'image/png' | 'image/jpeg' | 'image/webp')) {
+  const validMime = MEDIA_LIMITS.image.acceptedMimeTypes.includes(
+    file.type as 'image/png' | 'image/jpeg' | 'image/webp',
+  );
+  const validExt = hasExtension(file.name, ['.png', '.jpg', '.jpeg', '.webp']);
+  if (!validMime && !(file.type === '' && validExt)) {
     throw new Error('Unsupported image format. Please upload PNG, JPEG, or WebP.');
   }
 
@@ -171,6 +181,9 @@ export async function decodeUploadedImageFile(
         rgba: new Uint8ClampedArray(imgData.data),
         label: file.name,
       },
+      originalWidth: origW,
+      originalHeight: origH,
+      resized: scale < 1,
       notice:
         scale < 1
           ? `Resized from ${origW}×${origH} to ${w}×${h} px within processing budget.`

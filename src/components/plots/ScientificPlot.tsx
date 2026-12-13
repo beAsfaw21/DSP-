@@ -400,7 +400,7 @@ export const HistogramPdfPlot: React.FC<HistogramPdfPlotProps> = ({
             <g key={frac}>
               <line x1={pad.left} y1={yPos} x2={width - pad.right} y2={yPos} stroke="#1E293B" strokeWidth={1} />
               <text x={pad.left - 8} y={yPos + 3} textAnchor="end" className="fill-slate-400 text-[10px] font-mono tabular-nums">
-                {val.toFixed(2)}
+                {yMax < 0.1 ? val.toFixed(3) : val.toFixed(2)}
               </text>
             </g>
           );

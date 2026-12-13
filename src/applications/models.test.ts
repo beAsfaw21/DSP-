@@ -49,8 +49,19 @@ test('temperature monitoring simulator captures drift and exceedance alarms', ()
     numObservations: 1000,
     seed: 10,
   });
+  const unstable = simulateTemperatureMonitoring({
+    regime: 'unstable',
+    nominalTempC: 75,
+    noiseStd: 0.4,
+    sensorOffset: 0,
+    numObservations: 1000,
+    seed: 10,
+  });
   assert.ok(drift.stats.sampleMean > stable.stats.sampleMean + 1.5);
   assert.ok(drift.exceedanceCount > stable.exceedanceCount);
+  assert.ok(unstable.stats.unbiasedVariance > stable.stats.unbiasedVariance * 5);
+  assert.ok(unstable.exceedanceCount > stable.exceedanceCount);
+  assert.ok(Math.abs(unstable.stats.sampleMean - unstable.theoreticalMean) < 0.15);
 });
 
 test('machine vibration simulator detects periodicity in autocorrelation', () => {

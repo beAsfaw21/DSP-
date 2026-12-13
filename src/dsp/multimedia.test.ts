@@ -11,6 +11,8 @@ import {
   decimateWaveformPoints,
   encodeWavBytes,
   extractLuminance,
+  formatImageSnrDb,
+  formatPsnrDb,
   formatSnrDb,
   generateSyntheticAudio,
   generateSyntheticTestImage,
@@ -21,7 +23,7 @@ import {
   transmitImageOverAwgn,
   transmitVideoFramesOverAwgn,
 } from './multimedia';
-import { runAudioNoiseAsync, runSpectrogramAsync } from './multimediaClient';
+import { runAudioNoiseAsync, runImageNoiseAsync, runSpectrogramAsync } from './multimediaClient';
 import { computeStatistics } from './statistics';
 import { qFunction } from './prng';
 
@@ -328,4 +330,89 @@ test('stage2 audio: silence and zero-noise edge cases + async client fallback', 
   const spec = await runSpectrogramAsync(tone.samples, tone.sampleRate, 256, 128);
   assert.equal(spec.sampleRate, 16000);
   assert.ok(spec.numFrames > 10);
+});
+
+test('stage3 image: synthetic presets, constant image, seed reproducibility, histograms, and clipping/SNR edge cases', async () => {
+  const presets = ['calibration_chart', 'step_wedge', 'zone_plate', 'constant_gray'] as const;
+  for (const preset of presets) {
+    const img = generateSyntheticTestImage(64, 64, preset);
+    assert.equal(img.width, 64);
+    assert.equal(img.height, 64);
+    assert.equal(img.rgba.length, 64 * 64 * 4);
+    assert.equal(img.rgba[3], 255);
+  }
+
+  const constantImg = generateSyntheticTestImage(64, 64, 'constant_gray');
+  const snapshot = constantImg.rgba.slice();
+
+  // Zero-noise edge case: identical image -> MSE=0, PSNR=+Inf, SNR=+Inf, 0 clipped channels
+  const zeroNoise = await runImageNoiseAsync(constantImg, 'gaussian', 0, 404, 0);
+  assert.deepEqual(constantImg.rgba, snapshot);
+  assert.ok(Math.abs(zeroNoise.originalLumaStats.sampleMean - 128) < 1e-12);
+  assert.ok(zeroNoise.originalLumaStats.sampleStd < 1e-12);
+  assert.equal(zeroNoise.quality.mse, 0);
+  assert.equal(zeroNoise.quality.rmse, 0);
+  assert.equal(zeroNoise.quality.psnrDb, Infinity);
+  assert.equal(zeroNoise.quality.snrDb, Infinity);
+  assert.equal(formatPsnrDb(zeroNoise.quality.psnrDb), '+Inf (Identical / Zero MSE)');
+  assert.equal(formatImageSnrDb(zeroNoise.quality.snrDb), '+Inf (Zero Noise)');
+  assert.equal(zeroNoise.clippedChannelCount, 0);
+
+  // Seed reproducibility & distinct-seed variance
+  const runA = await runImageNoiseAsync(constantImg, 'gaussian', 20, 404, 5);
+  const runARepeat = await runImageNoiseAsync(constantImg, 'gaussian', 20, 404, 5);
+  const runB = await runImageNoiseAsync(constantImg, 'gaussian', 20, 505, 5);
+  assert.deepEqual(runA.noisyRgba, runARepeat.noisyRgba);
+  assert.notDeepEqual(runA.noisyRgba, runB.noisyRgba);
+  assert.ok(Math.abs(runA.measuredNoiseStats.sampleMean - 5) < 1.0);
+  assert.ok(Math.abs(runA.measuredNoiseStats.sampleStd - 20) < 1.0);
+
+  // Original luminance, noisy luminance, and noise histograms all integrate to 1.0
+  for (const h of [runA.originalLumaHistogram, runA.lumaHistogram, runA.noiseHistogram]) {
+    const integral = h.bins.reduce((acc, b) => acc + b.density * h.binWidth, 0);
+    assert.ok(Math.abs(integral - 1.0) < 1e-6, `histogram integral=${integral}`);
+  }
+
+  // Zero-signal-power (all black) image edge cases
+  const blackRgba = new Uint8ClampedArray(32 * 32 * 4);
+  for (let i = 0; i < 32 * 32; i++) blackRgba[i * 4 + 3] = 255;
+  const blackImg: ImageBufferData = { width: 32, height: 32, rgba: blackRgba, label: 'Black' };
+
+  const blackNoiseless = applyImageNoise(blackImg, 'gaussian', 0, 1, 0);
+  assert.equal(blackNoiseless.quality.psnrDb, Infinity);
+  assert.ok(Number.isNaN(blackNoiseless.quality.snrDb));
+  assert.equal(formatImageSnrDb(blackNoiseless.quality.snrDb), 'Undefined (0/0)');
+
+  const blackWithPositiveNoise = applyImageNoise(blackImg, 'uniform', 5, 1, 15);
+  assert.equal(blackWithPositiveNoise.quality.snrDb, -Infinity);
+  assert.equal(formatImageSnrDb(blackWithPositiveNoise.quality.snrDb), '-Inf (Zero Signal Power)');
+
+  // Pixel boundary clipping check (bright 250 image + positive noise)
+  const brightRgba = new Uint8ClampedArray(32 * 32 * 4);
+  for (let i = 0; i < 32 * 32; i++) {
+    brightRgba[i * 4] = 250;
+    brightRgba[i * 4 + 1] = 250;
+    brightRgba[i * 4 + 2] = 250;
+    brightRgba[i * 4 + 3] = 255;
+  }
+  const brightImg: ImageBufferData = { width: 32, height: 32, rgba: brightRgba, label: 'Bright' };
+  const clippedRes = applyImageNoise(brightImg, 'gaussian', 25, 9, 10);
+  assert.ok(clippedRes.clippedChannelCount > 0);
+  assert.ok(clippedRes.measuredNoiseStats.unbiasedVariance < clippedRes.intendedNoiseStats.unbiasedVariance);
+  for (let i = 0; i < 32 * 32 * 4; i++) {
+    assert.ok(clippedRes.noisyRgba[i] >= 0 && clippedRes.noisyRgba[i] <= 255);
+  }
+
+  // Invalid buffer rejection in async worker/client wrapper
+  await assert.rejects(
+    async () =>
+      runImageNoiseAsync(
+        { width: 10, height: 10, rgba: new Uint8ClampedArray(16), label: 'Corrupt' },
+        'gaussian',
+        10,
+        1,
+        0,
+      ),
+    /Invalid image buffer/,
+  );
 });

@@ -25,7 +25,7 @@ const SingleImageCanvas: React.FC<SingleImageCanvasProps> = ({
 
   useEffect(() => {
     const canvas = canvasRef.current;
-    if (!canvas || width <= 0 || height <= 0) return;
+    if (!canvas || width <= 0 || height <= 0 || rgba.length !== width * height * 4) return;
     canvas.width = width;
     canvas.height = height;
     const ctx = canvas.getContext('2d');
@@ -42,8 +42,8 @@ const SingleImageCanvas: React.FC<SingleImageCanvasProps> = ({
 
   return (
     <div className="bg-[#0D1422] border border-slate-800 rounded-lg p-3 space-y-2">
-      <div className="flex items-center justify-between gap-2">
-        <span className={`text-xs font-semibold truncate ${titleColor}`}>{title}</span>
+      <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+        <span className={`text-xs font-semibold ${titleColor}`}>{title}</span>
         <div className="flex items-center gap-2 shrink-0">
           <span className="text-[11px] font-mono tabular-nums text-slate-400">
             {width}×{height} px
@@ -88,6 +88,7 @@ interface ImageCanvasPairProps {
   comparisonTitle?: string;
   comparisonRgba?: Uint8ClampedArray;
   comparisonDownloadName?: string;
+  testId?: string;
 }
 
 export const ImageCanvasPair: React.FC<ImageCanvasPairProps> = ({
@@ -102,9 +103,13 @@ export const ImageCanvasPair: React.FC<ImageCanvasPairProps> = ({
   comparisonTitle,
   comparisonRgba,
   comparisonDownloadName = 'comparison_image.png',
+  testId,
 }) => {
   return (
-    <div className={`grid grid-cols-1 ${comparisonRgba ? 'md:grid-cols-3' : 'md:grid-cols-2'} gap-4`}>
+    <div
+      data-testid={testId}
+      className={`grid grid-cols-1 ${comparisonRgba ? 'md:grid-cols-3' : 'md:grid-cols-2'} gap-4`}
+    >
       <SingleImageCanvas
         rgba={originalRgba}
         width={width}
