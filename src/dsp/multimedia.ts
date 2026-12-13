@@ -68,7 +68,16 @@ export interface AudioNoiseResult {
   noisyStats: StatisticalSummary;
   noiseStats: StatisticalSummary;
   snrDb: number;
+  expectedSnrDb: number;
+  lag1Correlation: number;
   histogram: { bins: HistogramBin[]; pdfCurve: PdfCurvePoint[]; binWidth: number };
+}
+
+export function formatSnrDb(snrDb: number): string {
+  if (snrDb === -Infinity) return '-Inf (Silence)';
+  if (snrDb === Infinity) return '+Inf (Noiseless)';
+  if (!Number.isFinite(snrDb)) return 'N/A';
+  return snrDb.toFixed(2);
 }
 
 /**
@@ -132,19 +141,20 @@ export function applyAudioNoise(
   params: AudioNoiseParams,
 ): AudioNoiseResult {
   const { distribution, mean, noiseStd, correlated, correlationA, seed, maxSamples } = params;
-  const limit = Math.min(
-    source.samples.length,
-    maxSamples ?? MEDIA_LIMITS.audio.maxSamples,
+  const limit = Math.max(
+    1,
+    Math.min(source.samples.length, maxSamples ?? MEDIA_LIMITS.audio.maxSamples),
   );
   const cleanSamples = source.samples.slice(0, limit);
   const noisySamples = new Float32Array(limit);
   const noiseOnly = new Float32Array(limit);
   const rng = new SeededRNG(seed);
 
+  const safeStd = Math.max(0, noiseStd);
   const clampedA = Math.max(-0.95, Math.min(0.95, correlationA));
-  const targetVar = noiseStd * noiseStd;
-  const innovStd = correlated ? Math.sqrt(targetVar * (1 - clampedA * clampedA)) : noiseStd;
-  let prev = correlated ? rng.gaussian(0, noiseStd) : 0;
+  const targetVar = safeStd * safeStd;
+  const innovStd = correlated ? Math.sqrt(targetVar * (1 - clampedA * clampedA)) : safeStd;
+  let prev = correlated ? rng.gaussian(0, safeStd) : 0;
   const { a: uMin, b: uMax } = uniformBoundsFromMoments(mean, targetVar);
 
   let cleanPowerSum = 0;
@@ -161,7 +171,7 @@ export function applyAudioNoise(
       prev = zeroMeanAr;
       nVal = mean + zeroMeanAr;
     } else {
-      nVal = distribution === 'gaussian' ? rng.gaussian(mean, noiseStd) : rng.uniform(uMin, uMax);
+      nVal = distribution === 'gaussian' ? rng.gaussian(mean, safeStd) : rng.uniform(uMin, uMax);
     }
     noiseOnly[i] = nVal;
     const mixed = cleanSamples[i] + nVal;
@@ -178,9 +188,34 @@ export function applyAudioNoise(
   const noisyStats = computeStatistics(noisyArr);
   const noiseStats = computeStatistics(noiseArr);
 
-  const cleanPower = cleanPowerSum / Math.max(1, limit);
-  const noisePower = Math.max(noisePowerSum / Math.max(1, limit), 1e-12);
-  const snrDb = cleanPower > 1e-12 ? 10 * Math.log10(cleanPower / noisePower) : -Infinity;
+  const cleanPower = cleanPowerSum / limit;
+  const measuredNoisePower = noisePowerSum / limit;
+  const expectedNoisePower = mean * mean + targetVar;
+
+  const snrDb =
+    cleanPower <= 1e-12
+      ? -Infinity
+      : measuredNoisePower <= 1e-12
+        ? Infinity
+        : 10 * Math.log10(cleanPower / measuredNoisePower);
+
+  const expectedSnrDb =
+    cleanPower <= 1e-12
+      ? -Infinity
+      : expectedNoisePower <= 1e-12
+        ? Infinity
+        : 10 * Math.log10(cleanPower / expectedNoisePower);
+
+  let cov1 = 0;
+  let denom = 0;
+  for (let i = 0; i < limit; i++) {
+    const d = noiseOnly[i] - noiseStats.sampleMean;
+    denom += d * d;
+    if (i > 0) {
+      cov1 += d * (noiseOnly[i - 1] - noiseStats.sampleMean);
+    }
+  }
+  const lag1Correlation = denom > 1e-12 ? cov1 / denom : 0;
 
   const histDist: NoiseDistribution = correlated ? 'gaussian' : distribution;
   const histogram = computeNormalizedHistogram(
@@ -201,6 +236,8 @@ export function applyAudioNoise(
     noisyStats,
     noiseStats,
     snrDb,
+    expectedSnrDb,
+    lag1Correlation,
     histogram,
   };
 }

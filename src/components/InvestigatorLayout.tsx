@@ -34,6 +34,8 @@ interface InvestigatorLayoutProps {
   interpretationText: string;
   directAnswerText: string;
   disclaimer?: string;
+  applicationTitleOverride?: string;
+  applicationHeaderSlot?: React.ReactNode;
 }
 
 export const InvestigatorLayout: React.FC<InvestigatorLayoutProps> = ({
@@ -53,6 +55,8 @@ export const InvestigatorLayout: React.FC<InvestigatorLayoutProps> = ({
   interpretationText,
   directAnswerText,
   disclaimer,
+  applicationTitleOverride,
+  applicationHeaderSlot,
 }) => {
   const [editingName, setEditingName] = useState(false);
   const [notesOpen, setNotesOpen] = useState(true);
@@ -233,14 +237,16 @@ export const InvestigatorLayout: React.FC<InvestigatorLayoutProps> = ({
 
       {/* 11, 13, 14. Interactive Real-World Application & Scenario Comparison */}
       <section className="space-y-4">
-        <div className="flex items-baseline justify-between border-b border-slate-800 pb-2">
+        <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-slate-800 pb-2">
           <h2 className="text-base font-semibold text-slate-100">
-            Real-World Application: {spec.applicationTitle}
+            Real-World Application: {applicationTitleOverride ?? spec.applicationTitle}
           </h2>
           <span className="text-xs text-slate-400">
             Side-by-side Condition A vs. Condition B comparison
           </span>
         </div>
+
+        {applicationHeaderSlot}
 
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
           <aside className="lg:col-span-4 bg-[#0F1624] border border-slate-800 rounded-lg p-4 space-y-4">

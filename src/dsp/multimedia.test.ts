@@ -11,6 +11,7 @@ import {
   decimateWaveformPoints,
   encodeWavBytes,
   extractLuminance,
+  formatSnrDb,
   generateSyntheticAudio,
   generateSyntheticTestImage,
   generateSyntheticVideoFrames,
@@ -20,6 +21,7 @@ import {
   transmitImageOverAwgn,
   transmitVideoFramesOverAwgn,
 } from './multimedia';
+import { runAudioNoiseAsync, runSpectrogramAsync } from './multimediaClient';
 import { computeStatistics } from './statistics';
 import { qFunction } from './prng';
 
@@ -216,4 +218,114 @@ test('video: synthetic frames, temporal frame-by-frame metrics, and immutability
   // Independent per-frame seeds mean frames do not experience identical error counts
   const distinctCounts = new Set(txVideo.frameMetrics.map((m) => m.bitErrors));
   assert.ok(distinctCounts.size > 1);
+});
+
+test('stage2 audio: synthetic presets, AR(1) lag-1 correlation, seed reproducibility, and histogram normalization', () => {
+  const presets = ['harmonic', 'speech_formant', 'chirp', 'nonperiodic_noise'] as const;
+  for (const preset of presets) {
+    const buf = generateSyntheticAudio(preset, 16000, 1.0, 101);
+    assert.equal(buf.samples.length, 16000);
+    assert.equal(buf.sampleRate, 16000);
+    assert.ok(buf.samples.every((v) => Number.isFinite(v) && Math.abs(v) <= 1.0));
+  }
+
+  const source = generateSyntheticAudio('speech_formant', 16000, 1.5, 101);
+
+  // Seed reproducibility: identical parameters and seed produce identical noisy buffers
+  const run1 = applyAudioNoise(source, {
+    distribution: 'gaussian',
+    mean: 0.05,
+    noiseStd: 0.15,
+    correlated: false,
+    correlationA: 0.78,
+    seed: 101,
+  });
+  const run2 = applyAudioNoise(source, {
+    distribution: 'gaussian',
+    mean: 0.05,
+    noiseStd: 0.15,
+    correlated: false,
+    correlationA: 0.78,
+    seed: 101,
+  });
+  assert.deepEqual(run1.noisySamples, run2.noisySamples);
+  assert.deepEqual(run1.noiseOnly, run2.noiseOnly);
+
+  // Different seed produces distinct noise realization
+  const runDiff = applyAudioNoise(source, {
+    distribution: 'gaussian',
+    mean: 0.05,
+    noiseStd: 0.15,
+    correlated: false,
+    correlationA: 0.78,
+    seed: 202,
+  });
+  assert.notDeepEqual(run1.noiseOnly, runDiff.noiseOnly);
+
+  // Expected SNR accounts for mean^2 + sigma^2
+  const cleanPower =
+    source.samples.reduce((acc, v) => acc + v * v, 0) / source.samples.length;
+  const expectedSnr = 10 * Math.log10(cleanPower / (0.05 * 0.05 + 0.15 * 0.15));
+  assert.ok(Math.abs(run1.expectedSnrDb - expectedSnr) < 1e-9);
+  assert.ok(Math.abs(run1.snrDb - run1.expectedSnrDb) < 0.2);
+
+  // Histogram integrates to 1.0
+  const histIntegral = run1.histogram.bins.reduce(
+    (acc, b) => acc + b.density * run1.histogram.binWidth,
+    0,
+  );
+  assert.ok(Math.abs(histIntegral - 1.0) < 1e-6, `histIntegral=${histIntegral}`);
+
+  // White vs AR(1) correlated noise lag-1 verification
+  assert.ok(Math.abs(run1.lag1Correlation) < 0.05);
+  const arRun = applyAudioNoise(source, {
+    distribution: 'gaussian',
+    mean: 0,
+    noiseStd: 0.15,
+    correlated: true,
+    correlationA: 0.8,
+    seed: 101,
+  });
+  assert.ok(
+    Math.abs(arRun.lag1Correlation - 0.8) < 0.05,
+    `Expected lag-1 ~0.80, got ${arRun.lag1Correlation}`,
+  );
+});
+
+test('stage2 audio: silence and zero-noise edge cases + async client fallback', async () => {
+  const silence: AudioBufferData = {
+    samples: new Float32Array(4000), // all zeros
+    sampleRate: 16000,
+    durationSec: 0.25,
+    label: 'Silence',
+  };
+
+  const silenceRes = await runAudioNoiseAsync(silence, {
+    distribution: 'uniform',
+    mean: 0,
+    noiseStd: 0.1,
+    correlated: false,
+    correlationA: 0,
+    seed: 55,
+  });
+  assert.equal(silenceRes.snrDb, -Infinity);
+  assert.equal(silenceRes.expectedSnrDb, -Infinity);
+  assert.equal(formatSnrDb(silenceRes.snrDb), '-Inf (Silence)');
+
+  const tone = generateSyntheticAudio('chirp', 16000, 0.5, 11);
+  const zeroNoiseRes = await runAudioNoiseAsync(tone, {
+    distribution: 'gaussian',
+    mean: 0,
+    noiseStd: 0,
+    correlated: false,
+    correlationA: 0,
+    seed: 11,
+  });
+  assert.equal(zeroNoiseRes.snrDb, Infinity);
+  assert.equal(zeroNoiseRes.expectedSnrDb, Infinity);
+  assert.equal(formatSnrDb(zeroNoiseRes.snrDb), '+Inf (Noiseless)');
+
+  const spec = await runSpectrogramAsync(tone.samples, tone.sampleRate, 256, 128);
+  assert.equal(spec.sampleRate, 16000);
+  assert.ok(spec.numFrames > 10);
 });
