@@ -95,9 +95,9 @@ export const LineSeriesPlot: React.FC<LineSeriesPlotProps> = ({
     const spanY = maxY - minY || 1;
 
     const mapped = series.map((s) => {
-      // Downsample evenly if > 480 points so SVG path stays ultra-fast
+      // Downsample evenly only if > 2000 points to match waveform plotting limit
       const pts = s.points;
-      const stride = pts.length > 480 ? Math.ceil(pts.length / 480) : 1;
+      const stride = pts.length > 2000 ? Math.ceil(pts.length / 2000) : 1;
       const coords: { sx: number; sy: number; rawX: number; rawY: number }[] = [];
       for (let i = 0; i < pts.length; i += stride) {
         const p = pts[i];

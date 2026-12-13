@@ -1,0 +1,132 @@
+import {
+  applyAudioNoise,
+  applyImageNoise,
+  AudioBufferData,
+  AudioNoiseParams,
+  AudioNoiseResult,
+  computeSpectrogram,
+  ImageBufferData,
+  ImageNoiseResult,
+  ImageTransmissionResult,
+  MediaTransmissionParams,
+  SpectrogramResult,
+  transmitImageOverAwgn,
+  transmitVideoFramesOverAwgn,
+  VideoFrameData,
+  VideoTransmissionResult,
+} from './multimedia';
+import type { MultimediaWorkerRequest } from './multimediaWorker';
+import { NoiseDistribution } from './signalGeneration';
+
+let sharedWorker: Worker | null = null;
+let nextRequestId = 1;
+const pending = new Map<
+  number,
+  { resolve: (val: unknown) => void; reject: (err: Error) => void }
+>();
+
+function getWorker(): Worker | null {
+  if (typeof window === 'undefined' || typeof Worker === 'undefined') {
+    return null;
+  }
+  if (!sharedWorker) {
+    sharedWorker = new Worker(new URL('./multimediaWorker.ts', import.meta.url), {
+      type: 'module',
+    });
+    sharedWorker.onmessage = (ev: MessageEvent<{ id: number; ok: boolean; result?: unknown; error?: string }>) => {
+      const entry = pending.get(ev.data.id);
+      if (!entry) return;
+      pending.delete(ev.data.id);
+      if (ev.data.ok) {
+        entry.resolve(ev.data.result);
+      } else {
+        entry.reject(new Error(ev.data.error || 'Worker computation error'));
+      }
+    };
+    sharedWorker.onerror = (err) => {
+      for (const [, entry] of pending) {
+        entry.reject(new Error(err.message || 'Multimedia Web Worker error'));
+      }
+      pending.clear();
+      sharedWorker?.terminate();
+      sharedWorker = null;
+    };
+  }
+  return sharedWorker;
+}
+
+type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never;
+
+function dispatchWorker<T>(
+  payload: DistributiveOmit<MultimediaWorkerRequest, 'id'>,
+  fallback: () => T,
+): Promise<T> {
+  const worker = getWorker();
+  if (!worker) {
+    return Promise.resolve(fallback());
+  }
+  const id = nextRequestId++;
+  return new Promise<T>((resolve, reject) => {
+    pending.set(id, {
+      resolve: resolve as (val: unknown) => void,
+      reject,
+    });
+    worker.postMessage({ ...payload, id });
+  });
+}
+
+export function runAudioNoiseAsync(
+  source: AudioBufferData,
+  params: AudioNoiseParams,
+): Promise<AudioNoiseResult> {
+  return dispatchWorker(
+    { type: 'audio_noise', source, params },
+    () => applyAudioNoise(source, params),
+  );
+}
+
+export function runSpectrogramAsync(
+  samples: Float32Array,
+  sampleRate: number,
+  fftSize = 256,
+  hopSize = 128,
+): Promise<SpectrogramResult> {
+  return dispatchWorker(
+    { type: 'spectrogram', samples, sampleRate, fftSize, hopSize },
+    () => computeSpectrogram(samples, sampleRate, fftSize, hopSize),
+  );
+}
+
+export function runImageNoiseAsync(
+  source: ImageBufferData,
+  distribution: NoiseDistribution,
+  noiseStd: number,
+  seed: number,
+  mean = 0,
+): Promise<ImageNoiseResult> {
+  return dispatchWorker(
+    { type: 'image_noise', source, distribution, noiseStd, seed, mean },
+    () => applyImageNoise(source, distribution, noiseStd, seed, mean),
+  );
+}
+
+export function runImageTransmissionAsync(
+  source: ImageBufferData,
+  params: MediaTransmissionParams,
+): Promise<ImageTransmissionResult> {
+  return dispatchWorker(
+    { type: 'image_tx', source, params },
+    () => transmitImageOverAwgn(source, params),
+  );
+}
+
+export function runVideoTransmissionAsync(
+  frames: VideoFrameData[],
+  fps: number,
+  params: MediaTransmissionParams,
+): Promise<VideoTransmissionResult> {
+  return dispatchWorker(
+    { type: 'video_tx', frames, fps, params },
+    () => transmitVideoFramesOverAwgn(frames, fps, params),
+  );
+}

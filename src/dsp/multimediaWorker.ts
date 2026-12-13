@@ -1,0 +1,79 @@
+import {
+  applyAudioNoise,
+  applyImageNoise,
+  AudioBufferData,
+  AudioNoiseParams,
+  computeSpectrogram,
+  ImageBufferData,
+  MediaTransmissionParams,
+  transmitImageOverAwgn,
+  transmitVideoFramesOverAwgn,
+  VideoFrameData,
+} from './multimedia';
+import { NoiseDistribution } from './signalGeneration';
+
+export type MultimediaWorkerRequest =
+  | {
+      id: number;
+      type: 'audio_noise';
+      source: AudioBufferData;
+      params: AudioNoiseParams;
+    }
+  | {
+      id: number;
+      type: 'spectrogram';
+      samples: Float32Array;
+      sampleRate: number;
+      fftSize: number;
+      hopSize: number;
+    }
+  | {
+      id: number;
+      type: 'image_noise';
+      source: ImageBufferData;
+      distribution: NoiseDistribution;
+      noiseStd: number;
+      seed: number;
+      mean: number;
+    }
+  | {
+      id: number;
+      type: 'image_tx';
+      source: ImageBufferData;
+      params: MediaTransmissionParams;
+    }
+  | {
+      id: number;
+      type: 'video_tx';
+      frames: VideoFrameData[];
+      fps: number;
+      params: MediaTransmissionParams;
+    };
+
+self.onmessage = (e: MessageEvent<MultimediaWorkerRequest>) => {
+  const req = e.data;
+  try {
+    if (req.type === 'audio_noise') {
+      const result = applyAudioNoise(req.source, req.params);
+      self.postMessage({ id: req.id, ok: true, result });
+    } else if (req.type === 'spectrogram') {
+      const result = computeSpectrogram(req.samples, req.sampleRate, req.fftSize, req.hopSize);
+      self.postMessage({ id: req.id, ok: true, result });
+    } else if (req.type === 'image_noise') {
+      const result = applyImageNoise(req.source, req.distribution, req.noiseStd, req.seed, req.mean);
+      self.postMessage({ id: req.id, ok: true, result });
+    } else if (req.type === 'image_tx') {
+      const result = transmitImageOverAwgn(req.source, req.params);
+      self.postMessage({ id: req.id, ok: true, result });
+    } else if (req.type === 'video_tx') {
+      const result = transmitVideoFramesOverAwgn(req.frames, req.fps, req.params);
+      self.postMessage({ id: req.id, ok: true, result });
+    }
+  } catch (err) {
+    self.postMessage({
+      id: req.id,
+      ok: false,
+      error: err instanceof Error ? err.message : 'Worker processing failed',
+    });
+  }
+};

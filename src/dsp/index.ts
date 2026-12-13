@@ -4,3 +4,5 @@ export * from './statistics';
 export * from './autocorrelation';
 export * from './psd';
 export * from './communication';
+export * from './multimedia';
+

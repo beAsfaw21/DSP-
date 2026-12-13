@@ -1,0 +1,910 @@
+import { qFunction, SeededRNG, uniformBoundsFromMoments } from './prng';
+import { fftRadix2 } from './psd';
+import { computeNormalizedHistogram, computeStatistics, HistogramBin, PdfCurvePoint, StatisticalSummary } from './statistics';
+import { ModulationScheme, NoiseDistribution } from './index';
+
+// ============================================================================
+// PROCESSING LIMITS & ENGINEERING TARGETS
+// ============================================================================
+export const MEDIA_LIMITS = {
+  audio: {
+    maxBytes: 20 * 1024 * 1024, // 20 MB
+    maxDurationSec: 8,
+    maxSampleRate: 24000,
+    maxSamples: 8 * 24000, // 192,000 mono samples
+    acceptedExtensions: ['.wav', '.mp3', '.ogg', '.m4a', '.aac', '.webm'],
+  },
+  image: {
+    maxBytes: 10 * 1024 * 1024, // 10 MB
+    maxWidth: 1024,
+    maxHeight: 1024,
+    transmissionMaxWidth: 64,
+    transmissionMaxHeight: 64,
+    acceptedMimeTypes: ['image/png', 'image/jpeg', 'image/webp'],
+  },
+  video: {
+    maxBytes: 50 * 1024 * 1024, // 50 MB
+    maxDurationSec: 10,
+    maxFps: 15,
+    maxFrames: 150,
+    maxWidth: 320,
+    maxHeight: 240,
+    transmissionWidth: 48,
+    transmissionHeight: 36,
+    acceptedMimeTypes: ['video/mp4', 'video/webm'],
+  },
+  waveformMaxPlottedPoints: 2000,
+} as const;
+
+// ============================================================================
+// 1. AUDIO SYNTHESIS, NOISE, WAV ENCODING & STFT SPECTROGRAM
+// ============================================================================
+export type SyntheticAudioPreset = 'harmonic' | 'speech_formant' | 'chirp' | 'nonperiodic_noise';
+
+export interface AudioBufferData {
+  samples: Float32Array; // Immutable mono normalized in [-1, 1]
+  sampleRate: number;
+  durationSec: number;
+  label: string;
+}
+
+export interface AudioNoiseParams {
+  distribution: NoiseDistribution;
+  mean: number;
+  noiseStd: number;
+  correlated: boolean;
+  correlationA: number;
+  seed: number;
+  maxSamples?: number;
+}
+
+export interface AudioNoiseResult {
+  cleanSamples: Float32Array;
+  noisySamples: Float32Array;
+  noiseOnly: Float32Array;
+  sampleRate: number;
+  durationSec: number;
+  cleanStats: StatisticalSummary;
+  noisyStats: StatisticalSummary;
+  noiseStats: StatisticalSummary;
+  snrDb: number;
+  histogram: { bins: HistogramBin[]; pdfCurve: PdfCurvePoint[]; binWidth: number };
+}
+
+/**
+ * Generates deterministic synthetic mono audio signals for experimentation without uploads.
+ */
+export function generateSyntheticAudio(
+  preset: SyntheticAudioPreset,
+  sampleRate = 16000,
+  durationSec = 2.0,
+  seed = 101,
+): AudioBufferData {
+  const clampedFs = Math.min(MEDIA_LIMITS.audio.maxSampleRate, Math.max(4000, Math.round(sampleRate)));
+  const clampedDur = Math.min(MEDIA_LIMITS.audio.maxDurationSec, Math.max(0.25, durationSec));
+  const length = Math.min(MEDIA_LIMITS.audio.maxSamples, Math.round(clampedFs * clampedDur));
+  const samples = new Float32Array(length);
+  const rng = new SeededRNG(seed);
+
+  for (let i = 0; i < length; i++) {
+    const t = i / clampedFs;
+    if (preset === 'harmonic') {
+      // Musical A3-like harmonic stack (220 Hz + 440 Hz + 660 Hz)
+      samples[i] =
+        0.52 * Math.sin(2 * Math.PI * 220 * t) +
+        0.26 * Math.sin(2 * Math.PI * 440 * t + 0.3) +
+        0.12 * Math.sin(2 * Math.PI * 660 * t + 0.8);
+    } else if (preset === 'speech_formant') {
+      // Glottal pulse train modulated by vocal formant resonances (~140 Hz pitch + 560/1400 Hz formants)
+      const env = 0.5 + 0.5 * Math.sin(2 * Math.PI * 2.2 * t);
+      const glottal = Math.sin(2 * Math.PI * 140 * t) + 0.6 * Math.sin(2 * Math.PI * 280 * t);
+      const formant =
+        0.45 * Math.sin(2 * Math.PI * 560 * t) + 0.25 * Math.sin(2 * Math.PI * 1400 * t);
+      samples[i] = Math.max(-0.95, Math.min(0.95, 0.48 * env * (0.55 * glottal + 0.45 * formant)));
+    } else if (preset === 'chirp') {
+      // Linear frequency sweep from 180 Hz to 1800 Hz
+      const f0 = 180;
+      const f1 = 1800;
+      const k = (f1 - f0) / clampedDur;
+      const phase = 2 * Math.PI * (f0 * t + 0.5 * k * t * t);
+      samples[i] = 0.72 * Math.sin(phase);
+    } else {
+      // Nonperiodic colored transient burst + broadband stochastic texture
+      const burst = Math.exp(-Math.pow((t - clampedDur * 0.45) / (clampedDur * 0.14), 2));
+      samples[i] = Math.max(-0.95, Math.min(0.95, (0.25 + 0.55 * burst) * rng.gaussian(0, 0.55)));
+    }
+  }
+
+  return {
+    samples,
+    sampleRate: clampedFs,
+    durationSec: length / clampedFs,
+    label: `Synthetic ${preset.replace('_', ' ')}`,
+  };
+}
+
+/**
+ * Adds deterministic temporal Gaussian, Uniform, or AR(1)-correlated noise
+ * to an immutable audio buffer without mutating the source array.
+ */
+export function applyAudioNoise(
+  source: AudioBufferData,
+  params: AudioNoiseParams,
+): AudioNoiseResult {
+  const { distribution, mean, noiseStd, correlated, correlationA, seed, maxSamples } = params;
+  const limit = Math.min(
+    source.samples.length,
+    maxSamples ?? MEDIA_LIMITS.audio.maxSamples,
+  );
+  const cleanSamples = source.samples.slice(0, limit);
+  const noisySamples = new Float32Array(limit);
+  const noiseOnly = new Float32Array(limit);
+  const rng = new SeededRNG(seed);
+
+  const clampedA = Math.max(-0.95, Math.min(0.95, correlationA));
+  const targetVar = noiseStd * noiseStd;
+  const innovStd = correlated ? Math.sqrt(targetVar * (1 - clampedA * clampedA)) : noiseStd;
+  let prev = correlated ? rng.gaussian(0, noiseStd) : 0;
+  const { a: uMin, b: uMax } = uniformBoundsFromMoments(mean, targetVar);
+
+  let cleanPowerSum = 0;
+  let noisePowerSum = 0;
+
+  for (let i = 0; i < limit; i++) {
+    let nVal: number;
+    if (correlated) {
+      const innov =
+        distribution === 'gaussian'
+          ? rng.gaussian(0, innovStd)
+          : rng.uniform(-Math.sqrt(3) * innovStd, Math.sqrt(3) * innovStd);
+      const zeroMeanAr = clampedA * prev + innov;
+      prev = zeroMeanAr;
+      nVal = mean + zeroMeanAr;
+    } else {
+      nVal = distribution === 'gaussian' ? rng.gaussian(mean, noiseStd) : rng.uniform(uMin, uMax);
+    }
+    noiseOnly[i] = nVal;
+    const mixed = cleanSamples[i] + nVal;
+    noisySamples[i] = Math.max(-1.0, Math.min(1.0, mixed));
+    cleanPowerSum += cleanSamples[i] * cleanSamples[i];
+    noisePowerSum += nVal * nVal;
+  }
+
+  const cleanArr = Array.from(cleanSamples);
+  const noisyArr = Array.from(noisySamples);
+  const noiseArr = Array.from(noiseOnly);
+
+  const cleanStats = computeStatistics(cleanArr);
+  const noisyStats = computeStatistics(noisyArr);
+  const noiseStats = computeStatistics(noiseArr);
+
+  const cleanPower = cleanPowerSum / Math.max(1, limit);
+  const noisePower = Math.max(noisePowerSum / Math.max(1, limit), 1e-12);
+  const snrDb = cleanPower > 1e-12 ? 10 * Math.log10(cleanPower / noisePower) : -Infinity;
+
+  const histDist: NoiseDistribution = correlated ? 'gaussian' : distribution;
+  const histogram = computeNormalizedHistogram(
+    noiseArr,
+    28,
+    histDist,
+    mean,
+    Math.max(targetVar, 1e-6),
+  );
+
+  return {
+    cleanSamples,
+    noisySamples,
+    noiseOnly,
+    sampleRate: source.sampleRate,
+    durationSec: limit / source.sampleRate,
+    cleanStats,
+    noisyStats,
+    noiseStats,
+    snrDb,
+    histogram,
+  };
+}
+
+/**
+ * Downsamples a waveform to at most maxPoints (default 2,000) using min/max bucket extrema
+ * so sharp stochastic spikes remain visible without overloading SVG DOM nodes.
+ */
+export function decimateWaveformPoints(
+  samples: ArrayLike<number>,
+  sampleRate: number,
+  maxPoints = MEDIA_LIMITS.waveformMaxPlottedPoints,
+): { x: number; y: number }[] {
+  const n = samples.length;
+  if (n === 0) return [];
+  if (n <= maxPoints) {
+    const out = new Array<{ x: number; y: number }>(n);
+    for (let i = 0; i < n; i++) {
+      out[i] = { x: i / sampleRate, y: samples[i] };
+    }
+    return out;
+  }
+
+  const buckets = Math.max(1, Math.floor(maxPoints / 2));
+  const step = n / buckets;
+  const out: { x: number; y: number }[] = [];
+
+  for (let b = 0; b < buckets; b++) {
+    const start = Math.floor(b * step);
+    const end = Math.min(n, Math.floor((b + 1) * step));
+    if (start >= end) continue;
+    let minIdx = start;
+    let maxIdx = start;
+    let minVal = samples[start];
+    let maxVal = samples[start];
+    for (let i = start + 1; i < end; i++) {
+      const v = samples[i];
+      if (v < minVal) {
+        minVal = v;
+        minIdx = i;
+      }
+      if (v > maxVal) {
+        maxVal = v;
+        maxIdx = i;
+      }
+    }
+    if (minIdx <= maxIdx) {
+      out.push({ x: minIdx / sampleRate, y: minVal });
+      if (maxIdx !== minIdx) out.push({ x: maxIdx / sampleRate, y: maxVal });
+    } else {
+      out.push({ x: maxIdx / sampleRate, y: maxVal });
+      out.push({ x: minIdx / sampleRate, y: minVal });
+    }
+  }
+  return out;
+}
+
+/**
+ * Encodes a mono [-1, 1] Float32Array into standard 16-bit PCM RIFF/WAVE bytes.
+ */
+export function encodeWavBytes(samples: ArrayLike<number>, sampleRate: number): Uint8Array {
+  const numSamples = samples.length;
+  const dataBytes = numSamples * 2;
+  const buffer = new ArrayBuffer(44 + dataBytes);
+  const view = new DataView(buffer);
+
+  const writeStr = (offset: number, str: string) => {
+    for (let i = 0; i < str.length; i++) {
+      view.setUint8(offset + i, str.charCodeAt(i));
+    }
+  };
+
+  writeStr(0, 'RIFF');
+  view.setUint32(4, 36 + dataBytes, true);
+  writeStr(8, 'WAVE');
+  writeStr(12, 'fmt ');
+  view.setUint32(16, 16, true); // PCM chunk size
+  view.setUint16(20, 1, true); // PCM format
+  view.setUint16(22, 1, true); // Mono
+  view.setUint32(24, Math.round(sampleRate), true);
+  view.setUint32(28, Math.round(sampleRate) * 2, true); // Byte rate
+  view.setUint16(32, 2, true); // Block align
+  view.setUint16(34, 16, true); // Bits per sample
+  writeStr(36, 'data');
+  view.setUint32(40, dataBytes, true);
+
+  for (let i = 0; i < numSamples; i++) {
+    const clamped = Math.max(-1, Math.min(1, samples[i]));
+    const pcm = clamped < 0 ? Math.round(clamped * 32768) : Math.round(clamped * 32767);
+    view.setInt16(44 + i * 2, pcm, true);
+  }
+
+  return new Uint8Array(buffer);
+}
+
+export interface SpectrogramResult {
+  numFrames: number;
+  numBins: number;
+  sampleRate: number;
+  fftSize: number;
+  hopSize: number;
+  timesSec: Float32Array;
+  freqsHz: Float32Array;
+  magnitudesDb: Float32Array; // Row-major: frame * numBins + bin
+  minDb: number;
+  maxDb: number;
+}
+
+/**
+ * Computes STFT Spectrogram using Hann windowing and Cooley-Tukey Radix-2 FFT.
+ */
+export function computeSpectrogram(
+  samples: ArrayLike<number>,
+  sampleRate: number,
+  fftSize = 256,
+  hopSize = 128,
+): SpectrogramResult {
+  // Ensure fftSize is a power of 2
+  let nfft = 64;
+  while (nfft * 2 <= fftSize) nfft *= 2;
+  const hop = Math.max(16, hopSize);
+  const n = samples.length;
+  const numBins = nfft / 2 + 1;
+  const numFrames = n >= nfft ? Math.floor((n - nfft) / hop) + 1 : 1;
+
+  // Cap frames for rendering responsiveness if very long
+  const frameStride = numFrames > 320 ? Math.ceil(numFrames / 320) : 1;
+  const keptFrames = Math.ceil(numFrames / frameStride);
+
+  const win = new Float64Array(nfft);
+  let winSum = 0;
+  for (let i = 0; i < nfft; i++) {
+    win[i] = 0.5 * (1 - Math.cos((2 * Math.PI * i) / (nfft - 1)));
+    winSum += win[i];
+  }
+
+  const timesSec = new Float32Array(keptFrames);
+  const freqsHz = new Float32Array(numBins);
+  for (let b = 0; b < numBins; b++) {
+    freqsHz[b] = (b * sampleRate) / nfft;
+  }
+
+  const magnitudesDb = new Float32Array(keptFrames * numBins);
+  const re = new Float64Array(nfft);
+  const im = new Float64Array(nfft);
+  let minDb = Infinity;
+  let maxDb = -Infinity;
+
+  for (let kf = 0; kf < keptFrames; kf++) {
+    const fIdx = kf * frameStride;
+    const start = fIdx * hop;
+    timesSec[kf] = (start + nfft / 2) / sampleRate;
+
+    for (let i = 0; i < nfft; i++) {
+      const s = start + i < n ? samples[start + i] : 0;
+      re[i] = s * win[i];
+      im[i] = 0;
+    }
+    fftRadix2(re, im);
+
+    for (let b = 0; b < numBins; b++) {
+      const mag = Math.hypot(re[b], im[b]);
+      const scale = b === 0 || b === numBins - 1 ? 1 : 2;
+      const normMag = (scale * mag) / Math.max(winSum, 1e-9);
+      const db = 20 * Math.log10(Math.max(normMag, 1e-6));
+      magnitudesDb[kf * numBins + b] = db;
+      if (db < minDb) minDb = db;
+      if (db > maxDb) maxDb = db;
+    }
+  }
+
+  return {
+    numFrames: keptFrames,
+    numBins,
+    sampleRate,
+    fftSize: nfft,
+    hopSize: hop * frameStride,
+    timesSec,
+    freqsHz,
+    magnitudesDb,
+    minDb: Number.isFinite(minDb) ? minDb : -120,
+    maxDb: Number.isFinite(maxDb) ? maxDb : 0,
+  };
+}
+
+// ============================================================================
+// 2. SPATIAL IMAGE NOISE & QUALITY METRICS (MSE, PSNR, SNR)
+// ============================================================================
+export interface ImageBufferData {
+  width: number;
+  height: number;
+  rgba: Uint8ClampedArray; // Immutable RGBA [0..255]
+  label: string;
+}
+
+export interface ImageQualityMetrics {
+  mse: number; // Mean Squared Error across RGB channels [0..255^2]
+  rmse: number;
+  psnrDb: number; // 10 * log10(255^2 / MSE)
+  snrDb: number; // 10 * log10(signalPower / MSE)
+}
+
+export interface ImageNoiseResult {
+  noisyRgba: Uint8ClampedArray;
+  width: number;
+  height: number;
+  originalLumaStats: StatisticalSummary;
+  noisyLumaStats: StatisticalSummary;
+  measuredNoiseStats: StatisticalSummary;
+  quality: ImageQualityMetrics;
+  lumaHistogram: { bins: HistogramBin[]; pdfCurve: PdfCurvePoint[]; binWidth: number };
+  noiseHistogram: { bins: HistogramBin[]; pdfCurve: PdfCurvePoint[]; binWidth: number };
+}
+
+/**
+ * Generates a synthetic calibrated 2D test image (gradient + geometric targets)
+ * so users can experiment immediately without uploading a file.
+ */
+export function generateSyntheticTestImage(width = 256, height = 256): ImageBufferData {
+  const w = Math.min(MEDIA_LIMITS.image.maxWidth, Math.max(16, Math.round(width)));
+  const h = Math.min(MEDIA_LIMITS.image.maxHeight, Math.max(16, Math.round(height)));
+  const rgba = new Uint8ClampedArray(w * h * 4);
+
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const idx = (y * w + x) * 4;
+      const nx = x / w;
+      const ny = y / h;
+      // Smooth spatial gradient + concentric ring + step bars
+      const dx = nx - 0.5;
+      const dy = ny - 0.5;
+      const r = Math.hypot(dx, dy);
+      const ring = r < 0.34 && r > 0.24 ? 55 : 0;
+      const checker = ((Math.floor(nx * 8) + Math.floor(ny * 8)) % 2 === 0 ? 18 : -18);
+
+      const red = Math.max(0, Math.min(255, Math.round(40 + 170 * nx + ring + checker)));
+      const green = Math.max(0, Math.min(255, Math.round(55 + 150 * ny + ring * 0.7)));
+      const blue = Math.max(0, Math.min(255, Math.round(90 + 120 * (1 - nx) + (r < 0.14 ? 85 : 0))));
+
+      rgba[idx] = red;
+      rgba[idx + 1] = green;
+      rgba[idx + 2] = blue;
+      rgba[idx + 3] = 255;
+    }
+  }
+
+  return { width: w, height: h, rgba, label: 'Synthetic Calibration Chart' };
+}
+
+/** Computes RGB luminance array [0..255] via ITU-R BT.601 weights */
+export function extractLuminance(rgba: ArrayLike<number>): number[] {
+  const numPixels = Math.floor(rgba.length / 4);
+  const luma = new Array<number>(numPixels);
+  for (let i = 0; i < numPixels; i++) {
+    const o = i * 4;
+    luma[i] = 0.299 * rgba[o] + 0.587 * rgba[o + 1] + 0.114 * rgba[o + 2];
+  }
+  return luma;
+}
+
+/** Computes exact RGB MSE, RMSE, PSNR (MAX=255), and SNR between two RGBA buffers */
+export function computeImageQualityMetrics(
+  originalRgba: ArrayLike<number>,
+  processedRgba: ArrayLike<number>,
+): ImageQualityMetrics {
+  const numPixels = Math.min(Math.floor(originalRgba.length / 4), Math.floor(processedRgba.length / 4));
+  if (numPixels === 0) {
+    return { mse: 0, rmse: 0, psnrDb: Infinity, snrDb: Infinity };
+  }
+
+  let errSqSum = 0;
+  let sigSqSum = 0;
+  const totalChannels = numPixels * 3;
+
+  for (let i = 0; i < numPixels; i++) {
+    const o = i * 4;
+    for (let c = 0; c < 3; c++) {
+      const orig = originalRgba[o + c];
+      const proc = processedRgba[o + c];
+      const diff = proc - orig;
+      errSqSum += diff * diff;
+      sigSqSum += orig * orig;
+    }
+  }
+
+  const mse = errSqSum / totalChannels;
+  const rmse = Math.sqrt(mse);
+  const psnrDb = mse > 1e-12 ? 10 * Math.log10((255 * 255) / mse) : Infinity;
+  const sigPower = sigSqSum / totalChannels;
+  const snrDb = mse > 1e-12 ? 10 * Math.log10(Math.max(sigPower, 1e-12) / mse) : Infinity;
+
+  return { mse, rmse, psnrDb, snrDb };
+}
+
+/**
+ * Applies independent 2D spatial noise (Gaussian or Uniform in [0..255] pixel scale)
+ * without mutating the source RGBA buffer.
+ */
+export function applyImageNoise(
+  source: ImageBufferData,
+  distribution: NoiseDistribution,
+  noiseStd: number,
+  seed: number,
+  mean = 0,
+): ImageNoiseResult {
+  const numPixels = source.width * source.height;
+  const noisyRgba = new Uint8ClampedArray(numPixels * 4);
+  const rng = new SeededRNG(seed);
+  const targetVar = noiseStd * noiseStd;
+  const { a: uMin, b: uMax } = uniformBoundsFromMoments(mean, targetVar);
+
+  const realizedNoise = new Array<number>(numPixels * 3);
+
+  for (let i = 0; i < numPixels; i++) {
+    const o = i * 4;
+    for (let c = 0; c < 3; c++) {
+      const nVal =
+        distribution === 'gaussian' ? rng.gaussian(mean, noiseStd) : rng.uniform(uMin, uMax);
+      const raw = source.rgba[o + c] + nVal;
+      const clamped = Math.max(0, Math.min(255, Math.round(raw)));
+      noisyRgba[o + c] = clamped;
+      realizedNoise[i * 3 + c] = clamped - source.rgba[o + c];
+    }
+    noisyRgba[o + 3] = source.rgba[o + 3];
+  }
+
+  const origLuma = extractLuminance(source.rgba);
+  const noisyLuma = extractLuminance(noisyRgba);
+
+  const originalLumaStats = computeStatistics(origLuma);
+  const noisyLumaStats = computeStatistics(noisyLuma);
+  const measuredNoiseStats = computeStatistics(realizedNoise);
+  const quality = computeImageQualityMetrics(source.rgba, noisyRgba);
+
+  const lumaHistogram = computeNormalizedHistogram(
+    noisyLuma,
+    32,
+    'gaussian',
+    noisyLumaStats.sampleMean,
+    Math.max(noisyLumaStats.unbiasedVariance, 1e-4),
+    [0, 255],
+  );
+  const noiseHistogram = computeNormalizedHistogram(
+    realizedNoise,
+    28,
+    distribution,
+    mean,
+    Math.max(targetVar, 1e-4),
+  );
+
+  return {
+    noisyRgba,
+    width: source.width,
+    height: source.height,
+    originalLumaStats,
+    noisyLumaStats,
+    measuredNoiseStats,
+    quality,
+    lumaHistogram,
+    noiseHistogram,
+  };
+}
+
+// ============================================================================
+// 3. DIGITAL BITSTREAM TRANSMISSION OVER SIMULATED AWGN (IMAGE & VIDEO)
+// ============================================================================
+export interface MediaTransmissionParams {
+  modulation: ModulationScheme;
+  snrDb: number;
+  seed: number;
+  maxConstellationPoints?: number;
+}
+
+export interface ByteTransmissionResult {
+  txBytes: Uint8ClampedArray;
+  rxBytes: Uint8ClampedArray;
+  totalBits: number;
+  bitErrors: number;
+  empiricalBer: number;
+  theoreticalBer: number;
+  noiseVariancePerDim: number;
+  txBitsPreview: number[];
+  rxBitsPreview: number[];
+  constellation: { i: number; q: number; txI: number; txQ: number; hasError: boolean }[];
+}
+
+/** Converts bytes to MSB-first binary array [0/1] */
+export function bytesToBits(bytes: ArrayLike<number>): Uint8Array {
+  const bits = new Uint8Array(bytes.length * 8);
+  for (let b = 0; b < bytes.length; b++) {
+    const val = bytes[b] & 0xff;
+    for (let bit = 0; bit < 8; bit++) {
+      bits[b * 8 + bit] = (val >> (7 - bit)) & 1;
+    }
+  }
+  return bits;
+}
+
+/** Reconstructs bytes from MSB-first binary array [0/1] */
+export function bitsToBytes(bits: ArrayLike<number>): Uint8ClampedArray {
+  const byteLen = Math.floor(bits.length / 8);
+  const out = new Uint8ClampedArray(byteLen);
+  for (let b = 0; b < byteLen; b++) {
+    let acc = 0;
+    for (let bit = 0; bit < 8; bit++) {
+      acc = (acc << 1) | (bits[b * 8 + bit] ? 1 : 0);
+    }
+    out[b] = acc;
+  }
+  return out;
+}
+
+/**
+ * Simulates coherent BPSK or Gray-QPSK transmission of an arbitrary byte array
+ * over an AWGN channel calibrated by Eb/N0 (dB).
+ */
+export function transmitBytesOverAwgn(
+  sourceBytes: ArrayLike<number>,
+  params: MediaTransmissionParams,
+): ByteTransmissionResult {
+  const { modulation, snrDb, seed, maxConstellationPoints = 320 } = params;
+  const txBytes = new Uint8ClampedArray(sourceBytes.length);
+  for (let i = 0; i < sourceBytes.length; i++) txBytes[i] = sourceBytes[i];
+
+  const txBits = bytesToBits(txBytes);
+  const totalBits = txBits.length;
+  const rxBits = new Uint8Array(totalBits);
+
+  const ebN0Linear = Math.pow(10, snrDb / 10);
+  const noiseVariancePerDim = 1 / (2 * ebN0Linear);
+  const noiseStd = Math.sqrt(noiseVariancePerDim);
+  const rng = new SeededRNG(seed);
+
+  const constellation: { i: number; q: number; txI: number; txQ: number; hasError: boolean }[] = [];
+  const totalSymbols = modulation === 'bpsk' ? totalBits : Math.floor(totalBits / 2);
+  const sampleStride = Math.max(1, Math.floor(totalSymbols / maxConstellationPoints));
+
+  let bitErrors = 0;
+
+  if (modulation === 'bpsk') {
+    for (let k = 0; k < totalBits; k++) {
+      const txI = txBits[k] === 1 ? 1 : -1;
+      const rxI = txI + rng.gaussian(0, noiseStd);
+      const dec = rxI >= 0 ? 1 : 0;
+      rxBits[k] = dec;
+      const err = dec !== txBits[k];
+      if (err) bitErrors++;
+      if (k % sampleStride === 0 && constellation.length < maxConstellationPoints) {
+        constellation.push({
+          i: rxI,
+          q: rng.gaussian(0, noiseStd * 0.14),
+          txI,
+          txQ: 0,
+          hasError: err,
+        });
+      }
+    }
+  } else {
+    for (let s = 0; s < totalSymbols; s++) {
+      const b0 = txBits[s * 2];
+      const b1 = txBits[s * 2 + 1];
+      const txI = b0 === 1 ? 1 : -1;
+      const txQ = b1 === 1 ? 1 : -1;
+      const rxI = txI + rng.gaussian(0, noiseStd);
+      const rxQ = txQ + rng.gaussian(0, noiseStd);
+      const dec0 = rxI >= 0 ? 1 : 0;
+      const dec1 = rxQ >= 0 ? 1 : 0;
+      rxBits[s * 2] = dec0;
+      rxBits[s * 2 + 1] = dec1;
+      const err0 = dec0 !== b0;
+      const err1 = dec1 !== b1;
+      if (err0) bitErrors++;
+      if (err1) bitErrors++;
+      if (s % sampleStride === 0 && constellation.length < maxConstellationPoints) {
+        constellation.push({
+          i: rxI,
+          q: rxQ,
+          txI,
+          txQ,
+          hasError: err0 || err1,
+        });
+      }
+    }
+  }
+
+  const rxBytes = bitsToBytes(rxBits);
+  const previewLen = Math.min(32, totalBits);
+
+  return {
+    txBytes,
+    rxBytes,
+    totalBits,
+    bitErrors,
+    empiricalBer: totalBits > 0 ? bitErrors / totalBits : 0,
+    theoreticalBer: qFunction(Math.sqrt(2 * ebN0Linear)),
+    noiseVariancePerDim,
+    txBitsPreview: Array.from(txBits.slice(0, previewLen)),
+    rxBitsPreview: Array.from(rxBits.slice(0, previewLen)),
+    constellation,
+  };
+}
+
+export interface ImageTransmissionResult {
+  width: number;
+  height: number;
+  txRgba: Uint8ClampedArray;
+  rxRgba: Uint8ClampedArray;
+  quality: ImageQualityMetrics;
+  comm: ByteTransmissionResult;
+}
+
+/** Extracts compact RGB bytes from RGBA, transmits over AWGN, and reconstructs RGBA */
+export function transmitImageOverAwgn(
+  source: ImageBufferData,
+  params: MediaTransmissionParams,
+): ImageTransmissionResult {
+  const numPixels = source.width * source.height;
+  const rgbBytes = new Uint8ClampedArray(numPixels * 3);
+  for (let i = 0; i < numPixels; i++) {
+    const o4 = i * 4;
+    const o3 = i * 3;
+    rgbBytes[o3] = source.rgba[o4];
+    rgbBytes[o3 + 1] = source.rgba[o4 + 1];
+    rgbBytes[o3 + 2] = source.rgba[o4 + 2];
+  }
+
+  const comm = transmitBytesOverAwgn(rgbBytes, params);
+  const rxRgba = new Uint8ClampedArray(numPixels * 4);
+  for (let i = 0; i < numPixels; i++) {
+    const o4 = i * 4;
+    const o3 = i * 3;
+    rxRgba[o4] = comm.rxBytes[o3];
+    rxRgba[o4 + 1] = comm.rxBytes[o3 + 1];
+    rxRgba[o4 + 2] = comm.rxBytes[o3 + 2];
+    rxRgba[o4 + 3] = 255;
+  }
+
+  const quality = computeImageQualityMetrics(source.rgba, rxRgba);
+  return {
+    width: source.width,
+    height: source.height,
+    txRgba: source.rgba.slice(),
+    rxRgba,
+    quality,
+    comm,
+  };
+}
+
+export interface VideoFrameData {
+  frameIndex: number;
+  timestampSec: number;
+  width: number;
+  height: number;
+  rgba: Uint8ClampedArray;
+}
+
+export interface VideoFrameMetric {
+  frameIndex: number;
+  timestampSec: number;
+  bitErrors: number;
+  empiricalBer: number;
+  psnrDb: number;
+  snrDb: number;
+}
+
+export interface VideoTransmissionResult {
+  width: number;
+  height: number;
+  fps: number;
+  txFrames: VideoFrameData[];
+  rxFrames: VideoFrameData[];
+  frameMetrics: VideoFrameMetric[];
+  aggregateBer: number;
+  theoreticalBer: number;
+  meanPsnrDb: number;
+  totalBits: number;
+  totalBitErrors: number;
+  sampleConstellation: { i: number; q: number; txI: number; txQ: number; hasError: boolean }[];
+}
+
+/**
+ * Generates a deterministic synthetic multi-frame video test sequence
+ * (moving luminous target + rotating phase bar over calibrated gradient).
+ */
+export function generateSyntheticVideoFrames(
+  numFrames = 18,
+  fps = 12,
+  width: number = MEDIA_LIMITS.video.transmissionWidth,
+  height: number = MEDIA_LIMITS.video.transmissionHeight,
+): VideoFrameData[] {
+  const count = Math.min(MEDIA_LIMITS.video.maxFrames, Math.max(2, Math.round(numFrames)));
+  const w = Math.min(MEDIA_LIMITS.video.maxWidth, Math.max(16, Math.round(width)));
+  const h = Math.min(MEDIA_LIMITS.video.maxHeight, Math.max(16, Math.round(height)));
+  const frames: VideoFrameData[] = [];
+
+  for (let f = 0; f < count; f++) {
+    const rgba = new Uint8ClampedArray(w * h * 4);
+    const phase = (f / count) * 2 * Math.PI;
+    const cx = 0.5 + 0.28 * Math.cos(phase);
+    const cy = 0.5 + 0.25 * Math.sin(phase);
+
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const idx = (y * w + x) * 4;
+        const nx = x / w;
+        const ny = y / h;
+        const d = Math.hypot(nx - cx, ny - cy);
+        const disk = d < 0.17 ? 1 : 0;
+        const sweepBand = Math.abs(nx - ((f / count) % 1)) < 0.06 ? 65 : 0;
+
+        rgba[idx] = Math.min(255, Math.round(30 + 135 * nx + disk * 180));
+        rgba[idx + 1] = Math.min(255, Math.round(45 + 115 * ny + sweepBand + disk * 95));
+        rgba[idx + 2] = Math.min(255, Math.round(85 + 110 * (1 - ny) + disk * 40));
+        rgba[idx + 3] = 255;
+      }
+    }
+
+    frames.push({
+      frameIndex: f,
+      timestampSec: f / fps,
+      width: w,
+      height: h,
+      rgba,
+    });
+  }
+
+  return frames;
+}
+
+/**
+ * Transmits a sequence of video frames through a simulated AWGN channel
+ * using deterministic per-frame seeded noise (seed + frameIndex * 97),
+ * cleanly separating spatial pixel corruption from temporal frame-to-frame variation.
+ */
+export function transmitVideoFramesOverAwgn(
+  frames: readonly VideoFrameData[],
+  fps: number,
+  params: MediaTransmissionParams,
+): VideoTransmissionResult {
+  const rxFrames: VideoFrameData[] = [];
+  const txFrames: VideoFrameData[] = [];
+  const frameMetrics: VideoFrameMetric[] = [];
+
+  let totalBits = 0;
+  let totalBitErrors = 0;
+  let psnrSum = 0;
+  let finitePsnrCount = 0;
+  let sampleConstellation: { i: number; q: number; txI: number; txQ: number; hasError: boolean }[] = [];
+
+  for (let f = 0; f < frames.length; f++) {
+    const src = frames[f];
+    const txCopy = src.rgba.slice();
+    txFrames.push({
+      frameIndex: src.frameIndex,
+      timestampSec: src.timestampSec,
+      width: src.width,
+      height: src.height,
+      rgba: txCopy,
+    });
+
+    const res = transmitImageOverAwgn(
+      { width: src.width, height: src.height, rgba: txCopy, label: `Frame ${src.frameIndex}` },
+      { ...params, seed: params.seed + f * 97, maxConstellationPoints: 240 },
+    );
+
+    rxFrames.push({
+      frameIndex: src.frameIndex,
+      timestampSec: src.timestampSec,
+      width: src.width,
+      height: src.height,
+      rgba: res.rxRgba,
+    });
+
+    frameMetrics.push({
+      frameIndex: src.frameIndex,
+      timestampSec: src.timestampSec,
+      bitErrors: res.comm.bitErrors,
+      empiricalBer: res.comm.empiricalBer,
+      psnrDb: res.quality.psnrDb,
+      snrDb: res.quality.snrDb,
+    });
+
+    totalBits += res.comm.totalBits;
+    totalBitErrors += res.comm.bitErrors;
+    if (Number.isFinite(res.quality.psnrDb)) {
+      psnrSum += res.quality.psnrDb;
+      finitePsnrCount++;
+    }
+    if (f === 0) sampleConstellation = res.comm.constellation;
+  }
+
+  const ebN0Linear = Math.pow(10, params.snrDb / 10);
+  return {
+    width: frames[0]?.width ?? 0,
+    height: frames[0]?.height ?? 0,
+    fps,
+    txFrames,
+    rxFrames,
+    frameMetrics,
+    aggregateBer: totalBits > 0 ? totalBitErrors / totalBits : 0,
+    theoreticalBer: qFunction(Math.sqrt(2 * ebN0Linear)),
+    meanPsnrDb: finitePsnrCount > 0 ? psnrSum / finitePsnrCount : Infinity,
+    totalBits,
+    totalBitErrors,
+    sampleConstellation,
+  };
+}

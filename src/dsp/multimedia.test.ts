@@ -1,0 +1,219 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  applyAudioNoise,
+  applyImageNoise,
+  AudioBufferData,
+  bitsToBytes,
+  bytesToBits,
+  computeImageQualityMetrics,
+  computeSpectrogram,
+  decimateWaveformPoints,
+  encodeWavBytes,
+  extractLuminance,
+  generateSyntheticAudio,
+  generateSyntheticTestImage,
+  generateSyntheticVideoFrames,
+  ImageBufferData,
+  MEDIA_LIMITS,
+  transmitBytesOverAwgn,
+  transmitImageOverAwgn,
+  transmitVideoFramesOverAwgn,
+} from './multimedia';
+import { computeStatistics } from './statistics';
+import { qFunction } from './prng';
+
+test('audio: known sine wave SNR, noise mean/variance, immutability, and waveform decimation', () => {
+  const fs = 8000;
+  const n = 8000; // 1.0 second
+  const clean = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    clean[i] = 0.5 * Math.cos((2 * Math.PI * 1000 * i) / fs);
+  }
+  const sourceSnapshot = clean.slice();
+  const audio: AudioBufferData = {
+    samples: clean,
+    sampleRate: fs,
+    durationSec: 1.0,
+    label: '1kHz Cosine',
+  };
+
+  // Signal power = A^2 / 2 = 0.25 / 2 = 0.125; noise variance = 0.25^2 = 0.0625
+  // Expected SNR = 10 * log10(0.125 / 0.0625) = 10 * log10(2) = 3.0103 dB
+  const res = applyAudioNoise(audio, {
+    distribution: 'gaussian',
+    mean: 0,
+    noiseStd: 0.25,
+    correlated: false,
+    correlationA: 0,
+    seed: 123,
+  });
+
+  // Never mutate source
+  assert.deepEqual(audio.samples, sourceSnapshot);
+  assert.equal(res.sampleRate, 8000);
+  assert.equal(res.durationSec, 1.0);
+  assert.ok(Math.abs(res.noiseStats.sampleMean) < 0.02, `noise mean=${res.noiseStats.sampleMean}`);
+  assert.ok(
+    Math.abs(res.noiseStats.unbiasedVariance - 0.0625) < 0.005,
+    `noise var=${res.noiseStats.unbiasedVariance}`,
+  );
+  assert.ok(Math.abs(res.snrDb - 3.0103) < 0.25, `expected ~3.0103 dB, got ${res.snrDb}`);
+
+  // Waveform decimation caps at 2000 points and retains peak extrema
+  const decimated = decimateWaveformPoints(res.noisySamples, fs, MEDIA_LIMITS.waveformMaxPlottedPoints);
+  assert.ok(decimated.length <= MEDIA_LIMITS.waveformMaxPlottedPoints);
+  assert.ok(decimated.length >= 1000);
+});
+
+test('audio: spectrogram frequency scaling places 1000 Hz tone at exact bin 32', () => {
+  const fs = 8000;
+  const n = 2048;
+  const samples = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    samples[i] = Math.cos((2 * Math.PI * 1000 * i) / fs);
+  }
+
+  const spec = computeSpectrogram(samples, fs, 256, 128);
+  assert.equal(spec.fftSize, 256);
+  assert.equal(spec.numBins, 129);
+  assert.equal(spec.freqsHz[32], 1000);
+  assert.equal(spec.freqsHz[spec.numBins - 1], 4000);
+
+  // Verify peak bin in middle frame is bin 32 (1000 Hz)
+  const midFrame = Math.floor(spec.numFrames / 2);
+  let peakBin = 0;
+  let peakDb = -Infinity;
+  for (let b = 0; b < spec.numBins; b++) {
+    const db = spec.magnitudesDb[midFrame * spec.numBins + b];
+    if (db > peakDb) {
+      peakDb = db;
+      peakBin = b;
+    }
+  }
+  assert.equal(peakBin, 32);
+  assert.ok(peakDb > -8, `Expected near-0 dB tone peak, got ${peakDb}`);
+});
+
+test('audio: WAV encoder produces valid RIFF/WAVE header and faithful PCM16 samples', () => {
+  const synth = generateSyntheticAudio('harmonic', 16000, 0.25, 42);
+  const wav = encodeWavBytes(synth.samples, synth.sampleRate);
+  assert.equal(wav.length, 44 + synth.samples.length * 2);
+  assert.equal(String.fromCharCode(wav[0], wav[1], wav[2], wav[3]), 'RIFF');
+  assert.equal(String.fromCharCode(wav[8], wav[9], wav[10], wav[11]), 'WAVE');
+
+  const view = new DataView(wav.buffer);
+  assert.equal(view.getUint32(24, true), 16000);
+  assert.equal(view.getUint16(34, true), 16);
+  const decoded0 = view.getInt16(44, true) / 32768;
+  assert.ok(Math.abs(decoded0 - synth.samples[0]) < 1e-4);
+});
+
+test('image: pixel statistics, Gaussian/Uniform distributions, and exact PSNR calculation', () => {
+  // Known 4x4 image: half pixels 100, half pixels 200 -> exact mean 150, sample var = 40000/15 = 2666.6667
+  const rgba = new Uint8ClampedArray(16 * 4);
+  for (let i = 0; i < 16; i++) {
+    const v = i < 8 ? 100 : 200;
+    rgba[i * 4] = v;
+    rgba[i * 4 + 1] = v;
+    rgba[i * 4 + 2] = v;
+    rgba[i * 4 + 3] = 255;
+  }
+  const luma = extractLuminance(rgba);
+  const lumaStats = computeStatistics(luma);
+  assert.ok(Math.abs(lumaStats.sampleMean - 150) < 1e-6);
+  assert.ok(Math.abs(lumaStats.unbiasedVariance - 40000 / 15) < 1e-4);
+
+  // Known +10 shift on all RGB channels -> exact MSE = 100, PSNR = 10*log10(255^2/100) = 28.130813 dB
+  const shifted = new Uint8ClampedArray(16 * 4);
+  for (let i = 0; i < 16; i++) {
+    shifted[i * 4] = rgba[i * 4] + 10;
+    shifted[i * 4 + 1] = rgba[i * 4 + 1] + 10;
+    shifted[i * 4 + 2] = rgba[i * 4 + 2] + 10;
+    shifted[i * 4 + 3] = 255;
+  }
+  const metrics = computeImageQualityMetrics(rgba, shifted);
+  assert.ok(Math.abs(metrics.mse - 100) < 1e-9);
+  assert.ok(Math.abs(metrics.psnrDb - 28.130813) < 1e-4);
+
+  // Spatial noise on mid-gray 64x64 image (away from 0/255 clipping)
+  const grayRgba = new Uint8ClampedArray(64 * 64 * 4);
+  for (let i = 0; i < 64 * 64; i++) {
+    grayRgba[i * 4] = 128;
+    grayRgba[i * 4 + 1] = 128;
+    grayRgba[i * 4 + 2] = 128;
+    grayRgba[i * 4 + 3] = 255;
+  }
+  const graySnapshot = grayRgba.slice();
+  const grayImg: ImageBufferData = { width: 64, height: 64, rgba: grayRgba, label: 'MidGray' };
+
+  const gNoise = applyImageNoise(grayImg, 'gaussian', 12, 77, 0);
+  assert.deepEqual(grayImg.rgba, graySnapshot); // Source untouched
+  assert.ok(Math.abs(gNoise.measuredNoiseStats.sampleMean) < 0.8);
+  assert.ok(Math.abs(gNoise.measuredNoiseStats.sampleStd - 12) < 0.8);
+
+  const uNoise = applyImageNoise(grayImg, 'uniform', 12, 77, 0);
+  const uniformBound = Math.ceil(Math.sqrt(3) * 12);
+  assert.ok(uNoise.measuredNoiseStats.max <= uniformBound);
+  assert.ok(uNoise.measuredNoiseStats.min >= -uniformBound);
+});
+
+test('communication: exact MSB-first bit ordering, deterministic BPSK/QPSK, BER, and image PSNR', () => {
+  const sampleBytes = [0xa5, 0x3c]; // 10100101 00111100
+  const bits = bytesToBits(sampleBytes);
+  assert.deepEqual(
+    Array.from(bits),
+    [1, 0, 1, 0, 0, 1, 0, 1, 0, 0, 1, 1, 1, 1, 0, 0],
+  );
+  assert.deepEqual(Array.from(bitsToBytes(bits)), sampleBytes);
+
+  // High SNR noiseless recovery
+  const cleanBpsk = transmitBytesOverAwgn(sampleBytes, { modulation: 'bpsk', snrDb: 25, seed: 1 });
+  assert.equal(cleanBpsk.bitErrors, 0);
+  assert.deepEqual(Array.from(cleanBpsk.rxBytes), sampleBytes);
+
+  // 64x64 synthetic test image transmission (98,304 bits) at Eb/N0 = 4 dB
+  const img = generateSyntheticTestImage(64, 64);
+  const tx1 = transmitImageOverAwgn(img, { modulation: 'bpsk', snrDb: 4, seed: 909 });
+  const tx2 = transmitImageOverAwgn(img, { modulation: 'bpsk', snrDb: 4, seed: 909 });
+  assert.deepEqual(tx1.rxRgba, tx2.rxRgba); // Deterministic reproducibility
+
+  const expectedBer = qFunction(Math.sqrt(2 * Math.pow(10, 4 / 10)));
+  assert.ok(Math.abs(tx1.comm.theoreticalBer - expectedBer) < 1e-7);
+  assert.ok(
+    Math.abs(tx1.comm.empiricalBer - expectedBer) < 0.003,
+    `BPSK empirical=${tx1.comm.empiricalBer}, theory=${expectedBer}`,
+  );
+
+  const qpskTx = transmitImageOverAwgn(img, { modulation: 'qpsk', snrDb: 4, seed: 909 });
+  assert.ok(Math.abs(qpskTx.comm.empiricalBer - expectedBer) < 0.003);
+  assert.ok(Number.isFinite(qpskTx.quality.psnrDb) && qpskTx.quality.psnrDb > 10);
+});
+
+test('video: synthetic frames, temporal frame-by-frame metrics, and immutability', () => {
+  const frames = generateSyntheticVideoFrames(8, 12, 32, 24);
+  assert.equal(frames.length, 8);
+  assert.equal(frames[0].width, 32);
+  assert.equal(frames[0].height, 24);
+  const frame0Snapshot = frames[0].rgba.slice();
+
+  const txVideo = transmitVideoFramesOverAwgn(frames, 12, {
+    modulation: 'qpsk',
+    snrDb: 4,
+    seed: 555,
+  });
+
+  // Original frames untouched
+  assert.deepEqual(frames[0].rgba, frame0Snapshot);
+  assert.equal(txVideo.txFrames.length, 8);
+  assert.equal(txVideo.rxFrames.length, 8);
+  assert.equal(txVideo.frameMetrics.length, 8);
+
+  const sumErrors = txVideo.frameMetrics.reduce((acc, m) => acc + m.bitErrors, 0);
+  assert.equal(txVideo.totalBitErrors, sumErrors);
+  assert.ok(Math.abs(txVideo.aggregateBer - sumErrors / txVideo.totalBits) < 1e-12);
+
+  // Independent per-frame seeds mean frames do not experience identical error counts
+  const distinctCounts = new Set(txVideo.frameMetrics.map((m) => m.bitErrors));
+  assert.ok(distinctCounts.size > 1);
+});
