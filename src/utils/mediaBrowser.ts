@@ -251,7 +251,11 @@ export async function extractVideoFramesFromFile(
       `Video file exceeds ${formatBytes(MEDIA_LIMITS.video.maxBytes)} limit (got ${formatBytes(file.size)}).`,
     );
   }
-  if (!MEDIA_LIMITS.video.acceptedMimeTypes.includes(file.type as 'video/mp4' | 'video/webm')) {
+  const validMime = MEDIA_LIMITS.video.acceptedMimeTypes.some(
+    (mime) => file.type === mime || file.type.startsWith(`${mime};`),
+  );
+  const validExt = hasExtension(file.name, ['.mp4', '.webm']);
+  if (!validMime && !(file.type === '' && validExt)) {
     throw new Error('Unsupported video format. Please upload MP4 or WebM.');
   }
 
@@ -285,10 +289,13 @@ export async function extractVideoFramesFromFile(
       video.addEventListener('error', onError);
     });
 
-    const duration = Number.isFinite(video.duration) && video.duration > 0 ? video.duration : 0;
-    if (duration <= 0 || video.videoWidth <= 0 || video.videoHeight <= 0) {
-      throw new Error('Video contains invalid duration or zero dimensions.');
+    if (video.videoWidth <= 0 || video.videoHeight <= 0) {
+      throw new Error('Video contains invalid zero dimensions.');
     }
+    const duration =
+      Number.isFinite(video.duration) && video.duration > 0
+        ? video.duration
+        : clampedMaxFrames / clampedFps;
 
     const usedDuration = Math.min(MEDIA_LIMITS.video.maxDurationSec, duration);
     const numFrames = Math.min(clampedMaxFrames, Math.max(2, Math.floor(usedDuration * clampedFps)));

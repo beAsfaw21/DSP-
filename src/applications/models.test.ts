@@ -112,15 +112,25 @@ test('wireless interference analyzer resolves single-tone and multi-tone peaks i
   assert.ok(res.interferenceToNoiseRatioDb > 5);
 });
 
-test('digital communication simulator computes valid BER metrics', () => {
-  const res = simulateDigitalCommunication({
-    modulation: 'bpsk',
-    numBits: 2000,
-    snrDb: 6,
+test('digital communication simulator computes valid BER, SER, power, and constellation stats', () => {
+  const lowSnr = simulateDigitalCommunication({
+    modulation: 'qpsk',
+    numBits: 4000,
+    snrDb: 2,
     seed: 33,
   });
-  assert.equal(res.txBits.length, 2000);
-  assert.ok(res.empiricalBer >= 0 && res.empiricalBer <= 0.05);
+  const highSnr = simulateDigitalCommunication({
+    modulation: 'qpsk',
+    numBits: 4000,
+    snrDb: 9,
+    seed: 33,
+  });
+  assert.equal(lowSnr.txBits.length, 4000);
+  assert.equal(lowSnr.numSymbols, 2000);
+  assert.equal(lowSnr.signalPower, 2);
+  assert.ok(lowSnr.empiricalBer > highSnr.empiricalBer);
+  assert.ok(lowSnr.empiricalSer > highSnr.empiricalSer);
+  assert.ok(lowSnr.constellationStats.rmsEvmPct > highSnr.constellationStats.rmsEvmPct);
 });
 
 test('stage5 wireless interference analyzer models desired BPSK signal, SNR/SINR, windowing, and band power', () => {

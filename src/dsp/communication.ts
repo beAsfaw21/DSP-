@@ -25,17 +25,34 @@ export interface CommWaveformSample {
   rxNoisy: number;
 }
 
+export interface ConstellationStats {
+  rmsEvmPct: number;
+  meanErrorDistance: number;
+  inPhaseMean: number;
+  quadMean: number;
+  measuredNoiseVarI: number;
+  measuredNoiseVarQ: number;
+}
+
 export interface CommSimResult {
   modulation: ModulationScheme;
   numBits: number;
+  numSymbols: number;
   snrDb: number;
   ebN0Linear: number;
   noiseVariancePerDim: number; // sigma^2 = N0 / 2 (with Eb = 1)
+  signalPower: number; // Average symbol energy Es (1.0 for BPSK, 2.0 for QPSK with Eb = 1)
+  noisePower: number; // Measured average noise power per symbol across active decision axes
+  measuredNoiseVarPerDim: number;
   txBits: number[];
   rxBits: number[];
   bitErrors: number;
+  symbolErrors: number;
   empiricalBer: number;
   theoreticalBer: number;
+  empiricalSer: number;
+  theoreticalSer: number;
+  constellationStats: ConstellationStats;
   constellation: ConstellationPoint[];
   waveform: CommWaveformSample[];
   snrSweep: { snrDb: number; theoreticalBer: number; empiricalBer: number }[];
@@ -47,19 +64,40 @@ export function theoreticalBerAwgn(snrDb: number): number {
   return qFunction(Math.sqrt(2 * ebN0));
 }
 
+export function theoreticalSerAwgn(modulation: ModulationScheme, snrDb: number): number {
+  const pb = theoreticalBerAwgn(snrDb);
+  if (modulation === 'bpsk') return pb;
+  // Exact coherent Gray-QPSK symbol error rate: 1 - (1 - Pb)^2 = 2*Pb - Pb^2
+  return 2 * pb - pb * pb;
+}
+
+export function formatObservedBer(bitErrors: number, numBits: number, theoreticalBer?: number): string {
+  if (numBits <= 0) return 'N/A';
+  if (bitErrors === 0) {
+    const upperBound = (1 / numBits).toExponential(2);
+    const theoryNote =
+      theoreticalBer !== undefined ? `, theory ${theoreticalBer.toExponential(2)}` : '';
+    return `0 / ${numBits.toLocaleString()} (< ${upperBound} bound${theoryNote})`;
+  }
+  return `${(bitErrors / numBits).toExponential(3)} (${bitErrors.toLocaleString()} / ${numBits.toLocaleString()})`;
+}
+
 /**
  * Simulates baseband digital transmission over an AWGN channel:
  * - Eb = 1 normalized bit energy
  * - BPSK: bit 0 -> -1, bit 1 -> +1 (Es = Eb = 1)
- * - Gray QPSK: (b0, b1) -> (I, Q) in {(-1,-1), (-1,+1), (+1,+1), (+1,-1)} * 1/sqrt(2)?
- *   Wait: with unit energy per bit Eb = 1, symbol energy Es = 2 * Eb = 2,
- *   so I, Q in {-1, +1} gives I^2 + Q^2 = 2 = Es, hence each quadrature axis has Eb = 1!
- *   And noise per real/imag dimension has variance N0/2 = 1 / (2 * Eb/N0).
+ * - Gray QPSK: (b0, b1) -> (I, Q) in {(-1,-1), (-1,+1), (+1,+1), (+1,-1)}
+ *   where each quadrature axis has Eb = 1 and symbol energy Es = 2 * Eb = 2,
+ *   and noise per real/imag dimension has variance N0/2 = 1 / (2 * Eb/N0).
  */
 export function runDigitalCommSimulation(params: CommSimParams): CommSimResult {
   const { modulation, snrDb, seed, customBitPrefix } = params;
   // Ensure even bit count for QPSK
-  const numBits = modulation === 'qpsk' ? Math.max(2, Math.floor(params.numBits / 2) * 2) : Math.max(1, params.numBits);
+  const numBits =
+    modulation === 'qpsk'
+      ? Math.max(2, Math.floor(params.numBits / 2) * 2)
+      : Math.max(1, params.numBits);
+  const numSymbols = modulation === 'qpsk' ? numBits / 2 : numBits;
 
   const rng = new SeededRNG(seed);
   const txBits = new Array<number>(numBits);
@@ -80,20 +118,41 @@ export function runDigitalCommSimulation(params: CommSimParams): CommSimResult {
   const rxBits = new Array<number>(numBits);
   const constellation: ConstellationPoint[] = [];
 
+  let symbolErrors = 0;
+  let signalPowerSum = 0;
+  let noisePowerSum = 0;
+  let errDistSum = 0;
+  let iNoiseSum = 0;
+  let qNoiseSum = 0;
+  let iNoiseSqSum = 0;
+  let qNoiseSqSum = 0;
+
   if (modulation === 'bpsk') {
     for (let i = 0; i < numBits; i++) {
       const txI = txBits[i] === 1 ? 1 : -1;
-      const rxI = txI + rng.gaussian(0, noiseStd);
+      const nI = rng.gaussian(0, noiseStd);
+      const rxI = txI + nI;
       const rxQ = rng.gaussian(0, noiseStd * 0.15); // Orthogonal quadrature noise component for 2D visual clarity
       const decoded = rxI >= 0 ? 1 : 0;
       rxBits[i] = decoded;
+      const err = decoded !== txBits[i];
+      if (err) symbolErrors++;
+
+      signalPowerSum += txI * txI;
+      noisePowerSum += nI * nI;
+      errDistSum += Math.abs(nI);
+      iNoiseSum += nI;
+      qNoiseSum += rxQ;
+      iNoiseSqSum += nI * nI;
+      qNoiseSqSum += rxQ * rxQ;
+
       if (constellation.length < 400) {
         constellation.push({
           i: rxI,
           q: rxQ,
           txI,
           txQ: 0,
-          hasError: decoded !== txBits[i],
+          hasError: err,
         });
       }
     }
@@ -103,19 +162,33 @@ export function runDigitalCommSimulation(params: CommSimParams): CommSimResult {
       const b1 = txBits[i + 1];
       const txI = b0 === 1 ? 1 : -1;
       const txQ = b1 === 1 ? 1 : -1;
-      const rxI = txI + rng.gaussian(0, noiseStd);
-      const rxQ = txQ + rng.gaussian(0, noiseStd);
+      const nI = rng.gaussian(0, noiseStd);
+      const nQ = rng.gaussian(0, noiseStd);
+      const rxI = txI + nI;
+      const rxQ = txQ + nQ;
       const dec0 = rxI >= 0 ? 1 : 0;
       const dec1 = rxQ >= 0 ? 1 : 0;
       rxBits[i] = dec0;
       rxBits[i + 1] = dec1;
+      const symErr = dec0 !== b0 || dec1 !== b1;
+      if (symErr) symbolErrors++;
+
+      signalPowerSum += txI * txI + txQ * txQ;
+      const symNoiseSq = nI * nI + nQ * nQ;
+      noisePowerSum += symNoiseSq;
+      errDistSum += Math.sqrt(symNoiseSq);
+      iNoiseSum += nI;
+      qNoiseSum += nQ;
+      iNoiseSqSum += nI * nI;
+      qNoiseSqSum += nQ * nQ;
+
       if (constellation.length < 400) {
         constellation.push({
           i: rxI,
           q: rxQ,
           txI,
           txQ,
-          hasError: dec0 !== b0 || dec1 !== b1,
+          hasError: symErr,
         });
       }
     }
@@ -125,6 +198,23 @@ export function runDigitalCommSimulation(params: CommSimParams): CommSimResult {
   for (let i = 0; i < numBits; i++) {
     if (txBits[i] !== rxBits[i]) bitErrors++;
   }
+
+  const signalPower = signalPowerSum / Math.max(1, numSymbols);
+  const noisePower = noisePowerSum / Math.max(1, numSymbols);
+  const measuredNoiseVarI = iNoiseSqSum / Math.max(1, numSymbols);
+  const measuredNoiseVarQ = qNoiseSqSum / Math.max(1, numSymbols);
+  const measuredNoiseVarPerDim =
+    modulation === 'qpsk' ? 0.5 * (measuredNoiseVarI + measuredNoiseVarQ) : measuredNoiseVarI;
+  const rmsEvmPct = Math.sqrt(noisePower / Math.max(1e-12, signalPower)) * 100;
+
+  const constellationStats: ConstellationStats = {
+    rmsEvmPct,
+    meanErrorDistance: errDistSum / Math.max(1, numSymbols),
+    inPhaseMean: iNoiseSum / Math.max(1, numSymbols),
+    quadMean: qNoiseSum / Math.max(1, numSymbols),
+    measuredNoiseVarI,
+    measuredNoiseVarQ,
+  };
 
   // Passband carrier waveform snippet for the first 12 bits (16 samples per bit)
   const previewBits = Math.min(12, numBits);
@@ -148,7 +238,7 @@ export function runDigitalCommSimulation(params: CommSimParams): CommSimResult {
     }
   }
 
-  // BER vs SNR waterfall sweep across 0..12 dB (2,000 bits per point for fast live empirical curve)
+  // BER vs SNR waterfall sweep across 0..12 dB (up to 4,000 bits per point for fast live empirical curve)
   const snrSweep: { snrDb: number; theoreticalBer: number; empiricalBer: number }[] = [];
   const sweepBits = Math.min(4000, Math.max(1000, numBits));
   for (let sDb = 0; sDb <= 12; sDb += 2) {
@@ -172,14 +262,22 @@ export function runDigitalCommSimulation(params: CommSimParams): CommSimResult {
   return {
     modulation,
     numBits,
+    numSymbols,
     snrDb,
     ebN0Linear,
     noiseVariancePerDim,
+    signalPower,
+    noisePower,
+    measuredNoiseVarPerDim,
     txBits,
     rxBits,
     bitErrors,
+    symbolErrors,
     empiricalBer: bitErrors / numBits,
     theoreticalBer: theoreticalBerAwgn(snrDb),
+    empiricalSer: symbolErrors / Math.max(1, numSymbols),
+    theoreticalSer: theoreticalSerAwgn(modulation, snrDb),
+    constellationStats,
     constellation,
     waveform,
     snrSweep,

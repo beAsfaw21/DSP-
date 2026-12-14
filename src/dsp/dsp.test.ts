@@ -13,6 +13,7 @@ import {
   createWindow,
   extractSpectralPeaks,
   fftRadix2,
+  formatObservedBer,
   generateAR1Signal,
   generateRandomSignal,
   lagToFrequencyHz,
@@ -20,6 +21,7 @@ import {
   qFunction,
   runDigitalCommSimulation,
   theoreticalBerAwgn,
+  theoreticalSerAwgn,
   toSymmetricAutocorrelation,
 } from './index';
 
@@ -251,5 +253,83 @@ test('stage5 silence, empty, and zero-power edge cases produce finite spectral o
   assert.equal(emptyPsd.numSegments, 0);
   assert.equal(emptyPsd.totalIntegratedPower, 0);
 });
+
+test('stage6 digital comm: Gray-QPSK symbol mapping, power calibration, SER, and zero-error finite bound', () => {
+  // Gray-coded QPSK symbol mapping verification at high SNR (25 dB -> zero channel errors)
+  // Prefix: 00 -> (-1,-1), 01 -> (-1,+1), 11 -> (+1,+1), 10 -> (+1,-1)
+  const qpskMap = runDigitalCommSimulation({
+    modulation: 'qpsk',
+    numBits: 8,
+    snrDb: 25,
+    seed: 101,
+    customBitPrefix: '00011110',
+  });
+  assert.equal(qpskMap.numBits, 8);
+  assert.equal(qpskMap.numSymbols, 4);
+  assert.equal(qpskMap.bitErrors, 0);
+  assert.equal(qpskMap.symbolErrors, 0);
+  assert.deepEqual(qpskMap.rxBits, [0, 0, 0, 1, 1, 1, 1, 0]);
+  assert.deepEqual(
+    qpskMap.constellation.map((p) => [p.txI, p.txQ]),
+    [
+      [-1, -1],
+      [-1, 1],
+      [1, 1],
+      [1, -1],
+    ],
+  );
+  assert.equal(qpskMap.signalPower, 2); // Es = 2*Eb = 2
+
+  // Zero-error formatting must report upper bound and never claim true BER = 0
+  const zeroFormatted = formatObservedBer(0, 2000, qpskMap.theoreticalBer);
+  assert.match(zeroFormatted, /^0 \/ 2,000 \(< 5\.00e-4 bound/);
+
+  // BPSK power & AWGN noise variance calibration: Es = 1, N0/2 = 1 / (2 * Eb/N0)
+  const bpskCal = runDigitalCommSimulation({
+    modulation: 'bpsk',
+    numBits: 6000,
+    snrDb: 3.0,
+    seed: 707,
+  });
+  const expectedNoiseVar = 1 / (2 * Math.pow(10, 3.0 / 10));
+  assert.equal(bpskCal.signalPower, 1);
+  assert.ok(Math.abs(bpskCal.noiseVariancePerDim - expectedNoiseVar) < 1e-12);
+  assert.ok(
+    Math.abs(bpskCal.measuredNoiseVarPerDim - expectedNoiseVar) < 0.025,
+    `Expected noise var ~${expectedNoiseVar}, got ${bpskCal.measuredNoiseVarPerDim}`,
+  );
+  assert.equal(bpskCal.theoreticalSer, bpskCal.theoreticalBer);
+
+  // QPSK SER formula: Ps = 2*Pb - Pb^2 at 4 dB
+  const pb4 = theoreticalBerAwgn(4);
+  const ps4 = theoreticalSerAwgn('qpsk', 4);
+  assert.ok(Math.abs(ps4 - (2 * pb4 - pb4 * pb4)) < 1e-12);
+  const qpsk4 = runDigitalCommSimulation({ modulation: 'qpsk', numBits: 8000, snrDb: 4, seed: 808 });
+  assert.ok(Math.abs(qpsk4.empiricalSer - ps4) < 0.02, `SER=${qpsk4.empiricalSer} vs ${ps4}`);
+  assert.ok(qpsk4.constellationStats.rmsEvmPct > 10);
+});
+
+test('stage6 digital comm: statistical BER improvement across SNR sweeps averaged over multiple seeds', () => {
+  const seeds = [11, 23, 37, 53, 71];
+  const snrs = [0, 3, 6, 9];
+  for (const modulation of ['bpsk', 'qpsk'] as const) {
+    const meanBers = snrs.map((snrDb) => {
+      const sum = seeds.reduce(
+        (acc, seed) =>
+          acc +
+          runDigitalCommSimulation({ modulation, numBits: 3000, snrDb, seed }).empiricalBer,
+        0,
+      );
+      return sum / seeds.length;
+    });
+    for (let i = 1; i < meanBers.length; i++) {
+      assert.ok(
+        meanBers[i] < meanBers[i - 1],
+        `Expected ${modulation} mean BER at ${snrs[i]} dB (${meanBers[i]}) < ${snrs[i - 1]} dB (${meanBers[i - 1]})`,
+      );
+    }
+  }
+});
+
 
 

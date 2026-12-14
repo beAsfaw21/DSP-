@@ -1,11 +1,46 @@
-import React, { useMemo } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ArrowRight, Film, Image as ImageIcon, Radio } from 'lucide-react';
 import { simulateDigitalCommunication } from '../../applications/models';
 import { InvestigatorSpec } from '../../data/investigators';
-import { ModulationScheme, theoreticalBerAwgn } from '../../dsp';
+import {
+  formatObservedBer,
+  ModulationScheme,
+  theoreticalBerAwgn,
+  theoreticalSerAwgn,
+} from '../../dsp';
+import {
+  applyImageNoise,
+  computeImageDifferenceRgba,
+  formatImageSnrDb,
+  formatPsnrDb,
+  generateSyntheticTestImage,
+  generateSyntheticVideoFrames,
+  ImageBufferData,
+  ImageTransmissionResult,
+  MEDIA_LIMITS,
+  SyntheticImagePreset,
+  transmitImageOverAwgn,
+  transmitVideoFramesOverAwgn,
+  VideoFrameData,
+  VideoTransmissionResult,
+} from '../../dsp/multimedia';
+import {
+  runImageTransmissionAsync,
+  runVideoTransmissionAsync,
+} from '../../dsp/multimediaClient';
 import { useExperimentState } from '../../hooks/useExperimentState';
-import { downloadBlob } from '../../utils/mediaBrowser';
+import {
+  decodeUploadedImageFile,
+  downloadBlob,
+  extractVideoFramesFromFile,
+  formatBytes,
+  resizeImageBuffer,
+} from '../../utils/mediaBrowser';
 import { ExperimentControlBar, PendingResultsBanner } from '../ExperimentControlBar';
-import { InvestigatorLayout, NumericalRow } from '../InvestigatorLayout';
+import { ComparisonAnalysis, InvestigatorLayout, NumericalRow } from '../InvestigatorLayout';
+import { ImageCanvasPair } from '../multimedia/ImageCanvasPair';
+import { MediaUploadDropzone } from '../multimedia/MediaUploadDropzone';
+import { VideoFrameComparer } from '../multimedia/VideoFrameComparer';
 import { ConstellationPlot, LineSeriesPlot } from '../plots/ScientificPlot';
 
 interface Props {
@@ -15,24 +50,231 @@ interface Props {
   onOpenPresentation: () => void;
 }
 
+type Inv5AppMode = 'comm' | 'image' | 'video';
+
 interface Inv5CommParams {
+  presetId: string;
   modulationA: ModulationScheme;
   modulationB: ModulationScheme;
   snrA: number;
   snrB: number;
   numBits: number;
   customBitPrefix: string;
-  seed: number;
+  seedA: number;
+  seedB: number;
 }
 
-const DEFAULT_INV5_PARAMS: Inv5CommParams = {
+interface Inv5ImageParams {
+  presetId: string;
+  imageSource: SyntheticImagePreset | 'uploaded';
+  uploadVersion: number;
+  modulationA: ModulationScheme;
+  snrA: number;
+  sourceNoiseStdA: number;
+  seedA: number;
+  modulationB: ModulationScheme;
+  snrB: number;
+  sourceNoiseStdB: number;
+  seedB: number;
+}
+
+interface Inv5VideoParams {
+  presetId: string;
+  videoSource: 'synthetic' | 'uploaded';
+  uploadVersion: number;
+  targetFps: number;
+  maxFrames: number;
+  modulationA: ModulationScheme;
+  snrA: number;
+  seedA: number;
+  modulationB: ModulationScheme;
+  snrB: number;
+  seedB: number;
+}
+
+interface ImageLabBundle {
+  params: Inv5ImageParams;
+  sourceLabel: string;
+  sourceRgba: Uint8ClampedArray;
+  width: number;
+  height: number;
+  resA: ImageTransmissionResult;
+  resB: ImageTransmissionResult;
+  labelA: string;
+  labelB: string;
+}
+
+interface VideoLabBundle {
+  params: Inv5VideoParams;
+  sourceLabel: string;
+  resA: VideoTransmissionResult;
+  resB: VideoTransmissionResult;
+  labelA: string;
+  labelB: string;
+}
+
+const DEFAULT_COMM_PARAMS: Inv5CommParams = {
+  presetId: 'snr_low_vs_high',
   modulationA: 'bpsk',
   modulationB: 'bpsk',
   snrA: 8.0,
   snrB: 2.0,
   numBits: 2000,
   customBitPrefix: '1011001011100101',
-  seed: 505,
+  seedA: 505,
+  seedB: 505,
+};
+
+const DEFAULT_IMAGE_PARAMS: Inv5ImageParams = {
+  presetId: 'img_snr_compare',
+  imageSource: 'calibration_chart',
+  uploadVersion: 0,
+  modulationA: 'bpsk',
+  snrA: 9.0,
+  sourceNoiseStdA: 0,
+  seedA: 601,
+  modulationB: 'bpsk',
+  snrB: 3.0,
+  sourceNoiseStdB: 0,
+  seedB: 602,
+};
+
+const DEFAULT_VIDEO_PARAMS: Inv5VideoParams = {
+  presetId: 'vid_snr_compare',
+  videoSource: 'synthetic',
+  uploadVersion: 0,
+  targetFps: 12,
+  maxFrames: 18,
+  modulationA: 'bpsk',
+  snrA: 9.0,
+  seedA: 701,
+  modulationB: 'bpsk',
+  snrB: 3.5,
+  seedB: 702,
+};
+
+const BASELINE_SYNTH_IMAGE = generateSyntheticTestImage(64, 64, 'calibration_chart');
+const BASELINE_SYNTH_VIDEO = generateSyntheticVideoFrames(
+  18,
+  12,
+  MEDIA_LIMITS.video.transmissionWidth,
+  MEDIA_LIMITS.video.transmissionHeight,
+);
+
+function buildInitialImageBundle(): ImageLabBundle {
+  const resA = transmitImageOverAwgn(BASELINE_SYNTH_IMAGE, {
+    modulation: DEFAULT_IMAGE_PARAMS.modulationA,
+    snrDb: DEFAULT_IMAGE_PARAMS.snrA,
+    seed: DEFAULT_IMAGE_PARAMS.seedA,
+  });
+  const resB = transmitImageOverAwgn(BASELINE_SYNTH_IMAGE, {
+    modulation: DEFAULT_IMAGE_PARAMS.modulationB,
+    snrDb: DEFAULT_IMAGE_PARAMS.snrB,
+    seed: DEFAULT_IMAGE_PARAMS.seedB,
+  });
+  return {
+    params: DEFAULT_IMAGE_PARAMS,
+    sourceLabel: BASELINE_SYNTH_IMAGE.label,
+    sourceRgba: BASELINE_SYNTH_IMAGE.rgba,
+    width: BASELINE_SYNTH_IMAGE.width,
+    height: BASELINE_SYNTH_IMAGE.height,
+    resA,
+    resB,
+    labelA: `Cond A (${DEFAULT_IMAGE_PARAMS.modulationA.toUpperCase()} ${DEFAULT_IMAGE_PARAMS.snrA.toFixed(1)} dB)`,
+    labelB: `Cond B (${DEFAULT_IMAGE_PARAMS.modulationB.toUpperCase()} ${DEFAULT_IMAGE_PARAMS.snrB.toFixed(1)} dB)`,
+  };
+}
+
+function buildInitialVideoBundle(): VideoLabBundle {
+  const resA = transmitVideoFramesOverAwgn(BASELINE_SYNTH_VIDEO, DEFAULT_VIDEO_PARAMS.targetFps, {
+    modulation: DEFAULT_VIDEO_PARAMS.modulationA,
+    snrDb: DEFAULT_VIDEO_PARAMS.snrA,
+    seed: DEFAULT_VIDEO_PARAMS.seedA,
+  });
+  const resB = transmitVideoFramesOverAwgn(BASELINE_SYNTH_VIDEO, DEFAULT_VIDEO_PARAMS.targetFps, {
+    modulation: DEFAULT_VIDEO_PARAMS.modulationB,
+    snrDb: DEFAULT_VIDEO_PARAMS.snrB,
+    seed: DEFAULT_VIDEO_PARAMS.seedB,
+  });
+  return {
+    params: DEFAULT_VIDEO_PARAMS,
+    sourceLabel: 'Synthetic Moving Target (48×36)',
+    resA,
+    resB,
+    labelA: `Cond A (${DEFAULT_VIDEO_PARAMS.modulationA.toUpperCase()} ${DEFAULT_VIDEO_PARAMS.snrA.toFixed(1)} dB)`,
+    labelB: `Cond B (${DEFAULT_VIDEO_PARAMS.modulationB.toUpperCase()} ${DEFAULT_VIDEO_PARAMS.snrB.toFixed(1)} dB)`,
+  };
+}
+
+const DifferenceCanvasCard: React.FC<{
+  title: string;
+  txRgba: Uint8ClampedArray;
+  rxRgba: Uint8ClampedArray;
+  width: number;
+  height: number;
+  boost4x: boolean;
+  corruptedPixels: number;
+  corruptedChannels: number;
+  accent: 'cyan' | 'amber';
+}> = ({
+  title,
+  txRgba,
+  rxRgba,
+  width,
+  height,
+  boost4x,
+  corruptedPixels,
+  corruptedChannels,
+  accent,
+}) => {
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const totalPixels = width * height;
+  const totalChannels = totalPixels * 3;
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas || width <= 0 || height <= 0) return;
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    const { differenceRgba } = computeImageDifferenceRgba(txRgba, rxRgba);
+    if (boost4x) {
+      const boosted = new Uint8ClampedArray(differenceRgba.length);
+      for (let i = 0; i < width * height; i++) {
+        const o = i * 4;
+        boosted[o] = Math.min(255, differenceRgba[o] * 4);
+        boosted[o + 1] = Math.min(255, differenceRgba[o + 1] * 4);
+        boosted[o + 2] = Math.min(255, differenceRgba[o + 2] * 4);
+        boosted[o + 3] = 255;
+      }
+      ctx.putImageData(new ImageData(boosted, width, height), 0, 0);
+    } else {
+      ctx.putImageData(new ImageData(new Uint8ClampedArray(differenceRgba), width, height), 0, 0);
+    }
+  }, [txRgba, rxRgba, width, height, boost4x]);
+
+  return (
+    <div className="bg-[#0D1422] border border-slate-800 rounded-lg p-3 space-y-2">
+      <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+        <span className={accent === 'cyan' ? 'font-semibold text-cyan-300' : 'font-semibold text-amber-300'}>
+          {title}
+        </span>
+        <span className="font-mono tabular-nums text-[11px] text-slate-400">
+          {corruptedPixels.toLocaleString()} / {totalPixels.toLocaleString()} px ·{' '}
+          {corruptedChannels.toLocaleString()} / {totalChannels.toLocaleString()} ch
+        </span>
+      </div>
+      <div className="bg-[#070B14] border border-slate-800 rounded p-2 flex items-center justify-center min-h-[150px]">
+        <canvas
+          ref={canvasRef}
+          aria-label={title}
+          style={{ imageRendering: 'pixelated' }}
+          className="max-w-full max-h-[210px] w-auto h-auto object-contain rounded-xs"
+        />
+      </div>
+    </div>
+  );
 };
 
 export const Investigator05: React.FC<Props> = ({
@@ -41,106 +283,578 @@ export const Investigator05: React.FC<Props> = ({
   onUpdateName,
   onOpenPresentation,
 }) => {
-  const commCtrl = useExperimentState<Inv5CommParams>(DEFAULT_INV5_PARAMS, false);
-  const draft = commCtrl.draft;
-  const exec = commCtrl.executed;
+  const [appMode, setAppMode] = useState<Inv5AppMode>('comm');
 
-  const handleReset = () => {
-    commCtrl.restoreDefaults();
-  };
+  // --- Controllers ---
+  const commCtrl = useExperimentState<Inv5CommParams>(DEFAULT_COMM_PARAMS, false);
+  const imgCtrl = useExperimentState<Inv5ImageParams>(DEFAULT_IMAGE_PARAMS, false);
+  const vidCtrl = useExperimentState<Inv5VideoParams>(DEFAULT_VIDEO_PARAMS, false);
 
-  const simData = useMemo(() => {
+  const commDraft = commCtrl.draft;
+  const commExec = commCtrl.executed;
+  const imgDraft = imgCtrl.draft;
+  const vidDraft = vidCtrl.draft;
+
+  // --- Uploaded Media State (Immutable source copies preserved separately) ---
+  const [uploadedImage, setUploadedImage] = useState<ImageBufferData | null>(null);
+  const [imgUploadLoading, setImgUploadLoading] = useState(false);
+  const [imgUploadError, setImgUploadError] = useState<string | null>(null);
+  const [imgUploadNotice, setImgUploadNotice] = useState<string | null>(null);
+  const [imgWorkerError, setImgWorkerError] = useState<string | null>(null);
+  const [diffBoost4x, setDiffBoost4x] = useState(true);
+  const [waveformViewSide, setWaveformViewSide] = useState<'A' | 'B'>('B');
+
+  const [uploadedVideoFrames, setUploadedVideoFrames] = useState<VideoFrameData[] | null>(null);
+  const [uploadedVideoLabel, setUploadedVideoLabel] = useState<string | null>(null);
+  const [uploadedVideoUrl, setUploadedVideoUrl] = useState<string | null>(null);
+  const [vidUploadLoading, setVidUploadLoading] = useState(false);
+  const [vidUploadError, setVidUploadError] = useState<string | null>(null);
+  const [vidUploadNotice, setVidUploadNotice] = useState<string | null>(null);
+  const [vidWorkerError, setVidWorkerError] = useState<string | null>(null);
+
+  const [imageBundle, setImageBundle] = useState<ImageLabBundle>(() => buildInitialImageBundle());
+  const [videoBundle, setVideoBundle] = useState<VideoLabBundle>(() => buildInitialVideoBundle());
+
+  // Sequence cancellation & single-dispatch tracking for async Web Workers
+  const imgRunSeqRef = useRef(0);
+  const imgLastDispatchedRef = useRef<Inv5ImageParams | null>(null);
+  const vidRunSeqRef = useRef(0);
+  const vidLastDispatchedRef = useRef<Inv5VideoParams | null>(null);
+  const pendingCommScenarioRef = useRef(false);
+
+  useEffect(() => {
+    if (pendingCommScenarioRef.current) {
+      pendingCommScenarioRef.current = false;
+      commCtrl.runExperiment();
+    }
+  }, [commCtrl, commDraft]);
+
+  useEffect(() => {
+    return () => {
+      if (uploadedVideoUrl) URL.revokeObjectURL(uploadedVideoUrl);
+    };
+  }, [uploadedVideoUrl]);
+
+  // --- Core Digital Comm Simulation ---
+  const commSim = useMemo(() => {
     const condA = simulateDigitalCommunication({
-      modulation: exec.modulationA,
-      numBits: exec.numBits,
-      snrDb: exec.snrA,
-      seed: exec.seed,
-      customBitPrefix: exec.customBitPrefix,
+      modulation: commExec.modulationA,
+      numBits: commExec.numBits,
+      snrDb: commExec.snrA,
+      seed: commExec.seedA,
+      customBitPrefix: commExec.customBitPrefix,
     });
     const condB = simulateDigitalCommunication({
-      modulation: exec.modulationB,
-      numBits: exec.numBits,
-      snrDb: exec.snrB,
-      seed: exec.seed,
-      customBitPrefix: exec.customBitPrefix,
+      modulation: commExec.modulationB,
+      numBits: commExec.numBits,
+      snrDb: commExec.snrB,
+      seed: commExec.seedB,
+      customBitPrefix: commExec.customBitPrefix,
     });
     return { condA, condB };
-  }, [exec]);
+  }, [commExec]);
 
-  const handleExportJson = () => {
-    downloadBlob(
-      'inv05_digital_comm_awgn_results.json',
-      new Blob(
-        [
-          JSON.stringify(
-            {
-              investigation: 'Investigator 05 — Digital Communication over AWGN',
-              runNumber: commCtrl.runNumber,
-              parameters: exec,
-              results: {
-                condA: {
-                  noiseVariancePerDim: simData.condA.noiseVariancePerDim,
-                  bitErrors: simData.condA.bitErrors,
-                  empiricalBer: simData.condA.empiricalBer,
-                  theoreticalBer: simData.condA.theoreticalBer,
-                },
-                condB: {
-                  noiseVariancePerDim: simData.condB.noiseVariancePerDim,
-                  bitErrors: simData.condB.bitErrors,
-                  empiricalBer: simData.condB.empiricalBer,
-                  theoreticalBer: simData.condB.theoreticalBer,
-                },
-              },
-            },
-            null,
-            2,
-          ),
-        ],
-        { type: 'application/json' },
-      ),
-    );
+  // --- Image Lab Async Execution ---
+  const resolveImageSource = useCallback(
+    (sourceType: Inv5ImageParams['imageSource'], override?: ImageBufferData | null): ImageBufferData => {
+      if (sourceType === 'uploaded') {
+        const buf = override ?? uploadedImage;
+        if (buf) return buf;
+      }
+      const preset: SyntheticImagePreset =
+        sourceType === 'uploaded' ? 'calibration_chart' : sourceType;
+      return generateSyntheticTestImage(64, 64, preset);
+    },
+    [uploadedImage],
+  );
+
+  const executeImageLab = useCallback(
+    async (targetParams: Inv5ImageParams, uploadOverride?: ImageBufferData | null) => {
+      imgLastDispatchedRef.current = targetParams;
+      const reqId = ++imgRunSeqRef.current;
+      const asyncToken = imgCtrl.beginAsyncRun();
+      setImgWorkerError(null);
+
+      try {
+        const cleanSrc = resolveImageSource(targetParams.imageSource, uploadOverride);
+        const srcA: ImageBufferData =
+          targetParams.sourceNoiseStdA > 0
+            ? {
+                width: cleanSrc.width,
+                height: cleanSrc.height,
+                rgba: applyImageNoise(
+                  cleanSrc,
+                  'gaussian',
+                  targetParams.sourceNoiseStdA,
+                  targetParams.seedA + 313,
+                ).noisyRgba,
+                label: `${cleanSrc.label} + Spatial Noise (σ=${targetParams.sourceNoiseStdA})`,
+              }
+            : cleanSrc;
+
+        const srcB: ImageBufferData =
+          targetParams.sourceNoiseStdB > 0
+            ? {
+                width: cleanSrc.width,
+                height: cleanSrc.height,
+                rgba: applyImageNoise(
+                  cleanSrc,
+                  'gaussian',
+                  targetParams.sourceNoiseStdB,
+                  targetParams.seedB + 419,
+                ).noisyRgba,
+                label: `${cleanSrc.label} + Spatial Noise (σ=${targetParams.sourceNoiseStdB})`,
+              }
+            : cleanSrc;
+
+        const [resA, resB] = await Promise.all([
+          runImageTransmissionAsync(srcA, {
+            modulation: targetParams.modulationA,
+            snrDb: targetParams.snrA,
+            seed: targetParams.seedA,
+          }),
+          runImageTransmissionAsync(srcB, {
+            modulation: targetParams.modulationB,
+            snrDb: targetParams.snrB,
+            seed: targetParams.seedB,
+          }),
+        ]);
+
+        if (imgRunSeqRef.current !== reqId) return;
+
+        const labelA = `Cond A (${targetParams.modulationA.toUpperCase()} ${targetParams.snrA.toFixed(1)} dB${targetParams.sourceNoiseStdA > 0 ? `, Pre-Noise σ=${targetParams.sourceNoiseStdA}` : ''})`;
+        const labelB = `Cond B (${targetParams.modulationB.toUpperCase()} ${targetParams.snrB.toFixed(1)} dB${targetParams.sourceNoiseStdB > 0 ? `, Pre-Noise σ=${targetParams.sourceNoiseStdB}` : ''})`;
+
+        setImageBundle({
+          params: targetParams,
+          sourceLabel: cleanSrc.label,
+          sourceRgba: cleanSrc.rgba.slice(),
+          width: cleanSrc.width,
+          height: cleanSrc.height,
+          resA,
+          resB,
+          labelA,
+          labelB,
+        });
+        imgCtrl.finishAsyncRun(asyncToken, targetParams);
+      } catch (err) {
+        if (imgRunSeqRef.current !== reqId) return;
+        imgCtrl.cancelAsyncRun();
+        setImgWorkerError(err instanceof Error ? err.message : 'Image transmission simulation failed.');
+      }
+    },
+    [imgCtrl, resolveImageSource],
+  );
+
+  useEffect(() => {
+    if (appMode !== 'image' || !imgCtrl.autoRun) return;
+    if (imgLastDispatchedRef.current === imgCtrl.draft || imageBundle.params === imgCtrl.draft) {
+      return;
+    }
+    void executeImageLab(imgCtrl.draft);
+  }, [appMode, imgCtrl.autoRun, imgCtrl.draft, imageBundle.params, executeImageLab]);
+
+  // --- Video Lab Async Execution ---
+  const resolveVideoFrames = useCallback(
+    (
+      targetParams: Inv5VideoParams,
+      overrideFrames?: VideoFrameData[] | null,
+      overrideLabel?: string | null,
+    ): { frames: VideoFrameData[]; label: string } => {
+      if (targetParams.videoSource === 'uploaded') {
+        const fr = overrideFrames ?? uploadedVideoFrames;
+        if (fr && fr.length > 0) {
+          return { frames: fr, label: overrideLabel ?? uploadedVideoLabel ?? 'Uploaded Video' };
+        }
+      }
+      const frames = generateSyntheticVideoFrames(
+        targetParams.maxFrames,
+        targetParams.targetFps,
+        MEDIA_LIMITS.video.transmissionWidth,
+        MEDIA_LIMITS.video.transmissionHeight,
+      );
+      return {
+        frames,
+        label: `Synthetic Moving Target (${targetParams.maxFrames} frames @ ${targetParams.targetFps} FPS)`,
+      };
+    },
+    [uploadedVideoFrames, uploadedVideoLabel],
+  );
+
+  const executeVideoLab = useCallback(
+    async (
+      targetParams: Inv5VideoParams,
+      overrideFrames?: VideoFrameData[] | null,
+      overrideLabel?: string | null,
+    ) => {
+      vidLastDispatchedRef.current = targetParams;
+      const reqId = ++vidRunSeqRef.current;
+      const asyncToken = vidCtrl.beginAsyncRun();
+      setVidWorkerError(null);
+
+      try {
+        const { frames, label } = resolveVideoFrames(targetParams, overrideFrames, overrideLabel);
+        const [resA, resB] = await Promise.all([
+          runVideoTransmissionAsync(frames, targetParams.targetFps, {
+            modulation: targetParams.modulationA,
+            snrDb: targetParams.snrA,
+            seed: targetParams.seedA,
+          }),
+          runVideoTransmissionAsync(frames, targetParams.targetFps, {
+            modulation: targetParams.modulationB,
+            snrDb: targetParams.snrB,
+            seed: targetParams.seedB,
+          }),
+        ]);
+
+        if (vidRunSeqRef.current !== reqId) return;
+
+        setVideoBundle({
+          params: targetParams,
+          sourceLabel: label,
+          resA,
+          resB,
+          labelA: `Cond A (${targetParams.modulationA.toUpperCase()} ${targetParams.snrA.toFixed(1)} dB)`,
+          labelB: `Cond B (${targetParams.modulationB.toUpperCase()} ${targetParams.snrB.toFixed(1)} dB)`,
+        });
+        vidCtrl.finishAsyncRun(asyncToken, targetParams);
+      } catch (err) {
+        if (vidRunSeqRef.current !== reqId) return;
+        vidCtrl.cancelAsyncRun();
+        setVidWorkerError(err instanceof Error ? err.message : 'Video transmission simulation failed.');
+      }
+    },
+    [vidCtrl, resolveVideoFrames],
+  );
+
+  useEffect(() => {
+    if (appMode !== 'video' || !vidCtrl.autoRun) return;
+    if (vidLastDispatchedRef.current === vidCtrl.draft || videoBundle.params === vidCtrl.draft) {
+      return;
+    }
+    void executeVideoLab(vidCtrl.draft);
+  }, [appMode, vidCtrl.autoRun, vidCtrl.draft, videoBundle.params, executeVideoLab]);
+
+  // --- Upload Handlers ---
+  const handleImageFileSelected = async (file: File) => {
+    setImgUploadLoading(true);
+    setImgUploadError(null);
+    setImgUploadNotice(null);
+    try {
+      const decoded = await decodeUploadedImageFile(file);
+      const txReady = resizeImageBuffer(
+        decoded.image,
+        MEDIA_LIMITS.image.transmissionMaxWidth,
+        MEDIA_LIMITS.image.transmissionMaxHeight,
+      );
+      setUploadedImage(txReady);
+      const nextParams: Inv5ImageParams = {
+        ...imgDraft,
+        presetId: 'custom_upload',
+        imageSource: 'uploaded',
+        uploadVersion: imgDraft.uploadVersion + 1,
+      };
+      imgCtrl.updateDraft(nextParams);
+      setImgUploadNotice(
+        `Loaded "${file.name}" (${decoded.originalWidth}×${decoded.originalHeight} px, ${formatBytes(file.size)}) -> scaled to immutable ${txReady.width}×${txReady.height} px RGB channel payload (${(txReady.width * txReady.height * 24).toLocaleString()} bits).`,
+      );
+      await executeImageLab(nextParams, txReady);
+    } catch (err) {
+      setImgUploadError(err instanceof Error ? err.message : 'Failed to decode uploaded image.');
+    } finally {
+      setImgUploadLoading(false);
+    }
   };
 
-  const numericalRows: NumericalRow[] = [
-    {
-      metric: 'Eb / N0 (SNR)',
-      theoretical: 'User Configured',
-      conditionA: exec.snrA.toFixed(1),
-      conditionB: exec.snrB.toFixed(1),
-      unit: 'dB',
-    },
-    {
-      metric: 'Noise Variance per Dimension (N0 / 2)',
-      theoretical: '1 / (2 * Eb/N0)',
-      conditionA: simData.condA.noiseVariancePerDim.toFixed(5),
-      conditionB: simData.condB.noiseVariancePerDim.toFixed(5),
-      unit: 'linear',
-    },
-    {
-      metric: 'Transmitted Bits',
-      theoretical: String(simData.condA.numBits),
-      conditionA: String(simData.condA.numBits),
-      conditionB: String(simData.condB.numBits),
-      unit: 'bits',
-    },
-    {
-      metric: 'Observed Bit Errors',
-      theoretical: `${Math.round(simData.condA.theoreticalBer * simData.condA.numBits)} / ${Math.round(simData.condB.theoreticalBer * simData.condB.numBits)}`,
-      conditionA: String(simData.condA.bitErrors),
-      conditionB: String(simData.condB.bitErrors),
-      unit: 'errors',
-    },
-    {
-      metric: 'Empirical Bit Error Rate (BER)',
-      theoretical: `A: ${theoreticalBerAwgn(exec.snrA).toExponential(2)} | B: ${theoreticalBerAwgn(exec.snrB).toExponential(2)}`,
-      conditionA: simData.condA.empiricalBer.toExponential(3),
-      conditionB: simData.condB.empiricalBer.toExponential(3),
-      unit: 'ratio',
-    },
-  ];
+  const handleVideoFileSelected = async (file: File) => {
+    setVidUploadLoading(true);
+    setVidUploadError(null);
+    setVidUploadNotice(null);
+    try {
+      const extracted = await extractVideoFramesFromFile(
+        file,
+        vidDraft.targetFps,
+        MEDIA_LIMITS.video.transmissionWidth,
+        MEDIA_LIMITS.video.transmissionHeight,
+        vidDraft.maxFrames,
+      );
+      const nextUrl = URL.createObjectURL(file);
+      setUploadedVideoUrl((prev) => {
+        if (prev) URL.revokeObjectURL(prev);
+        return nextUrl;
+      });
+      setUploadedVideoFrames(extracted.frames);
+      setUploadedVideoLabel(`${file.name} (${extracted.frames.length} frames)`);
+      const nextParams: Inv5VideoParams = {
+        ...vidDraft,
+        presetId: 'custom_video',
+        videoSource: 'uploaded',
+        targetFps: extracted.fps,
+        maxFrames: extracted.frames.length,
+        uploadVersion: vidDraft.uploadVersion + 1,
+      };
+      vidCtrl.updateDraft(nextParams);
+      setVidUploadNotice(
+        `Loaded "${file.name}" (${formatBytes(file.size)}). ${extracted.notice ?? ''}`.trim(),
+      );
+      await executeVideoLab(nextParams, extracted.frames, `${file.name} (${extracted.frames.length} frames)`);
+    } catch (err) {
+      setVidUploadError(err instanceof Error ? err.message : 'Failed to extract frames from video.');
+    } finally {
+      setVidUploadLoading(false);
+    }
+  };
 
-  const bitPreviewCount = 24;
+  // --- Scenario Presets (A–F) ---
+  const triggerCommScenario = (next: Inv5CommParams) => {
+    setAppMode('comm');
+    if (!commCtrl.autoRun) {
+      pendingCommScenarioRef.current = true;
+    }
+    commCtrl.updateDraft(next);
+  };
 
+  const runScenarioPreset = (scenario: 'A' | 'B' | 'C' | 'D' | 'E' | 'F') => {
+    if (scenario === 'A') {
+      triggerCommScenario({
+        ...DEFAULT_COMM_PARAMS,
+        presetId: 'bpsk_vs_qpsk',
+        modulationA: 'bpsk',
+        modulationB: 'qpsk',
+        snrA: 4.0,
+        snrB: 4.0,
+        numBits: 4000,
+        seedA: 511,
+        seedB: 512,
+      });
+    } else if (scenario === 'B') {
+      triggerCommScenario({
+        ...DEFAULT_COMM_PARAMS,
+        presetId: 'snr_low_vs_high',
+        modulationA: 'bpsk',
+        modulationB: 'bpsk',
+        snrA: 1.5,
+        snrB: 9.0,
+        numBits: 3000,
+        seedA: 505,
+        seedB: 505,
+      });
+    } else if (scenario === 'C') {
+      setAppMode('image');
+      const next: Inv5ImageParams = {
+        ...imgDraft,
+        presetId: 'orig_vs_precorrupted',
+        modulationA: 'bpsk',
+        snrA: 7.5,
+        sourceNoiseStdA: 0,
+        seedA: 610,
+        modulationB: 'bpsk',
+        snrB: 7.5,
+        sourceNoiseStdB: 24,
+        seedB: 611,
+      };
+      imgCtrl.updateDraft(next);
+      void executeImageLab(next);
+    } else if (scenario === 'D') {
+      setAppMode('image');
+      const next: Inv5ImageParams = {
+        ...imgDraft,
+        presetId: 'img_snr_compare',
+        modulationA: 'bpsk',
+        snrA: 9.0,
+        sourceNoiseStdA: 0,
+        seedA: 601,
+        modulationB: 'bpsk',
+        snrB: 3.0,
+        sourceNoiseStdB: 0,
+        seedB: 602,
+      };
+      imgCtrl.updateDraft(next);
+      void executeImageLab(next);
+    } else if (scenario === 'E') {
+      setAppMode('video');
+      const next: Inv5VideoParams = {
+        ...vidDraft,
+        presetId: 'vid_snr_compare',
+        modulationA: 'bpsk',
+        snrA: 9.0,
+        seedA: 701,
+        modulationB: 'bpsk',
+        snrB: 3.5,
+        seedB: 702,
+      };
+      vidCtrl.updateDraft(next);
+      void executeVideoLab(next);
+    } else if (scenario === 'F') {
+      triggerCommScenario({
+        ...DEFAULT_COMM_PARAMS,
+        presetId: 'theory_vs_sim',
+        modulationA: 'qpsk',
+        modulationB: 'qpsk',
+        snrA: 4.0,
+        snrB: 10.0,
+        numBits: 10000,
+        seedA: 530,
+        seedB: 531,
+      });
+    }
+  };
+
+  const handleResetAll = () => {
+    commCtrl.restoreDefaults();
+    imgCtrl.restoreDefaults();
+    vidCtrl.restoreDefaults();
+    setUploadedImage(null);
+    setUploadedVideoFrames(null);
+    setUploadedVideoLabel(null);
+    setUploadedVideoUrl((prev) => {
+      if (prev) URL.revokeObjectURL(prev);
+      return null;
+    });
+    setImgUploadError(null);
+    setImgUploadNotice(null);
+    setVidUploadError(null);
+    setVidUploadNotice(null);
+    setImageBundle(buildInitialImageBundle());
+    setVideoBundle(buildInitialVideoBundle());
+  };
+
+  const handleExportActiveJson = () => {
+    if (appMode === 'comm') {
+      downloadBlob(
+        'inv05_digital_comm_awgn_results.json',
+        new Blob(
+          [
+            JSON.stringify(
+              {
+                investigation: 'Investigator 05 — Digital Communication over AWGN',
+                runNumber: commCtrl.runNumber,
+                parameters: commExec,
+                results: {
+                  condA: {
+                    numBits: commSim.condA.numBits,
+                    numSymbols: commSim.condA.numSymbols,
+                    bitErrors: commSim.condA.bitErrors,
+                    symbolErrors: commSim.condA.symbolErrors,
+                    empiricalBer: commSim.condA.empiricalBer,
+                    theoreticalBer: commSim.condA.theoreticalBer,
+                    empiricalSer: commSim.condA.empiricalSer,
+                    theoreticalSer: commSim.condA.theoreticalSer,
+                    signalPower: commSim.condA.signalPower,
+                    noisePower: commSim.condA.noisePower,
+                    noiseVariancePerDim: commSim.condA.noiseVariancePerDim,
+                    constellationStats: commSim.condA.constellationStats,
+                  },
+                  condB: {
+                    numBits: commSim.condB.numBits,
+                    numSymbols: commSim.condB.numSymbols,
+                    bitErrors: commSim.condB.bitErrors,
+                    symbolErrors: commSim.condB.symbolErrors,
+                    empiricalBer: commSim.condB.empiricalBer,
+                    theoreticalBer: commSim.condB.theoreticalBer,
+                    empiricalSer: commSim.condB.empiricalSer,
+                    theoreticalSer: commSim.condB.theoreticalSer,
+                    signalPower: commSim.condB.signalPower,
+                    noisePower: commSim.condB.noisePower,
+                    noiseVariancePerDim: commSim.condB.noiseVariancePerDim,
+                    constellationStats: commSim.condB.constellationStats,
+                  },
+                },
+              },
+              null,
+              2,
+            ),
+          ],
+          { type: 'application/json' },
+        ),
+      );
+    } else if (appMode === 'image') {
+      downloadBlob(
+        'inv05_image_awgn_transmission.json',
+        new Blob(
+          [
+            JSON.stringify(
+              {
+                investigation: 'Investigator 05 — Image Transmission over AWGN',
+                runNumber: imgCtrl.runNumber,
+                source: imageBundle.sourceLabel,
+                dimensions: { width: imageBundle.width, height: imageBundle.height },
+                parameters: imageBundle.params,
+                conditionA: {
+                  quality: imageBundle.resA.quality,
+                  corruptedPixels: imageBundle.resA.corruptedPixels,
+                  corruptedChannels: imageBundle.resA.corruptedChannels,
+                  bitErrors: imageBundle.resA.comm.bitErrors,
+                  totalBits: imageBundle.resA.comm.totalBits,
+                  empiricalBer: imageBundle.resA.comm.empiricalBer,
+                  theoreticalBer: imageBundle.resA.comm.theoreticalBer,
+                  empiricalSer: imageBundle.resA.comm.empiricalSer,
+                  constellationStats: imageBundle.resA.comm.constellationStats,
+                },
+                conditionB: {
+                  quality: imageBundle.resB.quality,
+                  corruptedPixels: imageBundle.resB.corruptedPixels,
+                  corruptedChannels: imageBundle.resB.corruptedChannels,
+                  bitErrors: imageBundle.resB.comm.bitErrors,
+                  totalBits: imageBundle.resB.comm.totalBits,
+                  empiricalBer: imageBundle.resB.comm.empiricalBer,
+                  theoreticalBer: imageBundle.resB.comm.theoreticalBer,
+                  empiricalSer: imageBundle.resB.comm.empiricalSer,
+                  constellationStats: imageBundle.resB.comm.constellationStats,
+                },
+              },
+              null,
+              2,
+            ),
+          ],
+          { type: 'application/json' },
+        ),
+      );
+    } else {
+      downloadBlob(
+        'inv05_video_awgn_transmission.json',
+        new Blob(
+          [
+            JSON.stringify(
+              {
+                investigation: 'Investigator 05 — Video Frame Transmission over AWGN',
+                runNumber: vidCtrl.runNumber,
+                source: videoBundle.sourceLabel,
+                parameters: videoBundle.params,
+                conditionA: {
+                  aggregateBer: videoBundle.resA.aggregateBer,
+                  theoreticalBer: videoBundle.resA.theoreticalBer,
+                  meanSer: videoBundle.resA.meanSer,
+                  meanPsnrDb: videoBundle.resA.meanPsnrDb,
+                  minPsnrDb: videoBundle.resA.minPsnrDb,
+                  maxPsnrDb: videoBundle.resA.maxPsnrDb,
+                  totalBits: videoBundle.resA.totalBits,
+                  totalBitErrors: videoBundle.resA.totalBitErrors,
+                  frameMetrics: videoBundle.resA.frameMetrics,
+                },
+                conditionB: {
+                  aggregateBer: videoBundle.resB.aggregateBer,
+                  theoreticalBer: videoBundle.resB.theoreticalBer,
+                  meanSer: videoBundle.resB.meanSer,
+                  meanPsnrDb: videoBundle.resB.meanPsnrDb,
+                  minPsnrDb: videoBundle.resB.minPsnrDb,
+                  maxPsnrDb: videoBundle.resB.maxPsnrDb,
+                  totalBits: videoBundle.resB.totalBits,
+                  totalBitErrors: videoBundle.resB.totalBitErrors,
+                  frameMetrics: videoBundle.resB.frameMetrics,
+                },
+              },
+              null,
+              2,
+            ),
+          ],
+          { type: 'application/json' },
+        ),
+      );
+    }
+  };
+
+  // --- Theoretical Workbench (Core Digital Comm) ---
   const theoreticalControls = (
     <div className="space-y-4 text-xs">
       <div className="space-y-1.5">
@@ -150,14 +864,14 @@ export const Investigator05: React.FC<Props> = ({
             <button
               key={m}
               type="button"
-              onClick={() => commCtrl.updateDraft({ modulationA: m })}
+              onClick={() => commCtrl.updateDraft({ presetId: 'custom', modulationA: m })}
               className={`py-1.5 rounded text-xs font-medium uppercase transition-colors ${
-                draft.modulationA === m
+                commDraft.modulationA === m
                   ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/40'
                   : 'text-slate-400 hover:text-slate-200'
               }`}
             >
-              {m}
+              {m} {m === 'bpsk' ? '(1 b/sym)' : '(2 b/sym)'}
             </button>
           ))}
         </div>
@@ -168,7 +882,7 @@ export const Investigator05: React.FC<Props> = ({
           <label htmlFor="inv5-snra" className="text-slate-300">
             Condition A SNR (Eb/N0)
           </label>
-          <span className="font-mono tabular-nums text-cyan-300">{draft.snrA.toFixed(1)} dB</span>
+          <span className="font-mono tabular-nums text-cyan-300">{commDraft.snrA.toFixed(1)} dB</span>
         </div>
         <input
           id="inv5-snra"
@@ -176,8 +890,8 @@ export const Investigator05: React.FC<Props> = ({
           min={0}
           max={12}
           step={0.5}
-          value={draft.snrA}
-          onChange={(e) => commCtrl.updateDraft({ snrA: Number(e.target.value) })}
+          value={commDraft.snrA}
+          onChange={(e) => commCtrl.updateDraft({ presetId: 'custom', snrA: Number(e.target.value) })}
           className="w-full"
         />
       </div>
@@ -185,9 +899,9 @@ export const Investigator05: React.FC<Props> = ({
       <div className="space-y-1">
         <div className="flex justify-between">
           <label htmlFor="inv5-bits" className="text-slate-300">
-            Transmitted Bit Count
+            Transmitted Bit Count (N)
           </label>
-          <span className="font-mono tabular-nums text-cyan-300">{draft.numBits}</span>
+          <span className="font-mono tabular-nums text-cyan-300">{commDraft.numBits.toLocaleString()}</span>
         </div>
         <input
           id="inv5-bits"
@@ -195,8 +909,8 @@ export const Investigator05: React.FC<Props> = ({
           min={500}
           max={10000}
           step={500}
-          value={draft.numBits}
-          onChange={(e) => commCtrl.updateDraft({ numBits: Number(e.target.value) })}
+          value={commDraft.numBits}
+          onChange={(e) => commCtrl.updateDraft({ presetId: 'custom', numBits: Number(e.target.value) })}
           className="w-full"
         />
       </div>
@@ -208,9 +922,10 @@ export const Investigator05: React.FC<Props> = ({
         <input
           id="inv5-prefix"
           type="text"
-          value={draft.customBitPrefix}
+          value={commDraft.customBitPrefix}
           onChange={(e) =>
             commCtrl.updateDraft({
+              presetId: 'custom',
               customBitPrefix: e.target.value.replace(/[^01]/g, '').slice(0, 32),
             })
           }
@@ -228,15 +943,81 @@ export const Investigator05: React.FC<Props> = ({
         onRun={commCtrl.runExperiment}
         onCancel={commCtrl.cancelOrRevert}
         onRestoreDefaults={commCtrl.restoreDefaults}
-        onExportJson={handleExportJson}
+        onExportJson={handleExportActiveJson}
       />
     </div>
   );
 
   const theoreticalPlots = (
     <div className="space-y-4">
+      {/* Simulated Digital Communication Chain Architecture */}
+      <div
+        data-testid="inv5-comm-chain"
+        className="bg-[#0D1422] border border-slate-800 rounded-lg p-3.5 space-y-2.5"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h4 className="text-xs font-semibold text-slate-200 tracking-wide">
+            Simulated End-to-End Digital Communication Chain (Condition A Snapshot)
+          </h4>
+          <span className="text-[11px] font-mono text-slate-400">
+            Eb = 1.0 · N0/2 = {commSim.condA.noiseVariancePerDim.toFixed(4)}
+          </span>
+        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-5 gap-2 items-stretch text-[11px]">
+          <div className="bg-[#080D18] border border-slate-800 rounded p-2.5 space-y-1">
+            <div className="font-semibold text-emerald-300">1. Bit Source</div>
+            <div className="font-mono text-slate-200">{commSim.condA.numBits.toLocaleString()} bits</div>
+            <div className="text-slate-400">PRNG (seed {commExec.seedA})</div>
+          </div>
+          <div className="bg-[#080D18] border border-slate-800 rounded p-2.5 space-y-1">
+            <div className="font-semibold text-cyan-300 flex items-center gap-1">
+              <ArrowRight className="w-3 h-3 text-slate-500 hidden sm:inline" aria-hidden="true" />
+              2. Modulator
+            </div>
+            <div className="font-mono text-slate-200 uppercase">
+              {commExec.modulationA} ({commSim.condA.numSymbols.toLocaleString()} sym)
+            </div>
+            <div className="text-slate-400">Es = {commSim.condA.signalPower.toFixed(1)}</div>
+          </div>
+          <div className="bg-[#080D18] border border-amber-500/30 rounded p-2.5 space-y-1">
+            <div className="font-semibold text-amber-300 flex items-center gap-1">
+              <ArrowRight className="w-3 h-3 text-slate-500 hidden sm:inline" aria-hidden="true" />
+              3. AWGN Channel
+            </div>
+            <div className="font-mono text-slate-200">Eb/N0 = {commExec.snrA.toFixed(1)} dB</div>
+            <div className="text-slate-400">
+              Meas. Pn = {commSim.condA.noisePower.toFixed(4)}
+            </div>
+          </div>
+          <div className="bg-[#080D18] border border-slate-800 rounded p-2.5 space-y-1">
+            <div className="font-semibold text-cyan-300 flex items-center gap-1">
+              <ArrowRight className="w-3 h-3 text-slate-500 hidden sm:inline" aria-hidden="true" />
+              4. Demodulator
+            </div>
+            <div className="font-mono text-slate-200">Hard Slice (0)</div>
+            <div className="text-slate-400">
+              EVM = {commSim.condA.constellationStats.rmsEvmPct.toFixed(1)}%
+            </div>
+          </div>
+          <div className="bg-[#080D18] border border-slate-800 rounded p-2.5 space-y-1">
+            <div className="font-semibold text-slate-100 flex items-center gap-1">
+              <ArrowRight className="w-3 h-3 text-slate-500 hidden sm:inline" aria-hidden="true" />
+              5. Recovered Bits
+            </div>
+            <div className="font-mono text-rose-300">
+              {commSim.condA.bitErrors} bit err
+            </div>
+            <div className="text-slate-400 font-mono truncate">
+              {commSim.condA.bitErrors === 0
+                ? `< ${(1 / commSim.condA.numBits).toExponential(1)} bound`
+                : `BER ${commSim.condA.empiricalBer.toExponential(2)}`}
+            </div>
+          </div>
+        </div>
+      </div>
+
       <LineSeriesPlot
-        title="AWGN Channel BER Waterfall Curve: Empirical vs Theoretical Q(sqrt(2*Eb/N0))"
+        title="AWGN Channel BER Waterfall Curve: Theoretical Q(sqrt(2*Eb/N0)) vs Cond A & Cond B"
         xLabel="Eb / N0 (dB)"
         yLabel="Bit Error Rate (log10 scale)"
         logY
@@ -247,16 +1028,25 @@ export const Investigator05: React.FC<Props> = ({
             label: 'Theoretical Q(sqrt(2*Eb/N0))',
             color: '#10B981',
             dashed: true,
-            points: simData.condA.snrSweep.map((p) => ({
+            points: commSim.condA.snrSweep.map((p) => ({
               x: p.snrDb,
               y: Math.max(p.theoreticalBer, 1e-6),
             })),
           },
           {
-            id: 'berEmp',
-            label: `Empirical ${exec.modulationA.toUpperCase()} Simulation`,
+            id: 'berEmpA',
+            label: `Cond A Empirical (${commExec.modulationA.toUpperCase()})`,
             color: '#06B6D4',
-            points: simData.condA.snrSweep.map((p) => ({
+            points: commSim.condA.snrSweep.map((p) => ({
+              x: p.snrDb,
+              y: Math.max(p.empiricalBer, 1e-6),
+            })),
+          },
+          {
+            id: 'berEmpB',
+            label: `Cond B Empirical (${commExec.modulationB.toUpperCase()})`,
+            color: '#F59E0B',
+            points: commSim.condB.snrSweep.map((p) => ({
               x: p.snrDb,
               y: Math.max(p.empiricalBer, 1e-6),
             })),
@@ -264,72 +1054,225 @@ export const Investigator05: React.FC<Props> = ({
         ]}
         testId="inv5-ber-waterfall"
       />
+
+      <div className="bg-[#0D1422] border border-slate-800 rounded-lg px-4 py-3 text-xs text-slate-300 leading-relaxed space-y-1">
+        <div className="font-semibold text-slate-100">
+          Theoretical vs. Finite-Sample Empirical BER (Zero-Error Handling)
+        </div>
+        <p>
+          In a finite Monte Carlo run of <span className="font-mono text-slate-100">N</span> bits, the empirical error count{' '}
+          <span className="font-mono">K ~ Binomial(N, P_b)</span> fluctuates around the analytical expectation{' '}
+          <span className="font-mono text-emerald-300">P_b = Q(sqrt(2·Eb/N0))</span>. When high SNR produces{' '}
+          <span className="font-mono text-cyan-300">0 observed errors</span>, the true channel BER is{' '}
+          <strong className="text-slate-100">never zero</strong>—observing zero errors in <span className="font-mono">N</span> trials only bounds{' '}
+          <span className="font-mono">P_b &lt; 1/N</span> (e.g., at 10 dB <span className="font-mono">P_b ≈ 3.87×10⁻⁶</span> requires ~260,000 bits to average one error).
+        </p>
+      </div>
     </div>
   );
 
-  const applicationControls = (
+  // --- Accessible Switcher & Scenarios Header Slot ---
+  const handleTabKeyDown = (e: React.KeyboardEvent, idx: number) => {
+    const order: Inv5AppMode[] = ['comm', 'image', 'video'];
+    let nextMode: Inv5AppMode | null = null;
+    if (e.key === 'ArrowRight') {
+      nextMode = order[(idx + 1) % order.length];
+    } else if (e.key === 'ArrowLeft') {
+      nextMode = order[(idx - 1 + order.length) % order.length];
+    } else if (e.key === 'Home') {
+      nextMode = order[0];
+    } else if (e.key === 'End') {
+      nextMode = order[order.length - 1];
+    }
+    if (nextMode) {
+      e.preventDefault();
+      setAppMode(nextMode);
+      const targetEl = document.getElementById(`inv5-tab-${nextMode}`);
+      targetEl?.focus();
+    }
+  };
+
+  const applicationHeaderSlot = (
+    <div className="space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-3 bg-[#0D1422] border border-slate-800 rounded-lg p-2">
+        <div
+          role="tablist"
+          aria-label="Investigator 05 Simulation Laboratories"
+          className="flex flex-wrap gap-1.5"
+        >
+          {[
+            {
+              id: 'comm' as const,
+              label: '1. Digital Link Simulator (BPSK / QPSK)',
+              icon: Radio,
+            },
+            {
+              id: 'image' as const,
+              label: '2. Image Transmission Lab',
+              icon: ImageIcon,
+            },
+            {
+              id: 'video' as const,
+              label: '3. Video Transmission Lab',
+              icon: Film,
+            },
+          ].map((tab, idx) => {
+            const active = appMode === tab.id;
+            const Icon = tab.icon;
+            return (
+              <button
+                key={tab.id}
+                id={`inv5-tab-${tab.id}`}
+                role="tab"
+                type="button"
+                aria-selected={active}
+                tabIndex={active ? 0 : -1}
+                onClick={() => setAppMode(tab.id)}
+                onKeyDown={(e) => handleTabKeyDown(e, idx)}
+                className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-md text-xs font-semibold transition-colors whitespace-nowrap ${
+                  active
+                    ? 'bg-cyan-500/20 text-cyan-200 border border-cyan-500/50'
+                    : 'text-slate-400 hover:text-slate-100 border border-transparent hover:bg-slate-800/60'
+                }`}
+              >
+                <Icon className="w-3.5 h-3.5" aria-hidden="true" />
+                {tab.label}
+              </button>
+            );
+          })}
+        </div>
+        <span className="text-[11px] font-mono text-slate-400 px-2">
+          Seeded AWGN · Independent A/B Channels
+        </span>
+      </div>
+
+      {/* Interactive Experiments A–F Quick Launcher */}
+      <div className="bg-[#080D18] border border-slate-800 rounded-lg px-3.5 py-2.5 flex flex-wrap items-center gap-2 text-xs">
+        <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 mr-1">
+          Interactive Experiments:
+        </span>
+        {[
+          { id: 'A' as const, label: 'A: BPSK vs QPSK (4 dB)' },
+          { id: 'B' as const, label: 'B: Low vs High SNR' },
+          { id: 'C' as const, label: 'C: Orig vs Pre-Noisy Image' },
+          { id: 'D' as const, label: 'D: Image Low vs High SNR' },
+          { id: 'E' as const, label: 'E: Video Low vs High SNR' },
+          { id: 'F' as const, label: 'F: Theory vs Simulated BER' },
+        ].map((exp) => (
+          <button
+            key={exp.id}
+            type="button"
+            onClick={() => runScenarioPreset(exp.id)}
+            className="px-2.5 py-1 rounded text-[11px] font-medium bg-[#0F1624] text-slate-200 border border-slate-700 hover:border-cyan-500/50 hover:text-cyan-200 transition-colors whitespace-nowrap"
+          >
+            {exp.label}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+
+  // --- Tab 1 Controls & Plots (Digital Communication) ---
+  const bitPreviewCount = 24;
+  const commApplicationControls = (
     <div className="space-y-4 text-xs">
       <div className="space-y-1.5">
-        <label className="block text-slate-300 font-medium">Condition B Modulation</label>
-        <div className="grid grid-cols-2 gap-1.5 bg-[#080D18] p-1 rounded-md border border-slate-800">
-          {(['bpsk', 'qpsk'] as const).map((m) => (
-            <button
-              key={m}
-              type="button"
-              onClick={() => commCtrl.updateDraft({ modulationB: m })}
-              className={`py-1.5 rounded text-xs font-medium uppercase transition-colors ${
-                draft.modulationB === m
-                  ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40'
-                  : 'text-slate-400 hover:text-slate-200'
-              }`}
-            >
-              {m}
-            </button>
-          ))}
+        <span className="block text-[11px] font-semibold uppercase tracking-wider text-cyan-300">
+          Condition A Channel Settings
+        </span>
+        <div className="text-[11px] text-slate-400">
+          Modulation &amp; SNR are linked with Theoretical Workbench ({commDraft.modulationA.toUpperCase()} @{' '}
+          {commDraft.snrA.toFixed(1)} dB).
         </div>
-      </div>
-
-      <div className="space-y-1">
-        <div className="flex justify-between">
-          <label htmlFor="inv5-snrb" className="text-slate-300">
-            Condition B SNR (Eb/N0)
+        <div className="space-y-1">
+          <label htmlFor="inv5-seeda" className="block text-slate-300">
+            Condition A Noise Seed
           </label>
-          <span className="font-mono tabular-nums text-amber-300">{draft.snrB.toFixed(1)} dB</span>
+          <input
+            id="inv5-seeda"
+            type="number"
+            value={commDraft.seedA}
+            onChange={(e) =>
+              commCtrl.updateDraft({ presetId: 'custom', seedA: Number(e.target.value) || 1 })
+            }
+            className="w-full bg-[#080D18] border border-slate-700 rounded px-2.5 py-1.5 font-mono text-slate-100"
+          />
         </div>
-        <input
-          id="inv5-snrb"
-          type="range"
-          min={0}
-          max={12}
-          step={0.5}
-          value={draft.snrB}
-          onChange={(e) => commCtrl.updateDraft({ snrB: Number(e.target.value) })}
-          className="w-full"
-        />
       </div>
 
-      <div className="space-y-1">
-        <label htmlFor="inv5-seed" className="block text-slate-300">
-          Channel Noise Seed
-        </label>
-        <input
-          id="inv5-seed"
-          type="number"
-          value={draft.seed}
-          onChange={(e) => commCtrl.updateDraft({ seed: Number(e.target.value) || 1 })}
-          className="w-full bg-[#080D18] border border-slate-700 rounded px-2.5 py-1.5 font-mono text-slate-100"
-        />
+      <div className="pt-3 border-t border-slate-800 space-y-3">
+        <span className="block text-[11px] font-semibold uppercase tracking-wider text-amber-300">
+          Condition B Channel Settings (Independent)
+        </span>
+
+        <div className="space-y-1.5">
+          <label className="block text-slate-300 font-medium">Condition B Modulation</label>
+          <div className="grid grid-cols-2 gap-1.5 bg-[#080D18] p-1 rounded-md border border-slate-800">
+            {(['bpsk', 'qpsk'] as const).map((m) => (
+              <button
+                key={m}
+                type="button"
+                onClick={() => commCtrl.updateDraft({ presetId: 'custom', modulationB: m })}
+                className={`py-1.5 rounded text-xs font-medium uppercase transition-colors ${
+                  commDraft.modulationB === m
+                    ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40'
+                    : 'text-slate-400 hover:text-slate-200'
+                }`}
+              >
+                {m} {m === 'bpsk' ? '(1 b/sym)' : '(2 b/sym)'}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="space-y-1">
+          <div className="flex justify-between">
+            <label htmlFor="inv5-snrb" className="text-slate-300">
+              Condition B SNR (Eb/N0)
+            </label>
+            <span className="font-mono tabular-nums text-amber-300">{commDraft.snrB.toFixed(1)} dB</span>
+          </div>
+          <input
+            id="inv5-snrb"
+            type="range"
+            min={0}
+            max={12}
+            step={0.5}
+            value={commDraft.snrB}
+            onChange={(e) =>
+              commCtrl.updateDraft({ presetId: 'custom', snrB: Number(e.target.value) })
+            }
+            className="w-full"
+          />
+        </div>
+
+        <div className="space-y-1">
+          <label htmlFor="inv5-seedb" className="block text-slate-300">
+            Condition B Noise Seed
+          </label>
+          <input
+            id="inv5-seedb"
+            type="number"
+            value={commDraft.seedB}
+            onChange={(e) =>
+              commCtrl.updateDraft({ presetId: 'custom', seedB: Number(e.target.value) || 1 })
+            }
+            className="w-full bg-[#080D18] border border-slate-700 rounded px-2.5 py-1.5 font-mono text-slate-100"
+          />
+        </div>
       </div>
 
-      {/* Bit-by-Bit Verification Strip (always reads executed run) */}
+      {/* Bit-by-Bit Verification Strip */}
       <div className="pt-2 border-t border-slate-800 space-y-2">
-        <div className="text-[11px] font-semibold text-slate-300">
-          First {bitPreviewCount} Bits Verification (Cond B, {exec.snrB.toFixed(1)} dB)
+        <div className="flex items-center justify-between">
+          <span className="text-[11px] font-semibold text-slate-300">
+            First {bitPreviewCount} Bits Verification (Cond B, {commExec.snrB.toFixed(1)} dB)
+          </span>
         </div>
         <div className="bg-[#080D18] border border-slate-800 rounded p-2.5 font-mono text-[11px] space-y-1 overflow-x-auto">
           <div className="flex items-center gap-1 whitespace-nowrap">
             <span className="text-slate-400 w-7">TX:</span>
-            {simData.condB.txBits.slice(0, bitPreviewCount).map((b, i) => (
+            {commSim.condB.txBits.slice(0, bitPreviewCount).map((b, i) => (
               <span key={i} className="w-4 text-center text-slate-200">
                 {b}
               </span>
@@ -337,8 +1280,8 @@ export const Investigator05: React.FC<Props> = ({
           </div>
           <div className="flex items-center gap-1 whitespace-nowrap">
             <span className="text-slate-400 w-7">RX:</span>
-            {simData.condB.rxBits.slice(0, bitPreviewCount).map((b, i) => {
-              const err = b !== simData.condB.txBits[i];
+            {commSim.condB.rxBits.slice(0, bitPreviewCount).map((b, i) => {
+              const err = b !== commSim.condB.txBits[i];
               return (
                 <span
                   key={i}
@@ -363,15 +1306,42 @@ export const Investigator05: React.FC<Props> = ({
         onRun={commCtrl.runExperiment}
         onCancel={commCtrl.cancelOrRevert}
         onRestoreDefaults={commCtrl.restoreDefaults}
-        onExportJson={handleExportJson}
+        onExportJson={handleExportActiveJson}
       />
     </div>
   );
 
-  const applicationPlots = (
+  const activeWaveformSim = waveformViewSide === 'A' ? commSim.condA : commSim.condB;
+  const activeWaveformMod = waveformViewSide === 'A' ? commExec.modulationA : commExec.modulationB;
+  const activeWaveformSnr = waveformViewSide === 'A' ? commExec.snrA : commExec.snrB;
+
+  const commApplicationPlots = (
     <div className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-2 bg-[#0D1422] border border-slate-800 rounded-lg px-3.5 py-2 text-xs">
+        <span className="text-slate-300 font-medium">Passband Carrier Waveform Preview:</span>
+        <div className="flex items-center gap-1.5">
+          {(['A', 'B'] as const).map((side) => (
+            <button
+              key={side}
+              type="button"
+              onClick={() => setWaveformViewSide(side)}
+              className={`px-2.5 py-1 rounded text-[11px] font-medium transition-colors ${
+                waveformViewSide === side
+                  ? side === 'A'
+                    ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/40'
+                    : 'bg-amber-500/20 text-amber-300 border border-amber-500/40'
+                  : 'text-slate-400 hover:text-slate-200'
+              }`}
+            >
+              Condition {side} ({(side === 'A' ? commExec.modulationA : commExec.modulationB).toUpperCase()}{' '}
+              {(side === 'A' ? commExec.snrA : commExec.snrB).toFixed(1)} dB)
+            </button>
+          ))}
+        </div>
+      </div>
+
       <LineSeriesPlot
-        title={`Modulated Passband Carrier Snippet (Condition B: ${exec.modulationB.toUpperCase()} at ${exec.snrB.toFixed(1)} dB)`}
+        title={`Modulated Passband Carrier Snippet (Cond ${waveformViewSide}: ${activeWaveformMod.toUpperCase()} at ${activeWaveformSnr.toFixed(1)} dB)`}
         xLabel="Bit Intervals"
         yLabel="Amplitude (V)"
         series={[
@@ -380,34 +1350,1033 @@ export const Investigator05: React.FC<Props> = ({
             label: 'Transmitted Signal',
             color: '#10B981',
             strokeWidth: 1.8,
-            points: simData.condB.waveform.map((w) => ({ x: w.timeBit, y: w.txClean })),
+            points: activeWaveformSim.waveform.map((w) => ({ x: w.timeBit, y: w.txClean })),
           },
           {
             id: 'rx',
             label: 'Noisy Received Signal',
-            color: '#F59E0B',
-            points: simData.condB.waveform.map((w) => ({ x: w.timeBit, y: w.rxNoisy })),
+            color: waveformViewSide === 'A' ? '#06B6D4' : '#F59E0B',
+            points: activeWaveformSim.waveform.map((w) => ({ x: w.timeBit, y: w.rxNoisy })),
           },
         ]}
+        testId="inv5-passband-waveform"
       />
+
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         <ConstellationPlot
-          title={`Condition A: ${exec.modulationA.toUpperCase()} @ ${exec.snrA.toFixed(1)} dB (BER = ${(simData.condA.empiricalBer * 100).toFixed(2)}%)`}
-          points={simData.condA.constellation}
-          modulation={exec.modulationA}
+          title={`Condition A: ${commExec.modulationA.toUpperCase()} @ ${commExec.snrA.toFixed(1)} dB (${commSim.condA.bitErrors} err)`}
+          points={commSim.condA.constellation}
+          modulation={commExec.modulationA}
           testId="inv5-constellation-a"
         />
         <ConstellationPlot
-          title={`Condition B: ${exec.modulationB.toUpperCase()} @ ${exec.snrB.toFixed(1)} dB (BER = ${(simData.condB.empiricalBer * 100).toFixed(2)}%)`}
-          points={simData.condB.constellation}
-          modulation={exec.modulationB}
+          title={`Condition B: ${commExec.modulationB.toUpperCase()} @ ${commExec.snrB.toFixed(1)} dB (${commSim.condB.bitErrors} err)`}
+          points={commSim.condB.constellation}
+          modulation={commExec.modulationB}
           testId="inv5-constellation-b"
+        />
+      </div>
+
+      {/* Constellation Statistics Summary */}
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
+        <div className="bg-[#0D1422] border border-slate-800 rounded-lg p-3.5 space-y-2">
+          <div className="font-semibold text-cyan-300">Condition A Constellation &amp; Power Stats</div>
+          <div className="grid grid-cols-2 gap-2 font-mono tabular-nums text-[11px]">
+            <div>
+              <span className="text-slate-400">Signal Es:</span>{' '}
+              <span className="text-slate-100">{commSim.condA.signalPower.toFixed(3)}</span>
+            </div>
+            <div>
+              <span className="text-slate-400">Meas Pn:</span>{' '}
+              <span className="text-slate-100">{commSim.condA.noisePower.toFixed(4)}</span>
+            </div>
+            <div>
+              <span className="text-slate-400">RMS EVM:</span>{' '}
+              <span className="text-cyan-200">{commSim.condA.constellationStats.rmsEvmPct.toFixed(2)}%</span>
+            </div>
+            <div>
+              <span className="text-slate-400">SER:</span>{' '}
+              <span className="text-slate-100">{commSim.condA.empiricalSer.toExponential(2)}</span>
+            </div>
+          </div>
+        </div>
+        <div className="bg-[#0D1422] border border-slate-800 rounded-lg p-3.5 space-y-2">
+          <div className="font-semibold text-amber-300">Condition B Constellation &amp; Power Stats</div>
+          <div className="grid grid-cols-2 gap-2 font-mono tabular-nums text-[11px]">
+            <div>
+              <span className="text-slate-400">Signal Es:</span>{' '}
+              <span className="text-slate-100">{commSim.condB.signalPower.toFixed(3)}</span>
+            </div>
+            <div>
+              <span className="text-slate-400">Meas Pn:</span>{' '}
+              <span className="text-slate-100">{commSim.condB.noisePower.toFixed(4)}</span>
+            </div>
+            <div>
+              <span className="text-slate-400">RMS EVM:</span>{' '}
+              <span className="text-amber-200">{commSim.condB.constellationStats.rmsEvmPct.toFixed(2)}%</span>
+            </div>
+            <div>
+              <span className="text-slate-400">SER:</span>{' '}
+              <span className="text-slate-100">{commSim.condB.empiricalSer.toExponential(2)}</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+
+  // --- Tab 2 Controls & Plots (Image Transmission Lab) ---
+  const imageApplicationControls = (
+    <div className="space-y-4 text-xs">
+      <div className="space-y-1.5">
+        <label htmlFor="inv5-img-source" className="block text-slate-300 font-medium">
+          Source Image Preset (64×64 RGB Payload)
+        </label>
+        <select
+          id="inv5-img-source"
+          value={imgDraft.imageSource === 'uploaded' && !uploadedImage ? 'calibration_chart' : imgDraft.imageSource}
+          onChange={(e) =>
+            imgCtrl.updateDraft({
+              presetId: 'custom',
+              imageSource: e.target.value as Inv5ImageParams['imageSource'],
+            })
+          }
+          className="w-full bg-[#080D18] border border-slate-700 rounded px-2.5 py-1.5 text-slate-100"
+        >
+          <option value="calibration_chart">Calibration Chart (Rings &amp; Checker)</option>
+          <option value="step_wedge">Luminance Step Wedge &amp; RGB Ramp</option>
+          <option value="zone_plate">2D Spatial Zone Plate</option>
+          <option value="constant_gray">Constant Mid-Gray (128) Reference</option>
+          {uploadedImage && <option value="uploaded">Uploaded: {uploadedImage.label}</option>}
+        </select>
+      </div>
+
+      <MediaUploadDropzone
+        label="Upload PNG / JPEG / WebP Image"
+        accept=".png,.jpg,.jpeg,.webp,image/png,image/jpeg,image/webp"
+        hint="Max 10 MB · Auto-scaled to <= 64×64 RGB for bit-level AWGN simulation"
+        onFileSelected={handleImageFileSelected}
+        loading={imgUploadLoading}
+        error={imgUploadError}
+        notice={imgUploadNotice}
+      />
+
+      {/* Condition A Image Channel */}
+      <div className="pt-2 border-t border-slate-800 space-y-2.5">
+        <div className="text-[11px] font-semibold uppercase tracking-wider text-cyan-300">
+          Condition A Channel &amp; Pre-Noise
+        </div>
+        <div className="grid grid-cols-2 gap-1.5 bg-[#080D18] p-1 rounded-md border border-slate-800">
+          {(['bpsk', 'qpsk'] as const).map((m) => (
+            <button
+              key={m}
+              type="button"
+              onClick={() => imgCtrl.updateDraft({ presetId: 'custom', modulationA: m })}
+              className={`py-1 rounded text-[11px] font-medium uppercase ${
+                imgDraft.modulationA === m
+                  ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/40'
+                  : 'text-slate-400 hover:text-slate-200'
+              }`}
+            >
+              {m}
+            </button>
+          ))}
+        </div>
+        <div className="space-y-1">
+          <div className="flex justify-between">
+            <label htmlFor="inv5-img-snra" className="text-slate-300">
+              Cond A Channel SNR (Eb/N0)
+            </label>
+            <span className="font-mono tabular-nums text-cyan-300">{imgDraft.snrA.toFixed(1)} dB</span>
+          </div>
+          <input
+            id="inv5-img-snra"
+            type="range"
+            min={0}
+            max={12}
+            step={0.5}
+            value={imgDraft.snrA}
+            onChange={(e) => imgCtrl.updateDraft({ presetId: 'custom', snrA: Number(e.target.value) })}
+            className="w-full"
+          />
+        </div>
+        <div className="space-y-1">
+          <div className="flex justify-between">
+            <label htmlFor="inv5-img-prenoisea" className="text-slate-300">
+              Cond A Source Pixel Noise σ
+            </label>
+            <span className="font-mono tabular-nums text-cyan-300">{imgDraft.sourceNoiseStdA}</span>
+          </div>
+          <input
+            id="inv5-img-prenoisea"
+            type="range"
+            min={0}
+            max={40}
+            step={2}
+            value={imgDraft.sourceNoiseStdA}
+            onChange={(e) =>
+              imgCtrl.updateDraft({ presetId: 'custom', sourceNoiseStdA: Number(e.target.value) })
+            }
+            className="w-full"
+          />
+        </div>
+      </div>
+
+      {/* Condition B Image Channel */}
+      <div className="pt-2 border-t border-slate-800 space-y-2.5">
+        <div className="text-[11px] font-semibold uppercase tracking-wider text-amber-300">
+          Condition B Channel &amp; Pre-Noise
+        </div>
+        <div className="grid grid-cols-2 gap-1.5 bg-[#080D18] p-1 rounded-md border border-slate-800">
+          {(['bpsk', 'qpsk'] as const).map((m) => (
+            <button
+              key={m}
+              type="button"
+              onClick={() => imgCtrl.updateDraft({ presetId: 'custom', modulationB: m })}
+              className={`py-1 rounded text-[11px] font-medium uppercase ${
+                imgDraft.modulationB === m
+                  ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40'
+                  : 'text-slate-400 hover:text-slate-200'
+              }`}
+            >
+              {m}
+            </button>
+          ))}
+        </div>
+        <div className="space-y-1">
+          <div className="flex justify-between">
+            <label htmlFor="inv5-img-snrb" className="text-slate-300">
+              Cond B Channel SNR (Eb/N0)
+            </label>
+            <span className="font-mono tabular-nums text-amber-300">{imgDraft.snrB.toFixed(1)} dB</span>
+          </div>
+          <input
+            id="inv5-img-snrb"
+            type="range"
+            min={0}
+            max={12}
+            step={0.5}
+            value={imgDraft.snrB}
+            onChange={(e) => imgCtrl.updateDraft({ presetId: 'custom', snrB: Number(e.target.value) })}
+            className="w-full"
+          />
+        </div>
+        <div className="space-y-1">
+          <div className="flex justify-between">
+            <label htmlFor="inv5-img-prenoiseb" className="text-slate-300">
+              Cond B Source Pixel Noise σ
+            </label>
+            <span className="font-mono tabular-nums text-amber-300">{imgDraft.sourceNoiseStdB}</span>
+          </div>
+          <input
+            id="inv5-img-prenoiseb"
+            type="range"
+            min={0}
+            max={40}
+            step={2}
+            value={imgDraft.sourceNoiseStdB}
+            onChange={(e) =>
+              imgCtrl.updateDraft({ presetId: 'custom', sourceNoiseStdB: Number(e.target.value) })
+            }
+            className="w-full"
+          />
+        </div>
+        <div className="grid grid-cols-2 gap-2">
+          <div>
+            <label htmlFor="inv5-img-seeda" className="block text-[11px] text-slate-400 mb-0.5">
+              Seed A
+            </label>
+            <input
+              id="inv5-img-seeda"
+              type="number"
+              value={imgDraft.seedA}
+              onChange={(e) =>
+                imgCtrl.updateDraft({ presetId: 'custom', seedA: Number(e.target.value) || 1 })
+              }
+              className="w-full bg-[#080D18] border border-slate-700 rounded px-2 py-1 font-mono text-slate-100"
+            />
+          </div>
+          <div>
+            <label htmlFor="inv5-img-seedb" className="block text-[11px] text-slate-400 mb-0.5">
+              Seed B
+            </label>
+            <input
+              id="inv5-img-seedb"
+              type="number"
+              value={imgDraft.seedB}
+              onChange={(e) =>
+                imgCtrl.updateDraft({ presetId: 'custom', seedB: Number(e.target.value) || 1 })
+              }
+              className="w-full bg-[#080D18] border border-slate-700 rounded px-2 py-1 font-mono text-slate-100"
+            />
+          </div>
+        </div>
+      </div>
+
+      {imgWorkerError && (
+        <div role="alert" className="bg-rose-950/40 border border-rose-500/40 rounded px-3 py-2 text-xs text-rose-200">
+          {imgWorkerError}
+        </div>
+      )}
+
+      <ExperimentControlBar
+        status={imgCtrl.status}
+        runNumber={imgCtrl.runNumber}
+        isDirty={imgCtrl.isDirty}
+        autoRun={imgCtrl.autoRun}
+        onToggleAutoRun={imgCtrl.setAutoRun}
+        onRun={() => void executeImageLab(imgDraft)}
+        onCancel={() => {
+          imgRunSeqRef.current += 1;
+          imgCtrl.cancelOrRevert();
+        }}
+        onRestoreDefaults={() => {
+          imgCtrl.restoreDefaults();
+          void executeImageLab(DEFAULT_IMAGE_PARAMS);
+        }}
+        onExportJson={handleExportActiveJson}
+      />
+    </div>
+  );
+
+  const imageApplicationPlots = (
+    <div className="space-y-4">
+      <div className="bg-[#080D18] border border-slate-800 rounded-lg px-3.5 py-2.5 text-[11px] text-slate-300 flex flex-wrap items-center justify-between gap-2">
+        <span>
+          <strong className="text-slate-100">Bitstream Pipeline:</strong>{' '}
+          {imageBundle.width}×{imageBundle.height} px RGB → 8 bits/channel MSB-first (
+          {imageBundle.resA.comm.totalBits.toLocaleString()} bits) → AWGN in Web Worker → Reconstructed RGBA
+        </span>
+        <span className="font-mono text-slate-400">
+          Limits: ≤ {formatBytes(MEDIA_LIMITS.image.maxBytes)}, ≤ {MEDIA_LIMITS.image.transmissionMaxWidth}×
+          {MEDIA_LIMITS.image.transmissionMaxHeight} px payload
+        </span>
+      </div>
+
+      <ImageCanvasPair
+        originalTitle={`Clean Reference (${imageBundle.sourceLabel})`}
+        originalRgba={imageBundle.sourceRgba}
+        processedTitle={imageBundle.labelA}
+        processedRgba={imageBundle.resA.rxRgba}
+        comparisonTitle={imageBundle.labelB}
+        comparisonRgba={imageBundle.resB.rxRgba}
+        width={imageBundle.width}
+        height={imageBundle.height}
+        pixelated
+        processedDownloadName="inv05_image_cond_a_rx.png"
+        comparisonDownloadName="inv05_image_cond_b_rx.png"
+        testId="inv5-image-pair"
+      />
+
+      {/* Residual Difference Image |Rx - Tx| */}
+      <div className="space-y-2">
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+          <span className="font-semibold text-slate-200">
+            Pixel-Level Bit-Corruption Difference Map (|Reconstructed − Transmitted|)
+          </span>
+          <label className="inline-flex items-center gap-1.5 text-[11px] text-slate-300 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={diffBoost4x}
+              onChange={(e) => setDiffBoost4x(e.target.checked)}
+              className="rounded border-slate-600 bg-slate-900"
+            />
+            <span>4× Visual Contrast Boost (highlights LSB flips)</span>
+          </label>
+        </div>
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4" data-testid="inv5-image-diff-grid">
+          <DifferenceCanvasCard
+            title={`Cond A Difference |Rx − Tx| (${imageBundle.resA.comm.bitErrors} bit err)`}
+            txRgba={imageBundle.resA.txRgba}
+            rxRgba={imageBundle.resA.rxRgba}
+            width={imageBundle.width}
+            height={imageBundle.height}
+            boost4x={diffBoost4x}
+            corruptedPixels={imageBundle.resA.corruptedPixels}
+            corruptedChannels={imageBundle.resA.corruptedChannels}
+            accent="cyan"
+          />
+          <DifferenceCanvasCard
+            title={`Cond B Difference |Rx − Tx| (${imageBundle.resB.comm.bitErrors} bit err)`}
+            txRgba={imageBundle.resB.txRgba}
+            rxRgba={imageBundle.resB.rxRgba}
+            width={imageBundle.width}
+            height={imageBundle.height}
+            boost4x={diffBoost4x}
+            corruptedPixels={imageBundle.resB.corruptedPixels}
+            corruptedChannels={imageBundle.resB.corruptedChannels}
+            accent="amber"
+          />
+        </div>
+      </div>
+
+      {/* First 48 Bits TX vs RX Preview */}
+      <div className="bg-[#0D1422] border border-slate-800 rounded-lg p-3.5 space-y-2 text-xs">
+        <div className="font-semibold text-slate-200">
+          First 48 Image Pixel Bits (MSB-First RGB Bytes 0..5)
+        </div>
+        <div className="bg-[#080D18] border border-slate-800 rounded p-2.5 font-mono text-[11px] space-y-1 overflow-x-auto">
+          <div className="flex items-center gap-0.5 whitespace-nowrap">
+            <span className="text-slate-400 w-16 shrink-0">TX A/B:</span>
+            {imageBundle.resA.comm.txBitsPreview.map((b, i) => (
+              <span key={i} className={`w-3 text-center text-slate-200 ${i > 0 && i % 8 === 0 ? 'ml-1.5' : ''}`}>
+                {b}
+              </span>
+            ))}
+          </div>
+          <div className="flex items-center gap-0.5 whitespace-nowrap">
+            <span className="text-cyan-300 w-16 shrink-0">RX (A):</span>
+            {imageBundle.resA.comm.rxBitsPreview.map((b, i) => {
+              const err = b !== imageBundle.resA.comm.txBitsPreview[i];
+              return (
+                <span
+                  key={i}
+                  className={`w-3 text-center rounded ${i > 0 && i % 8 === 0 ? 'ml-1.5' : ''} ${
+                    err ? 'bg-rose-500/35 text-rose-300 font-bold' : 'text-cyan-300'
+                  }`}
+                >
+                  {b}
+                </span>
+              );
+            })}
+          </div>
+          <div className="flex items-center gap-0.5 whitespace-nowrap">
+            <span className="text-amber-300 w-16 shrink-0">RX (B):</span>
+            {imageBundle.resB.comm.rxBitsPreview.map((b, i) => {
+              const err = b !== imageBundle.resB.comm.txBitsPreview[i];
+              return (
+                <span
+                  key={i}
+                  className={`w-3 text-center rounded ${i > 0 && i % 8 === 0 ? 'ml-1.5' : ''} ${
+                    err ? 'bg-rose-500/35 text-rose-300 font-bold' : 'text-amber-300'
+                  }`}
+                >
+                  {b}
+                </span>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <ConstellationPlot
+          title={`Image Cond A: ${imageBundle.params.modulationA.toUpperCase()} @ ${imageBundle.params.snrA.toFixed(1)} dB`}
+          points={imageBundle.resA.comm.constellation}
+          modulation={imageBundle.params.modulationA}
+          testId="inv5-img-constellation-a"
+        />
+        <ConstellationPlot
+          title={`Image Cond B: ${imageBundle.params.modulationB.toUpperCase()} @ ${imageBundle.params.snrB.toFixed(1)} dB`}
+          points={imageBundle.resB.comm.constellation}
+          modulation={imageBundle.params.modulationB}
+          testId="inv5-img-constellation-b"
         />
       </div>
     </div>
   );
 
-  const pendingBanner = commCtrl.isDirty ? (
+  // --- Tab 3 Controls & Plots (Video Transmission Lab) ---
+  const videoApplicationControls = (
+    <div className="space-y-4 text-xs">
+      <div className="space-y-1.5">
+        <label htmlFor="inv5-vid-source" className="block text-slate-300 font-medium">
+          Video Source Sequence
+        </label>
+        <select
+          id="inv5-vid-source"
+          value={
+            vidDraft.videoSource === 'uploaded' && !uploadedVideoFrames
+              ? 'synthetic'
+              : vidDraft.videoSource
+          }
+          onChange={(e) =>
+            vidCtrl.updateDraft({
+              presetId: 'custom',
+              videoSource: e.target.value as Inv5VideoParams['videoSource'],
+            })
+          }
+          className="w-full bg-[#080D18] border border-slate-700 rounded px-2.5 py-1.5 text-slate-100"
+        >
+          <option value="synthetic">Built-in Synthetic Moving Target (48×36)</option>
+          {uploadedVideoFrames && (
+            <option value="uploaded">Uploaded: {uploadedVideoLabel ?? 'Video'}</option>
+          )}
+        </select>
+      </div>
+
+      <MediaUploadDropzone
+        label="Upload MP4 / WebM Video"
+        accept=".mp4,.webm,video/mp4,video/webm"
+        hint="Max 50 MB, <= 10s, <= 15 FPS · Frames extracted & scaled to 48×36 px"
+        onFileSelected={handleVideoFileSelected}
+        loading={vidUploadLoading}
+        error={vidUploadError}
+        notice={vidUploadNotice}
+      />
+
+      <div className="grid grid-cols-2 gap-2">
+        <div className="space-y-1">
+          <div className="flex justify-between">
+            <label htmlFor="inv5-vid-fps" className="text-slate-300">
+              Extract FPS
+            </label>
+            <span className="font-mono text-cyan-300">{vidDraft.targetFps}</span>
+          </div>
+          <input
+            id="inv5-vid-fps"
+            type="range"
+            min={4}
+            max={MEDIA_LIMITS.video.maxFps}
+            step={1}
+            value={vidDraft.targetFps}
+            onChange={(e) =>
+              vidCtrl.updateDraft({ presetId: 'custom', targetFps: Number(e.target.value) })
+            }
+            className="w-full"
+          />
+        </div>
+        <div className="space-y-1">
+          <div className="flex justify-between">
+            <label htmlFor="inv5-vid-frames" className="text-slate-300">
+              Frames
+            </label>
+            <span className="font-mono text-cyan-300">{vidDraft.maxFrames}</span>
+          </div>
+          <input
+            id="inv5-vid-frames"
+            type="range"
+            min={6}
+            max={45}
+            step={3}
+            value={vidDraft.maxFrames}
+            onChange={(e) =>
+              vidCtrl.updateDraft({ presetId: 'custom', maxFrames: Number(e.target.value) })
+            }
+            className="w-full"
+          />
+        </div>
+      </div>
+
+      {/* Condition A Video Channel */}
+      <div className="pt-2 border-t border-slate-800 space-y-2.5">
+        <div className="text-[11px] font-semibold uppercase tracking-wider text-cyan-300">
+          Condition A Channel Settings
+        </div>
+        <div className="grid grid-cols-2 gap-1.5 bg-[#080D18] p-1 rounded-md border border-slate-800">
+          {(['bpsk', 'qpsk'] as const).map((m) => (
+            <button
+              key={m}
+              type="button"
+              onClick={() => vidCtrl.updateDraft({ presetId: 'custom', modulationA: m })}
+              className={`py-1 rounded text-[11px] font-medium uppercase ${
+                vidDraft.modulationA === m
+                  ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/40'
+                  : 'text-slate-400 hover:text-slate-200'
+              }`}
+            >
+              {m}
+            </button>
+          ))}
+        </div>
+        <div className="space-y-1">
+          <div className="flex justify-between">
+            <label htmlFor="inv5-vid-snra" className="text-slate-300">
+              Cond A SNR (Eb/N0)
+            </label>
+            <span className="font-mono tabular-nums text-cyan-300">{vidDraft.snrA.toFixed(1)} dB</span>
+          </div>
+          <input
+            id="inv5-vid-snra"
+            type="range"
+            min={0}
+            max={12}
+            step={0.5}
+            value={vidDraft.snrA}
+            onChange={(e) => vidCtrl.updateDraft({ presetId: 'custom', snrA: Number(e.target.value) })}
+            className="w-full"
+          />
+        </div>
+      </div>
+
+      {/* Condition B Video Channel */}
+      <div className="pt-2 border-t border-slate-800 space-y-2.5">
+        <div className="text-[11px] font-semibold uppercase tracking-wider text-amber-300">
+          Condition B Channel Settings
+        </div>
+        <div className="grid grid-cols-2 gap-1.5 bg-[#080D18] p-1 rounded-md border border-slate-800">
+          {(['bpsk', 'qpsk'] as const).map((m) => (
+            <button
+              key={m}
+              type="button"
+              onClick={() => vidCtrl.updateDraft({ presetId: 'custom', modulationB: m })}
+              className={`py-1 rounded text-[11px] font-medium uppercase ${
+                vidDraft.modulationB === m
+                  ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40'
+                  : 'text-slate-400 hover:text-slate-200'
+              }`}
+            >
+              {m}
+            </button>
+          ))}
+        </div>
+        <div className="space-y-1">
+          <div className="flex justify-between">
+            <label htmlFor="inv5-vid-snrb" className="text-slate-300">
+              Cond B SNR (Eb/N0)
+            </label>
+            <span className="font-mono tabular-nums text-amber-300">{vidDraft.snrB.toFixed(1)} dB</span>
+          </div>
+          <input
+            id="inv5-vid-snrb"
+            type="range"
+            min={0}
+            max={12}
+            step={0.5}
+            value={vidDraft.snrB}
+            onChange={(e) => vidCtrl.updateDraft({ presetId: 'custom', snrB: Number(e.target.value) })}
+            className="w-full"
+          />
+        </div>
+        <div className="grid grid-cols-2 gap-2">
+          <div>
+            <label htmlFor="inv5-vid-seeda" className="block text-[11px] text-slate-400 mb-0.5">
+              Seed A
+            </label>
+            <input
+              id="inv5-vid-seeda"
+              type="number"
+              value={vidDraft.seedA}
+              onChange={(e) =>
+                vidCtrl.updateDraft({ presetId: 'custom', seedA: Number(e.target.value) || 1 })
+              }
+              className="w-full bg-[#080D18] border border-slate-700 rounded px-2 py-1 font-mono text-slate-100"
+            />
+          </div>
+          <div>
+            <label htmlFor="inv5-vid-seedb" className="block text-[11px] text-slate-400 mb-0.5">
+              Seed B
+            </label>
+            <input
+              id="inv5-vid-seedb"
+              type="number"
+              value={vidDraft.seedB}
+              onChange={(e) =>
+                vidCtrl.updateDraft({ presetId: 'custom', seedB: Number(e.target.value) || 1 })
+              }
+              className="w-full bg-[#080D18] border border-slate-700 rounded px-2 py-1 font-mono text-slate-100"
+            />
+          </div>
+        </div>
+      </div>
+
+      {vidWorkerError && (
+        <div role="alert" className="bg-rose-950/40 border border-rose-500/40 rounded px-3 py-2 text-xs text-rose-200">
+          {vidWorkerError}
+        </div>
+      )}
+
+      <ExperimentControlBar
+        status={vidCtrl.status}
+        runNumber={vidCtrl.runNumber}
+        isDirty={vidCtrl.isDirty}
+        autoRun={vidCtrl.autoRun}
+        onToggleAutoRun={vidCtrl.setAutoRun}
+        onRun={() => void executeVideoLab(vidDraft)}
+        onCancel={() => {
+          vidRunSeqRef.current += 1;
+          vidCtrl.cancelOrRevert();
+        }}
+        onRestoreDefaults={() => {
+          vidCtrl.restoreDefaults();
+          void executeVideoLab(DEFAULT_VIDEO_PARAMS);
+        }}
+        onExportJson={handleExportActiveJson}
+      />
+    </div>
+  );
+
+  const videoApplicationPlots = (
+    <div className="space-y-4">
+      <div className="bg-[#080D18] border border-slate-800 rounded-lg px-3.5 py-2.5 text-[11px] text-slate-300 space-y-1">
+        <div>
+          <strong className="text-slate-100">Frame-by-Frame Video Channel Scope:</strong>{' '}
+          Extracted frames ({videoBundle.resA.width}×{videoBundle.resA.height} px RGB,{' '}
+          {(videoBundle.resA.width * videoBundle.resA.height * 24).toLocaleString()} bits/frame) are modulated and corrupted per frame inside a Web Worker.
+          <strong className="text-amber-300"> Reconstructed playback uses a synchronized HTML5 canvas frame sequence (not a re-encoded MP4/WebM muxer).</strong>
+        </div>
+      </div>
+
+      {uploadedVideoUrl && videoBundle.params.videoSource === 'uploaded' && (
+        <div className="bg-[#0D1422] border border-slate-800 rounded-lg p-3.5 space-y-2">
+          <div className="text-xs font-semibold text-emerald-300">
+            Original Uploaded Source Video ({uploadedVideoLabel})
+          </div>
+          <video
+            src={uploadedVideoUrl}
+            controls
+            playsInline
+            muted
+            className="w-full max-h-[220px] rounded bg-black"
+          />
+        </div>
+      )}
+
+      <VideoFrameComparer
+        result={videoBundle.resA}
+        comparisonResult={videoBundle.resB}
+        primaryLabel={videoBundle.labelA}
+        comparisonLabel={videoBundle.labelB}
+        title={`Synchronized Video Frame Reconstruction (${videoBundle.sourceLabel})`}
+        testId="inv5-video-comparer"
+      />
+
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <LineSeriesPlot
+          title="Per-Frame Bit Error Rate (BER) Across Video Sequence"
+          xLabel="Frame Index"
+          yLabel="Empirical BER"
+          series={[
+            {
+              id: 'vidBerA',
+              label: videoBundle.labelA,
+              color: '#06B6D4',
+              points: videoBundle.resA.frameMetrics.map((m) => ({
+                x: m.frameIndex,
+                y: m.empiricalBer,
+              })),
+            },
+            {
+              id: 'vidBerB',
+              label: videoBundle.labelB,
+              color: '#F59E0B',
+              points: videoBundle.resB.frameMetrics.map((m) => ({
+                x: m.frameIndex,
+                y: m.empiricalBer,
+              })),
+            },
+          ]}
+          testId="inv5-video-ber-plot"
+        />
+        <LineSeriesPlot
+          title="Per-Frame Reconstructed PSNR (dB) (Capped at 65 dB when Lossless)"
+          xLabel="Frame Index"
+          yLabel="PSNR (dB)"
+          series={[
+            {
+              id: 'vidPsnrA',
+              label: videoBundle.labelA,
+              color: '#06B6D4',
+              points: videoBundle.resA.frameMetrics.map((m) => ({
+                x: m.frameIndex,
+                y: Number.isFinite(m.psnrDb) ? m.psnrDb : 65,
+              })),
+            },
+            {
+              id: 'vidPsnrB',
+              label: videoBundle.labelB,
+              color: '#F59E0B',
+              points: videoBundle.resB.frameMetrics.map((m) => ({
+                x: m.frameIndex,
+                y: Number.isFinite(m.psnrDb) ? m.psnrDb : 65,
+              })),
+            },
+          ]}
+          testId="inv5-video-psnr-plot"
+        />
+      </div>
+
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <ConstellationPlot
+          title={`Video Frame #0 Constellation: ${videoBundle.labelA}`}
+          points={videoBundle.resA.sampleConstellation}
+          modulation={videoBundle.params.modulationA}
+          testId="inv5-vid-constellation-a"
+        />
+        <ConstellationPlot
+          title={`Video Frame #0 Constellation: ${videoBundle.labelB}`}
+          points={videoBundle.resB.sampleConstellation}
+          modulation={videoBundle.params.modulationB}
+          testId="inv5-vid-constellation-b"
+        />
+      </div>
+    </div>
+  );
+
+  // --- Active Metrics, Labels, Comparison Analysis & Direct Answers ---
+  const activeMeta = useMemo<{
+    applicationTitle: string;
+    conditionALabel: string;
+    conditionBLabel: string;
+    numericalRows: NumericalRow[];
+    comparisonAnalysis: ComparisonAnalysis;
+    interpretationText: string;
+    directAnswerText: string;
+    appBanner?: React.ReactNode;
+  }>(() => {
+    if (appMode === 'comm') {
+      const a = commSim.condA;
+      const b = commSim.condB;
+      const rows: NumericalRow[] = [
+        {
+          metric: 'Modulation Scheme & Spectral Efficiency',
+          theoretical: 'BPSK 1 b/sym · Gray QPSK 2 b/sym',
+          conditionA: `${commExec.modulationA.toUpperCase()} (${commExec.modulationA === 'qpsk' ? '2' : '1'} b/sym)`,
+          conditionB: `${commExec.modulationB.toUpperCase()} (${commExec.modulationB === 'qpsk' ? '2' : '1'} b/sym)`,
+          unit: 'scheme',
+        },
+        {
+          metric: 'Eb / N0 (Channel SNR)',
+          theoretical: 'User Configured',
+          conditionA: commExec.snrA.toFixed(1),
+          conditionB: commExec.snrB.toFixed(1),
+          unit: 'dB',
+        },
+        {
+          metric: 'Theoretical Noise Variance (N0/2) vs Measured',
+          theoretical: `A: ${a.noiseVariancePerDim.toFixed(5)} | B: ${b.noiseVariancePerDim.toFixed(5)}`,
+          conditionA: a.measuredNoiseVarPerDim.toFixed(5),
+          conditionB: b.measuredNoiseVarPerDim.toFixed(5),
+          unit: 'linear',
+        },
+        {
+          metric: 'Signal Energy Es / Measured Noise Power',
+          theoretical: 'BPSK Es=1 · QPSK Es=2',
+          conditionA: `Es=${a.signalPower.toFixed(2)} | Pn=${a.noisePower.toFixed(4)}`,
+          conditionB: `Es=${b.signalPower.toFixed(2)} | Pn=${b.noisePower.toFixed(4)}`,
+          unit: 'power',
+        },
+        {
+          metric: 'Transmitted Bits / Symbols',
+          theoretical: `${a.numBits.toLocaleString()} bits`,
+          conditionA: `${a.numBits.toLocaleString()} b / ${a.numSymbols.toLocaleString()} sym`,
+          conditionB: `${b.numBits.toLocaleString()} b / ${b.numSymbols.toLocaleString()} sym`,
+          unit: 'count',
+        },
+        {
+          metric: 'Observed Bit Errors & Empirical BER',
+          theoretical: `A: ${a.theoreticalBer.toExponential(2)} | B: ${b.theoreticalBer.toExponential(2)}`,
+          conditionA: formatObservedBer(a.bitErrors, a.numBits, a.theoreticalBer),
+          conditionB: formatObservedBer(b.bitErrors, b.numBits, b.theoreticalBer),
+          unit: 'ratio',
+        },
+        {
+          metric: 'Observed Symbol Error Rate (SER)',
+          theoretical: `A: ${theoreticalSerAwgn(commExec.modulationA, commExec.snrA).toExponential(2)} | B: ${theoreticalSerAwgn(commExec.modulationB, commExec.snrB).toExponential(2)}`,
+          conditionA: `${a.empiricalSer.toExponential(3)} (${a.symbolErrors} sym err)`,
+          conditionB: `${b.empiricalSer.toExponential(3)} (${b.symbolErrors} sym err)`,
+          unit: 'ratio',
+        },
+        {
+          metric: 'Constellation RMS Error Vector Magnitude (EVM)',
+          theoretical: 'sqrt(Pn / Es) * 100%',
+          conditionA: `${a.constellationStats.rmsEvmPct.toFixed(2)}%`,
+          conditionB: `${b.constellationStats.rmsEvmPct.toFixed(2)}%`,
+          unit: '%',
+        },
+      ];
+
+      return {
+        applicationTitle: 'Digital Communication Link Simulator (BPSK / Gray QPSK)',
+        conditionALabel: `Cond A (${commExec.modulationA.toUpperCase()} ${commExec.snrA.toFixed(1)} dB)`,
+        conditionBLabel: `Cond B (${commExec.modulationB.toUpperCase()} ${commExec.snrB.toFixed(1)} dB)`,
+        numericalRows: rows,
+        comparisonAnalysis: {
+          whatChanged: `Condition A operates ${commExec.modulationA.toUpperCase()} at Eb/N0 = ${commExec.snrA.toFixed(1)} dB (${a.bitErrors} bit errors, ${a.symbolErrors} symbol errors), while Condition B operates ${commExec.modulationB.toUpperCase()} at Eb/N0 = ${commExec.snrB.toFixed(1)} dB (${b.bitErrors} bit errors, ${b.symbolErrors} symbol errors).`,
+          whyItChanged:
+            'Lowering Eb/N0 increases Gaussian channel noise variance N0/2 relative to normalized bit energy Eb = 1, broadening constellation clusters across zero decision thresholds. Switching from BPSK to Gray-QPSK doubles symbol energy Es = 2·Eb and spectral efficiency (2 bits/symbol) while keeping per-bit noise tolerance identical at fixed Eb/N0.',
+          mathProperty:
+            'Both coherent BPSK and Gray-coded QPSK share bit error probability P_b = Q(sqrt(2·Eb/N0)); QPSK symbol error probability satisfies P_s = 1 - (1 - P_b)^2 ≈ 2·P_b because either the I or Q orthogonal axis can cross zero.',
+          engineeringConclusion:
+            'At fixed Eb/N0, Gray-coded QPSK doubles data throughput without sacrificing BER; meanwhile, maintaining target link reliability requires sizing SNR along the steep BER waterfall rather than assuming zero errors in short frames.',
+        },
+        interpretationText: `Across ${a.numBits.toLocaleString()} bits, Condition A (${commExec.modulationA.toUpperCase()}, ${commExec.snrA.toFixed(1)} dB) produced ${formatObservedBer(a.bitErrors, a.numBits, a.theoreticalBer)} and SER = ${a.empiricalSer.toExponential(2)}. Condition B (${commExec.modulationB.toUpperCase()}, ${commExec.snrB.toFixed(1)} dB) produced ${formatObservedBer(b.bitErrors, b.numBits, b.theoreticalBer)} and SER = ${b.empiricalSer.toExponential(2)}. Any zero-error observation represents an empirical upper bound (< 1/N), not zero true channel error probability.`,
+        directAnswerText: `Random AWGN noise degrades digital transmission exponentially as SNR decreases: moving between ${commExec.snrA.toFixed(1)} dB and ${commExec.snrB.toFixed(1)} dB changes per-dimension noise variance N0/2 from ${a.noiseVariancePerDim.toFixed(4)} to ${b.noiseVariancePerDim.toFixed(4)}, driving Constellation RMS EVM from ${a.constellationStats.rmsEvmPct.toFixed(1)}% to ${b.constellationStats.rmsEvmPct.toFixed(1)}% and bit errors from ${a.bitErrors} to ${b.bitErrors}. Gray-coded QPSK achieves the same BER curve as BPSK per bit while transmitting twice the bit rate per symbol.`,
+        appBanner: commCtrl.isDirty ? (
+          <PendingResultsBanner
+            runNumber={commCtrl.runNumber}
+            onRun={commCtrl.runExperiment}
+            onRevert={commCtrl.cancelOrRevert}
+          />
+        ) : undefined,
+      };
+    }
+
+    if (appMode === 'image') {
+      const a = imageBundle.resA;
+      const b = imageBundle.resB;
+      const rows: NumericalRow[] = [
+        {
+          metric: 'Payload Size & Bitstream Length',
+          theoretical: `${imageBundle.width}×${imageBundle.height}×24 bpp`,
+          conditionA: `${a.comm.totalBits.toLocaleString()} bits`,
+          conditionB: `${b.comm.totalBits.toLocaleString()} bits`,
+          unit: 'bits',
+        },
+        {
+          metric: 'Pre-Transmission Spatial Noise σ',
+          theoretical: '0 = clean source',
+          conditionA: `${imageBundle.params.sourceNoiseStdA}`,
+          conditionB: `${imageBundle.params.sourceNoiseStdB}`,
+          unit: 'pixel std',
+        },
+        {
+          metric: 'Bit Errors & Empirical BER',
+          theoretical: `A: ${a.comm.theoreticalBer.toExponential(2)} | B: ${b.comm.theoreticalBer.toExponential(2)}`,
+          conditionA: formatObservedBer(a.comm.bitErrors, a.comm.totalBits, a.comm.theoreticalBer),
+          conditionB: formatObservedBer(b.comm.bitErrors, b.comm.totalBits, b.comm.theoreticalBer),
+          unit: 'ratio',
+        },
+        {
+          metric: 'Corrupted Pixels (out of total)',
+          theoretical: 'Any flipped bit alters RGB byte',
+          conditionA: `${a.corruptedPixels.toLocaleString()} / ${(imageBundle.width * imageBundle.height).toLocaleString()}`,
+          conditionB: `${b.corruptedPixels.toLocaleString()} / ${(imageBundle.width * imageBundle.height).toLocaleString()}`,
+          unit: 'pixels',
+        },
+        {
+          metric: 'Mean Squared Error (MSE vs Tx)',
+          theoretical: '0 (lossless)',
+          conditionA: a.quality.mse.toFixed(2),
+          conditionB: b.quality.mse.toFixed(2),
+          unit: 'lvl^2',
+        },
+        {
+          metric: 'Root Mean Squared Error (RMSE vs Tx)',
+          theoretical: '0 (lossless)',
+          conditionA: a.quality.rmse.toFixed(2),
+          conditionB: b.quality.rmse.toFixed(2),
+          unit: 'levels',
+        },
+        {
+          metric: 'Peak Signal-to-Noise Ratio (PSNR)',
+          theoretical: '+Inf (zero MSE)',
+          conditionA: formatPsnrDb(a.quality.psnrDb),
+          conditionB: formatPsnrDb(b.quality.psnrDb),
+          unit: 'dB',
+        },
+        {
+          metric: 'Image Signal-to-Noise Ratio (SNR)',
+          theoretical: '+Inf (zero MSE)',
+          conditionA: formatImageSnrDb(a.quality.snrDb),
+          conditionB: formatImageSnrDb(b.quality.snrDb),
+          unit: 'dB',
+        },
+      ];
+
+      return {
+        applicationTitle: 'Image Bitstream Transmission Laboratory (AWGN)',
+        conditionALabel: imageBundle.labelA,
+        conditionBLabel: imageBundle.labelB,
+        numericalRows: rows,
+        comparisonAnalysis: {
+          whatChanged: `${imageBundle.labelA} transmitted ${a.comm.totalBits.toLocaleString()} RGB pixel bits with ${a.comm.bitErrors} bit errors (PSNR = ${formatPsnrDb(a.quality.psnrDb)} dB), whereas ${imageBundle.labelB} suffered ${b.comm.bitErrors} bit errors (PSNR = ${formatPsnrDb(b.quality.psnrDb)} dB).`,
+          whyItChanged:
+            'Because pixel channels are encoded MSB-first (bit weights 128, 64, ..., 1), each bit error creates an impulsive jump whose severity depends on bit position. Even moderate BER (~1–3%) causes conspicuous salt-and-pepper RGB color speckles when MSBs flip.',
+          mathProperty:
+            'Unprotected raw PCM byte transmission maps uniform bit errors at BER P_b onto binary place values 2^7..2^0, yielding expected channel MSE ≈ P_b * sum(2^(2k)) = P_b * 21,845 — heavily amplified compared to smooth additive pixel noise.',
+          engineeringConclusion:
+            'Real image links rely on source coding (entropy reduction) plus Forward Error Correction (FEC) on header and MSB bit-planes so channel BER below 10^-5 prevents severe impulsive pixel distortion.',
+        },
+        interpretationText: `On "${imageBundle.sourceLabel}" (${imageBundle.width}×${imageBundle.height} px), Condition A recorded ${a.corruptedPixels.toLocaleString()} corrupted pixels (MSE = ${a.quality.mse.toFixed(2)}, PSNR = ${formatPsnrDb(a.quality.psnrDb)} dB) and Condition B recorded ${b.corruptedPixels.toLocaleString()} corrupted pixels (MSE = ${b.quality.mse.toFixed(2)}, PSNR = ${formatPsnrDb(b.quality.psnrDb)} dB).`,
+        directAnswerText: `In uncoded digital image transmission over AWGN, lowering channel SNR from ${imageBundle.params.snrA.toFixed(1)} dB to ${imageBundle.params.snrB.toFixed(1)} dB increases bit flips across MSB pixel bits, dropping reconstructed PSNR from ${formatPsnrDb(a.quality.psnrDb)} dB to ${formatPsnrDb(b.quality.psnrDb)} dB and producing ${b.corruptedPixels.toLocaleString()} visually corrupted pixels in the difference map.`,
+        appBanner: imgCtrl.isDirty ? (
+          <PendingResultsBanner
+            runNumber={imgCtrl.runNumber}
+            onRun={() => void executeImageLab(imgDraft)}
+            onRevert={() => {
+              imgRunSeqRef.current += 1;
+              imgCtrl.cancelOrRevert();
+            }}
+          />
+        ) : undefined,
+      };
+    }
+
+    // Video mode
+    const a = videoBundle.resA;
+    const b = videoBundle.resB;
+    const rows: NumericalRow[] = [
+      {
+        metric: 'Video Payload & Dimensions',
+        theoretical: `${a.txFrames.length} frames @ ${a.fps} FPS`,
+        conditionA: `${a.width}×${a.height} (${a.totalBits.toLocaleString()} bits)`,
+        conditionB: `${b.width}×${b.height} (${b.totalBits.toLocaleString()} bits)`,
+        unit: 'sequence',
+      },
+      {
+        metric: 'Aggregate Bit Errors & BER',
+        theoretical: `A: ${a.theoreticalBer.toExponential(2)} | B: ${b.theoreticalBer.toExponential(2)}`,
+        conditionA: formatObservedBer(a.totalBitErrors, a.totalBits, a.theoreticalBer),
+        conditionB: formatObservedBer(b.totalBitErrors, b.totalBits, b.theoreticalBer),
+        unit: 'ratio',
+      },
+      {
+        metric: 'Aggregate Symbol Error Rate (SER)',
+        theoretical: `A: ${theoreticalSerAwgn(videoBundle.params.modulationA, videoBundle.params.snrA).toExponential(2)} | B: ${theoreticalSerAwgn(videoBundle.params.modulationB, videoBundle.params.snrB).toExponential(2)}`,
+        conditionA: `${a.meanSer.toExponential(3)} (${a.totalSymbolErrors} sym err)`,
+        conditionB: `${b.meanSer.toExponential(3)} (${b.totalSymbolErrors} sym err)`,
+        unit: 'ratio',
+      },
+      {
+        metric: 'Mean Frame PSNR (Finite Frames)',
+        theoretical: '+Inf (lossless)',
+        conditionA: formatPsnrDb(a.meanPsnrDb),
+        conditionB: formatPsnrDb(b.meanPsnrDb),
+        unit: 'dB',
+      },
+      {
+        metric: 'PSNR Range Across Frames (Min .. Max)',
+        theoretical: 'Constant channel',
+        conditionA: `${formatPsnrDb(a.minPsnrDb)} .. ${formatPsnrDb(a.maxPsnrDb)}`,
+        conditionB: `${formatPsnrDb(b.minPsnrDb)} .. ${formatPsnrDb(b.maxPsnrDb)}`,
+        unit: 'dB',
+      },
+    ];
+
+    return {
+      applicationTitle: 'Video Frame Sequence Transmission Laboratory (AWGN)',
+      conditionALabel: videoBundle.labelA,
+      conditionBLabel: videoBundle.labelB,
+      numericalRows: rows,
+      comparisonAnalysis: {
+        whatChanged: `${videoBundle.labelA} delivered ${a.txFrames.length} video frames with ${a.totalBitErrors.toLocaleString()} bit errors (mean PSNR = ${formatPsnrDb(a.meanPsnrDb)} dB), whereas ${videoBundle.labelB} suffered ${b.totalBitErrors.toLocaleString()} bit errors (mean PSNR = ${formatPsnrDb(b.meanPsnrDb)} dB).`,
+        whyItChanged:
+          'Each video frame is serialized into MSB-first RGB pixel bitstreams and modulated independently through seeded AWGN (seed + frameIndex * 97), so temporal frame-to-frame quality fluctuates around the channel BER expectation.',
+        mathProperty:
+          'Because frames are transmitted independently without inter-frame motion compensation, frame PSNR variance reflects random MSB bit-flip placement rather than temporal error propagation.',
+        engineeringConclusion:
+          'Streaming compressed video (H.264/VP9) over wireless channels is even more fragile than raw frames because single bitstream header errors can corrupt entire groups of pictures unless protected by FEC and retransmission.',
+      },
+      interpretationText: `Across ${a.txFrames.length} frames (${a.totalBits.toLocaleString()} bits total) of "${videoBundle.sourceLabel}", Condition A achieved aggregate BER = ${formatObservedBer(a.totalBitErrors, a.totalBits, a.theoreticalBer)} and mean PSNR = ${formatPsnrDb(a.meanPsnrDb)} dB, while Condition B experienced ${formatObservedBer(b.totalBitErrors, b.totalBits, b.theoreticalBer)} and mean PSNR = ${formatPsnrDb(b.meanPsnrDb)} dB.`,
+      directAnswerText: `Under simulated AWGN, reducing SNR across a multi-frame video sequence increases per-frame BER and depresses frame PSNR across the entire playback timeline: Condition A maintained ${formatPsnrDb(a.meanPsnrDb)} dB mean PSNR while Condition B dropped to ${formatPsnrDb(b.meanPsnrDb)} dB with visible transient RGB speckle artifacts across frames.`,
+      appBanner: vidCtrl.isDirty ? (
+        <PendingResultsBanner
+          runNumber={vidCtrl.runNumber}
+          onRun={() => void executeVideoLab(vidDraft)}
+          onRevert={() => {
+            vidRunSeqRef.current += 1;
+            vidCtrl.cancelOrRevert();
+          }}
+        />
+      ) : undefined,
+    };
+  }, [
+    appMode,
+    commSim,
+    commExec,
+    commCtrl,
+    imageBundle,
+    imgCtrl,
+    imgDraft,
+    executeImageLab,
+    videoBundle,
+    vidCtrl,
+    vidDraft,
+    executeVideoLab,
+  ]);
+
+  const commPendingBanner = commCtrl.isDirty ? (
     <PendingResultsBanner
       runNumber={commCtrl.runNumber}
       onRun={commCtrl.runExperiment}
@@ -421,27 +2390,34 @@ export const Investigator05: React.FC<Props> = ({
       investigatorName={investigatorName}
       onUpdateName={onUpdateName}
       onOpenPresentation={onOpenPresentation}
-      onReset={handleReset}
+      onReset={handleResetAll}
       theoreticalControls={theoreticalControls}
-      theoreticalBanner={pendingBanner}
+      theoreticalBanner={commPendingBanner}
       theoreticalPlots={theoreticalPlots}
-      applicationControls={applicationControls}
-      applicationBanner={pendingBanner}
-      applicationPlots={applicationPlots}
-      numericalRows={numericalRows}
-      conditionALabel={`Cond A (${exec.modulationA.toUpperCase()} ${exec.snrA.toFixed(1)} dB)`}
-      conditionBLabel={`Cond B (${exec.modulationB.toUpperCase()} ${exec.snrB.toFixed(1)} dB)`}
-      comparisonAnalysis={{
-        whatChanged: `Condition A operates ${exec.modulationA.toUpperCase()} at Eb/N0 = ${exec.snrA.toFixed(1)} dB (noise variance = ${simData.condA.noiseVariancePerDim.toFixed(5)}), while Condition B operates ${exec.modulationB.toUpperCase()} at Eb/N0 = ${exec.snrB.toFixed(1)} dB (noise variance = ${simData.condB.noiseVariancePerDim.toFixed(5)}).`,
-        whyItChanged:
-          'Lower Eb/N0 increases Gaussian channel noise variance N0/2 relative to symbol distance, scattering received constellation points across the zero-threshold decision boundaries and raising bit error counts.',
-        mathProperty:
-          'Coherent AWGN Bit Error Probability P_b = Q(sqrt(2*Eb/N0)) decays super-exponentially with SNR; Gray-coded QPSK matches BPSK BER per bit while carrying 2 bits per symbol.',
-        engineeringConclusion:
-          'Communication engineers size transmit power, modulation order, and forward error correction around the SNR-BER waterfall curve so operating Eb/N0 remains safely below target error budgets.',
-      }}
-      interpretationText={`Across ${simData.condA.numBits.toLocaleString()} transmitted bits, Condition A (${exec.modulationA.toUpperCase()}, ${exec.snrA.toFixed(1)} dB) recorded ${simData.condA.bitErrors} bit errors (empirical BER = ${simData.condA.empiricalBer.toExponential(3)}, theory = ${simData.condA.theoreticalBer.toExponential(3)}). Condition B (${exec.modulationB.toUpperCase()}, ${exec.snrB.toFixed(1)} dB) recorded ${simData.condB.bitErrors} bit errors (empirical BER = ${simData.condB.empiricalBer.toExponential(3)}, theory = ${simData.condB.theoreticalBer.toExponential(3)}).`}
-      directAnswerText={`Random Gaussian channel noise degrades digital communication reliability exponentially as noise power rises relative to signal energy: dropping Eb/N0 from ${exec.snrA.toFixed(1)} dB to ${exec.snrB.toFixed(1)} dB increased noise variance from ${simData.condA.noiseVariancePerDim.toFixed(4)} to ${simData.condB.noiseVariancePerDim.toFixed(4)}, causing constellation boundary crossings and increasing observed BER from ${simData.condA.empiricalBer.toExponential(2)} to ${simData.condB.empiricalBer.toExponential(2)} in close agreement with P_b = Q(sqrt(2*Eb/N0)).`}
+      applicationTitleOverride={activeMeta.applicationTitle}
+      applicationHeaderSlot={applicationHeaderSlot}
+      applicationControls={
+        appMode === 'comm'
+          ? commApplicationControls
+          : appMode === 'image'
+            ? imageApplicationControls
+            : videoApplicationControls
+      }
+      applicationBanner={activeMeta.appBanner}
+      applicationPlots={
+        appMode === 'comm'
+          ? commApplicationPlots
+          : appMode === 'image'
+            ? imageApplicationPlots
+            : videoApplicationPlots
+      }
+      numericalRows={activeMeta.numericalRows}
+      conditionALabel={activeMeta.conditionALabel}
+      conditionBLabel={activeMeta.conditionBLabel}
+      comparisonAnalysis={activeMeta.comparisonAnalysis}
+      interpretationText={activeMeta.interpretationText}
+      directAnswerText={activeMeta.directAnswerText}
+      disclaimer="This digital communication, image, and video simulator uses normalized baseband BPSK/Gray-QPSK symbols over seeded memoryless AWGN without FEC, equalization, or MP4 re-encoding."
     />
   );
 };

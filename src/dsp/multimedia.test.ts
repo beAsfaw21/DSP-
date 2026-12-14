@@ -8,6 +8,7 @@ import {
   bitsToBytes,
   bytesToBits,
   computeAudioAutocorrelation,
+  computeImageDifferenceRgba,
   computeImageQualityMetrics,
   computeSpectrogram,
   decimateWaveformPoints,
@@ -31,7 +32,9 @@ import {
   runAudioFrequencyAnalysisAsync,
   runAudioNoiseAsync,
   runImageNoiseAsync,
+  runImageTransmissionAsync,
   runSpectrogramAsync,
+  runVideoTransmissionAsync,
 } from './multimediaClient';
 import { computeAutocorrelation } from './autocorrelation';
 import { generateAR1Signal } from './signalGeneration';
@@ -675,5 +678,70 @@ test('stage5 async audio frequency stale-result cancellation guard discards supe
   assert.ok(r2 !== null);
   assert.equal(committedLabel, 'second-latest');
 });
+
+test('stage6 image & video transmission: difference image, SER/PSNR bounds, worker async, cancellation & immutability', async () => {
+  const srcImg = generateSyntheticTestImage(48, 48, 'step_wedge');
+  const imgSnapshot = srcImg.rgba.slice();
+
+  const imgLowSnr = await runImageTransmissionAsync(srcImg, {
+    modulation: 'qpsk',
+    snrDb: 2.5,
+    seed: 1201,
+  });
+  const imgHighSnr = await runImageTransmissionAsync(srcImg, {
+    modulation: 'qpsk',
+    snrDb: 18.0,
+    seed: 1201,
+  });
+
+  // Source image never mutated
+  assert.deepEqual(srcImg.rgba, imgSnapshot);
+  assert.equal(imgLowSnr.differenceRgba.length, srcImg.rgba.length);
+  assert.ok(imgLowSnr.corruptedPixels > 0);
+  assert.ok(imgLowSnr.corruptedChannels >= imgLowSnr.corruptedPixels);
+  assert.ok(imgHighSnr.quality.psnrDb > imgLowSnr.quality.psnrDb || imgHighSnr.quality.psnrDb === Infinity);
+
+  // Difference map matches exact |rx - tx| pixel values
+  const diffCheck = computeImageDifferenceRgba(imgLowSnr.txRgba, imgLowSnr.rxRgba);
+  assert.deepEqual(diffCheck.differenceRgba, imgLowSnr.differenceRgba);
+  assert.equal(diffCheck.corruptedPixels, imgLowSnr.corruptedPixels);
+
+  // Video transmission preserves frames and calculates frame SER / min / max PSNR
+  const frames = generateSyntheticVideoFrames(6, 12, 32, 24);
+  const frame0Snap = frames[0].rgba.slice();
+  const vidA = await runVideoTransmissionAsync(frames, 12, {
+    modulation: 'bpsk',
+    snrDb: 3.0,
+    seed: 1301,
+  });
+  const vidARepeat = await runVideoTransmissionAsync(frames, 12, {
+    modulation: 'bpsk',
+    snrDb: 3.0,
+    seed: 1301,
+  });
+
+  assert.deepEqual(frames[0].rgba, frame0Snap);
+  assert.deepEqual(vidA.rxFrames[0].rgba, vidARepeat.rxFrames[0].rgba);
+  assert.equal(vidA.frameMetrics.length, 6);
+  assert.ok(vidA.meanSer > 0);
+  assert.ok(vidA.minPsnrDb <= vidA.meanPsnrDb && vidA.meanPsnrDb <= vidA.maxPsnrDb);
+
+  // Stale-result cancellation pattern for image transmission worker
+  let latestToken = 0;
+  let committedSnr = -1;
+  const runGuardedImg = async (snrDb: number, delayMs: number) => {
+    const token = ++latestToken;
+    const out = await runImageTransmissionAsync(srcImg, { modulation: 'bpsk', snrDb, seed: 55 });
+    await new Promise((r) => setTimeout(r, delayMs));
+    if (token !== latestToken) return null;
+    committedSnr = snrDb;
+    return out;
+  };
+  const [staleImg, freshImg] = await Promise.all([runGuardedImg(2.0, 25), runGuardedImg(9.0, 5)]);
+  assert.equal(staleImg, null);
+  assert.ok(freshImg !== null);
+  assert.equal(committedSnr, 9.0);
+});
+
 
 

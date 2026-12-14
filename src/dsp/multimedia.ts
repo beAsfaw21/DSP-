@@ -21,6 +21,7 @@ import {
   WindowType,
 } from './psd';
 import { computeNormalizedHistogram, computeStatistics, HistogramBin, PdfCurvePoint, StatisticalSummary } from './statistics';
+import { ConstellationStats, theoreticalSerAwgn } from './communication';
 import { ModulationScheme, NoiseDistribution } from './index';
 
 // ============================================================================
@@ -1142,10 +1143,18 @@ export interface ByteTransmissionResult {
   txBytes: Uint8ClampedArray;
   rxBytes: Uint8ClampedArray;
   totalBits: number;
+  numSymbols: number;
   bitErrors: number;
+  symbolErrors: number;
   empiricalBer: number;
   theoreticalBer: number;
+  empiricalSer: number;
+  theoreticalSer: number;
   noiseVariancePerDim: number;
+  signalPower: number;
+  noisePower: number;
+  measuredNoiseVarPerDim: number;
+  constellationStats: ConstellationStats;
   txBitsPreview: number[];
   rxBitsPreview: number[];
   constellation: { i: number; q: number; txI: number; txQ: number; hasError: boolean }[];
@@ -1203,19 +1212,39 @@ export function transmitBytesOverAwgn(
   const sampleStride = Math.max(1, Math.floor(totalSymbols / maxConstellationPoints));
 
   let bitErrors = 0;
+  let symbolErrors = 0;
+  let signalPowerSum = 0;
+  let noisePowerSum = 0;
+  let errDistSum = 0;
+  let iNoiseSum = 0;
+  let qNoiseSum = 0;
+  let iNoiseSqSum = 0;
+  let qNoiseSqSum = 0;
 
   if (modulation === 'bpsk') {
     for (let k = 0; k < totalBits; k++) {
       const txI = txBits[k] === 1 ? 1 : -1;
-      const rxI = txI + rng.gaussian(0, noiseStd);
+      const nI = rng.gaussian(0, noiseStd);
+      const rxI = txI + nI;
+      const rxQ = rng.gaussian(0, noiseStd * 0.14);
       const dec = rxI >= 0 ? 1 : 0;
       rxBits[k] = dec;
       const err = dec !== txBits[k];
-      if (err) bitErrors++;
+      if (err) {
+        bitErrors++;
+        symbolErrors++;
+      }
+      signalPowerSum += txI * txI;
+      noisePowerSum += nI * nI;
+      errDistSum += Math.abs(nI);
+      iNoiseSum += nI;
+      qNoiseSum += rxQ;
+      iNoiseSqSum += nI * nI;
+      qNoiseSqSum += rxQ * rxQ;
       if (k % sampleStride === 0 && constellation.length < maxConstellationPoints) {
         constellation.push({
           i: rxI,
-          q: rng.gaussian(0, noiseStd * 0.14),
+          q: rxQ,
           txI,
           txQ: 0,
           hasError: err,
@@ -1228,8 +1257,10 @@ export function transmitBytesOverAwgn(
       const b1 = txBits[s * 2 + 1];
       const txI = b0 === 1 ? 1 : -1;
       const txQ = b1 === 1 ? 1 : -1;
-      const rxI = txI + rng.gaussian(0, noiseStd);
-      const rxQ = txQ + rng.gaussian(0, noiseStd);
+      const nI = rng.gaussian(0, noiseStd);
+      const nQ = rng.gaussian(0, noiseStd);
+      const rxI = txI + nI;
+      const rxQ = txQ + nQ;
       const dec0 = rxI >= 0 ? 1 : 0;
       const dec1 = rxQ >= 0 ? 1 : 0;
       rxBits[s * 2] = dec0;
@@ -1238,29 +1269,63 @@ export function transmitBytesOverAwgn(
       const err1 = dec1 !== b1;
       if (err0) bitErrors++;
       if (err1) bitErrors++;
+      const symErr = err0 || err1;
+      if (symErr) symbolErrors++;
+
+      signalPowerSum += txI * txI + txQ * txQ;
+      const symNoiseSq = nI * nI + nQ * nQ;
+      noisePowerSum += symNoiseSq;
+      errDistSum += Math.sqrt(symNoiseSq);
+      iNoiseSum += nI;
+      qNoiseSum += nQ;
+      iNoiseSqSum += nI * nI;
+      qNoiseSqSum += nQ * nQ;
+
       if (s % sampleStride === 0 && constellation.length < maxConstellationPoints) {
         constellation.push({
           i: rxI,
           q: rxQ,
           txI,
           txQ,
-          hasError: err0 || err1,
+          hasError: symErr,
         });
       }
     }
   }
 
   const rxBytes = bitsToBytes(rxBits);
-  const previewLen = Math.min(32, totalBits);
+  const previewLen = Math.min(48, totalBits);
+  const signalPower = signalPowerSum / Math.max(1, totalSymbols);
+  const noisePower = noisePowerSum / Math.max(1, totalSymbols);
+  const measuredNoiseVarI = iNoiseSqSum / Math.max(1, totalSymbols);
+  const measuredNoiseVarQ = qNoiseSqSum / Math.max(1, totalSymbols);
+  const measuredNoiseVarPerDim =
+    modulation === 'qpsk' ? 0.5 * (measuredNoiseVarI + measuredNoiseVarQ) : measuredNoiseVarI;
+  const constellationStats: ConstellationStats = {
+    rmsEvmPct: Math.sqrt(noisePower / Math.max(1e-12, signalPower)) * 100,
+    meanErrorDistance: errDistSum / Math.max(1, totalSymbols),
+    inPhaseMean: iNoiseSum / Math.max(1, totalSymbols),
+    quadMean: qNoiseSum / Math.max(1, totalSymbols),
+    measuredNoiseVarI,
+    measuredNoiseVarQ,
+  };
 
   return {
     txBytes,
     rxBytes,
     totalBits,
+    numSymbols: totalSymbols,
     bitErrors,
+    symbolErrors,
     empiricalBer: totalBits > 0 ? bitErrors / totalBits : 0,
     theoreticalBer: qFunction(Math.sqrt(2 * ebN0Linear)),
+    empiricalSer: totalSymbols > 0 ? symbolErrors / totalSymbols : 0,
+    theoreticalSer: theoreticalSerAwgn(modulation, snrDb),
     noiseVariancePerDim,
+    signalPower,
+    noisePower,
+    measuredNoiseVarPerDim,
+    constellationStats,
     txBitsPreview: Array.from(txBits.slice(0, previewLen)),
     rxBitsPreview: Array.from(rxBits.slice(0, previewLen)),
     constellation,
@@ -1272,8 +1337,46 @@ export interface ImageTransmissionResult {
   height: number;
   txRgba: Uint8ClampedArray;
   rxRgba: Uint8ClampedArray;
+  differenceRgba: Uint8ClampedArray;
+  corruptedPixels: number;
+  corruptedChannels: number;
   quality: ImageQualityMetrics;
   comm: ByteTransmissionResult;
+}
+
+/**
+ * Computes exact per-channel absolute pixel difference |rx - tx| (alpha = 255)
+ * and counts affected RGB pixels/channels.
+ */
+export function computeImageDifferenceRgba(
+  originalRgba: ArrayLike<number>,
+  receivedRgba: ArrayLike<number>,
+): {
+  differenceRgba: Uint8ClampedArray;
+  corruptedPixels: number;
+  corruptedChannels: number;
+} {
+  const numPixels = Math.min(Math.floor(originalRgba.length / 4), Math.floor(receivedRgba.length / 4));
+  const differenceRgba = new Uint8ClampedArray(numPixels * 4);
+  let corruptedPixels = 0;
+  let corruptedChannels = 0;
+
+  for (let i = 0; i < numPixels; i++) {
+    const o = i * 4;
+    let pixelChanged = false;
+    for (let c = 0; c < 3; c++) {
+      const diff = Math.abs(receivedRgba[o + c] - originalRgba[o + c]);
+      differenceRgba[o + c] = diff;
+      if (diff > 0) {
+        corruptedChannels++;
+        pixelChanged = true;
+      }
+    }
+    if (pixelChanged) corruptedPixels++;
+    differenceRgba[o + 3] = 255;
+  }
+
+  return { differenceRgba, corruptedPixels, corruptedChannels };
 }
 
 /** Extracts compact RGB bytes from RGBA, transmits over AWGN, and reconstructs RGBA */
@@ -1302,12 +1405,21 @@ export function transmitImageOverAwgn(
     rxRgba[o4 + 3] = 255;
   }
 
-  const quality = computeImageQualityMetrics(source.rgba, rxRgba);
+  const txRgba = source.rgba.slice();
+  const quality = computeImageQualityMetrics(txRgba, rxRgba);
+  const { differenceRgba, corruptedPixels, corruptedChannels } = computeImageDifferenceRgba(
+    txRgba,
+    rxRgba,
+  );
+
   return {
     width: source.width,
     height: source.height,
-    txRgba: source.rgba.slice(),
+    txRgba,
     rxRgba,
+    differenceRgba,
+    corruptedPixels,
+    corruptedChannels,
     quality,
     comm,
   };
@@ -1325,7 +1437,11 @@ export interface VideoFrameMetric {
   frameIndex: number;
   timestampSec: number;
   bitErrors: number;
+  symbolErrors: number;
   empiricalBer: number;
+  empiricalSer: number;
+  mse: number;
+  rmse: number;
   psnrDb: number;
   snrDb: number;
 }
@@ -1339,9 +1455,14 @@ export interface VideoTransmissionResult {
   frameMetrics: VideoFrameMetric[];
   aggregateBer: number;
   theoreticalBer: number;
+  meanSer: number;
   meanPsnrDb: number;
+  minPsnrDb: number;
+  maxPsnrDb: number;
   totalBits: number;
   totalBitErrors: number;
+  totalSymbols: number;
+  totalSymbolErrors: number;
   sampleConstellation: { i: number; q: number; txI: number; txQ: number; hasError: boolean }[];
 }
 
@@ -1410,8 +1531,12 @@ export function transmitVideoFramesOverAwgn(
 
   let totalBits = 0;
   let totalBitErrors = 0;
+  let totalSymbols = 0;
+  let totalSymbolErrors = 0;
   let psnrSum = 0;
   let finitePsnrCount = 0;
+  let minPsnrDb = Infinity;
+  let maxPsnrDb = -Infinity;
   let sampleConstellation: { i: number; q: number; txI: number; txQ: number; hasError: boolean }[] = [];
 
   for (let f = 0; f < frames.length; f++) {
@@ -1442,16 +1567,24 @@ export function transmitVideoFramesOverAwgn(
       frameIndex: src.frameIndex,
       timestampSec: src.timestampSec,
       bitErrors: res.comm.bitErrors,
+      symbolErrors: res.comm.symbolErrors,
       empiricalBer: res.comm.empiricalBer,
+      empiricalSer: res.comm.empiricalSer,
+      mse: res.quality.mse,
+      rmse: res.quality.rmse,
       psnrDb: res.quality.psnrDb,
       snrDb: res.quality.snrDb,
     });
 
     totalBits += res.comm.totalBits;
     totalBitErrors += res.comm.bitErrors;
+    totalSymbols += res.comm.numSymbols;
+    totalSymbolErrors += res.comm.symbolErrors;
     if (Number.isFinite(res.quality.psnrDb)) {
       psnrSum += res.quality.psnrDb;
       finitePsnrCount++;
+      if (res.quality.psnrDb < minPsnrDb) minPsnrDb = res.quality.psnrDb;
+      if (res.quality.psnrDb > maxPsnrDb) maxPsnrDb = res.quality.psnrDb;
     }
     if (f === 0) sampleConstellation = res.comm.constellation;
   }
@@ -1466,9 +1599,14 @@ export function transmitVideoFramesOverAwgn(
     frameMetrics,
     aggregateBer: totalBits > 0 ? totalBitErrors / totalBits : 0,
     theoreticalBer: qFunction(Math.sqrt(2 * ebN0Linear)),
+    meanSer: totalSymbols > 0 ? totalSymbolErrors / totalSymbols : 0,
     meanPsnrDb: finitePsnrCount > 0 ? psnrSum / finitePsnrCount : Infinity,
+    minPsnrDb: finitePsnrCount > 0 ? minPsnrDb : Infinity,
+    maxPsnrDb: finitePsnrCount > 0 ? maxPsnrDb : Infinity,
     totalBits,
     totalBitErrors,
+    totalSymbols,
+    totalSymbolErrors,
     sampleConstellation,
   };
 }

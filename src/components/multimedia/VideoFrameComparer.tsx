@@ -5,17 +5,26 @@ import { downloadBlob } from '../../utils/mediaBrowser';
 
 interface VideoFrameComparerProps {
   result: VideoTransmissionResult;
+  comparisonResult?: VideoTransmissionResult;
+  primaryLabel?: string;
+  comparisonLabel?: string;
   title?: string;
+  testId?: string;
 }
 
 export const VideoFrameComparer: React.FC<VideoFrameComparerProps> = ({
   result,
+  comparisonResult,
+  primaryLabel = 'Reconstructed (Channel Output)',
+  comparisonLabel = 'Cond B Reconstructed',
   title = 'Transmitted vs. Reconstructed Video Frames',
+  testId,
 }) => {
   const [frameIdx, setFrameIdx] = useState(0);
   const [playing, setPlaying] = useState(false);
   const txCanvasRef = useRef<HTMLCanvasElement>(null);
   const rxCanvasRef = useRef<HTMLCanvasElement>(null);
+  const rxBCanvasRef = useRef<HTMLCanvasElement>(null);
 
   const totalFrames = result.txFrames.length;
   const clampedIdx = Math.min(frameIdx, Math.max(0, totalFrames - 1));
@@ -23,7 +32,7 @@ export const VideoFrameComparer: React.FC<VideoFrameComparerProps> = ({
   useEffect(() => {
     setFrameIdx(0);
     setPlaying(false);
-  }, [result]);
+  }, [result, comparisonResult]);
 
   useEffect(() => {
     if (!playing || totalFrames <= 1) return;
@@ -37,6 +46,7 @@ export const VideoFrameComparer: React.FC<VideoFrameComparerProps> = ({
   useEffect(() => {
     const txFrame = result.txFrames[clampedIdx];
     const rxFrame = result.rxFrames[clampedIdx];
+    const rxBFrame = comparisonResult?.rxFrames[clampedIdx];
     if (!txFrame || !rxFrame) return;
 
     const draw = (canvas: HTMLCanvasElement | null, rgba: Uint8ClampedArray, w: number, h: number) => {
@@ -50,19 +60,35 @@ export const VideoFrameComparer: React.FC<VideoFrameComparerProps> = ({
 
     draw(txCanvasRef.current, txFrame.rgba, txFrame.width, txFrame.height);
     draw(rxCanvasRef.current, rxFrame.rgba, rxFrame.width, rxFrame.height);
-  }, [result, clampedIdx]);
+    if (rxBFrame) {
+      draw(rxBCanvasRef.current, rxBFrame.rgba, rxBFrame.width, rxBFrame.height);
+    }
+  }, [result, comparisonResult, clampedIdx]);
 
   const metric = result.frameMetrics[clampedIdx];
+  const metricB = comparisonResult?.frameMetrics[clampedIdx];
 
   const handleDownloadTelemetry = () => {
     const payload = {
       width: result.width,
       height: result.height,
       fps: result.fps,
-      aggregateBer: result.aggregateBer,
-      theoreticalBer: result.theoreticalBer,
-      meanPsnrDb: result.meanPsnrDb,
-      frameMetrics: result.frameMetrics,
+      conditionA: {
+        aggregateBer: result.aggregateBer,
+        theoreticalBer: result.theoreticalBer,
+        meanPsnrDb: result.meanPsnrDb,
+        frameMetrics: result.frameMetrics,
+      },
+      ...(comparisonResult
+        ? {
+            conditionB: {
+              aggregateBer: comparisonResult.aggregateBer,
+              theoreticalBer: comparisonResult.theoreticalBer,
+              meanPsnrDb: comparisonResult.meanPsnrDb,
+              frameMetrics: comparisonResult.frameMetrics,
+            },
+          }
+        : {}),
     };
     downloadBlob(
       'video_transmission_metrics.json',
@@ -71,12 +97,12 @@ export const VideoFrameComparer: React.FC<VideoFrameComparerProps> = ({
   };
 
   return (
-    <div className="bg-[#0D1422] border border-slate-800 rounded-lg p-4 space-y-4">
+    <div data-testid={testId} className="bg-[#0D1422] border border-slate-800 rounded-lg p-4 space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h4 className="text-xs font-semibold text-slate-200">{title}</h4>
           <p className="text-[11px] font-mono tabular-nums text-slate-400">
-            {totalFrames} frames · {result.width}×{result.height} px · {result.fps} FPS
+            {totalFrames} frames · {result.width}×{result.height} px · {result.fps} FPS (Canvas sequence, not re-encoded MP4)
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -100,7 +126,7 @@ export const VideoFrameComparer: React.FC<VideoFrameComparerProps> = ({
         </div>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+      <div className={`grid grid-cols-1 ${comparisonResult ? 'md:grid-cols-3' : 'md:grid-cols-2'} gap-4`}>
         <div className="bg-[#070B14] border border-slate-800 rounded p-3 space-y-2">
           <div className="text-xs font-semibold text-emerald-300">
             Transmitted Source Frame #{clampedIdx}
@@ -114,27 +140,47 @@ export const VideoFrameComparer: React.FC<VideoFrameComparerProps> = ({
         </div>
         <div className="bg-[#070B14] border border-slate-800 rounded p-3 space-y-2">
           <div className="text-xs font-semibold text-cyan-300">
-            Reconstructed Frame #{clampedIdx} (Channel Output)
+            {primaryLabel} · #{clampedIdx}
           </div>
           <canvas
             ref={rxCanvasRef}
-            aria-label={`Reconstructed video frame ${clampedIdx}`}
+            aria-label={`Reconstructed video frame ${clampedIdx} Condition A`}
             style={{ imageRendering: 'pixelated' }}
             className="w-full max-h-[220px] object-contain rounded-xs"
           />
         </div>
+        {comparisonResult && (
+          <div className="bg-[#070B14] border border-slate-800 rounded p-3 space-y-2">
+            <div className="text-xs font-semibold text-amber-300">
+              {comparisonLabel} · #{clampedIdx}
+            </div>
+            <canvas
+              ref={rxBCanvasRef}
+              aria-label={`Reconstructed video frame ${clampedIdx} Condition B`}
+              style={{ imageRendering: 'pixelated' }}
+              className="w-full max-h-[220px] object-contain rounded-xs"
+            />
+          </div>
+        )}
       </div>
 
       <div className="space-y-1.5 text-xs">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <label htmlFor="video-frame-scrubber" className="text-slate-300">
-            Frame Scrubber
+            Frame Scrubber (#{clampedIdx} of {totalFrames - 1})
           </label>
-          {metric && (
-            <span className="font-mono tabular-nums text-cyan-300">
-              Frame {metric.frameIndex} ({metric.timestampSec.toFixed(2)}s) · Errors: {metric.bitErrors} · BER: {metric.empiricalBer.toExponential(2)} · PSNR: {Number.isFinite(metric.psnrDb) ? `${metric.psnrDb.toFixed(2)} dB` : 'Inf'}
-            </span>
-          )}
+          <div className="flex flex-wrap gap-x-4 gap-y-1 font-mono tabular-nums text-[11px]">
+            {metric && (
+              <span className="text-cyan-300">
+                A ({metric.timestampSec.toFixed(2)}s): {metric.bitErrors} errs · BER {metric.empiricalBer.toExponential(2)} · PSNR {Number.isFinite(metric.psnrDb) ? `${metric.psnrDb.toFixed(2)} dB` : '+Inf'}
+              </span>
+            )}
+            {metricB && (
+              <span className="text-amber-300">
+                B: {metricB.bitErrors} errs · BER {metricB.empiricalBer.toExponential(2)} · PSNR {Number.isFinite(metricB.psnrDb) ? `${metricB.psnrDb.toFixed(2)} dB` : '+Inf'}
+              </span>
+            )}
+          </div>
         </div>
         <input
           id="video-frame-scrubber"
