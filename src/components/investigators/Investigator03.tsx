@@ -25,7 +25,13 @@ import {
 import { runAudioAutocorrelationAsync, runAudioNoiseAsync } from '../../dsp/multimediaClient';
 import { useExperimentState } from '../../hooks/useExperimentState';
 import { decodeUploadedAudioFile, downloadBlob, formatBytes } from '../../utils/mediaBrowser';
+import {
+  ComparativeDecision,
+  evaluateInv3Alerts,
+  ProposedAdjustment,
+} from '../../dsp/engineeringIntelligence';
 import { ExperimentControlBar, PendingResultsBanner } from '../ExperimentControlBar';
+import { LiveEquationBinding } from '../engineering/EquationsGuideGrid';
 import { InvestigatorLayout, NumericalRow } from '../InvestigatorLayout';
 import { AudioPlayerBar, AudioTrackInput } from '../multimedia/AudioPlayerBar';
 import { MediaUploadDropzone } from '../multimedia/MediaUploadDropzone';
@@ -958,6 +964,43 @@ export const Investigator03: React.FC<Props> = ({
   // Tab 1: Preserved Industrial Machine Vibration controls & plots
   const vibApplicationControls = (
     <div className="space-y-4 text-xs">
+      <div className="space-y-1.5">
+        <span className="block text-slate-300 font-medium">Interactive Vibration Scenarios</span>
+        <div className="grid grid-cols-2 gap-1.5">
+          {[
+            {
+              id: 'norm-vs-periodic',
+              label: 'A. Normal vs Periodic',
+              patch: { vibModeA: 'normal' as VibrationMode, vibModeB: 'periodic' as VibrationMode, rpm: 1800, periodicAmp: 1.2, bgNoiseStd: 0.6, vibCorrA: 0.45 },
+            },
+            {
+              id: 'high-amp',
+              label: 'B. High Periodic Amp',
+              patch: { vibModeA: 'normal' as VibrationMode, vibModeB: 'periodic' as VibrationMode, rpm: 2400, periodicAmp: 2.4, bgNoiseStd: 0.6, vibCorrA: 0.45 },
+            },
+            {
+              id: 'heavy-memory',
+              label: 'C. AR(1) Memory (0.85)',
+              patch: { vibModeA: 'normal' as VibrationMode, vibModeB: 'periodic' as VibrationMode, rpm: 1500, periodicAmp: 0.9, bgNoiseStd: 0.8, vibCorrA: 0.85 },
+            },
+            {
+              id: 'low-snr-challenge',
+              label: 'D. Low-SNR Periodicity',
+              patch: { vibModeA: 'normal' as VibrationMode, vibModeB: 'periodic' as VibrationMode, rpm: 1800, periodicAmp: 0.7, bgNoiseStd: 1.8, vibCorrA: 0.25 },
+            },
+          ].map((preset) => (
+            <button
+              key={preset.id}
+              type="button"
+              onClick={() => vibCtrl.updateDraft(preset.patch)}
+              className="py-1.5 px-2 rounded text-xs font-medium bg-[#080D18] border border-slate-700/80 text-slate-200 hover:border-cyan-500/50 hover:text-cyan-200 transition-colors text-left"
+            >
+              {preset.label}
+            </button>
+          ))}
+        </div>
+      </div>
+
       <div className="grid grid-cols-2 gap-2">
         <div className="space-y-1">
           <label htmlFor="vib-a" className="block text-slate-300">
@@ -1791,6 +1834,91 @@ export const Investigator03: React.FC<Props> = ({
           />
         );
 
+  const stage7Alerts = useMemo(
+    () =>
+      evaluateInv3Alerts({
+        mode: appMode,
+        corrA: thExec.corrA,
+        thN: thExec.thN,
+        maxLag: thExec.maxLag,
+        normMode: thExec.normMode,
+        vibModeB: vibExec.vibModeB,
+        rpm: vibExec.rpm,
+        audioMaxLag: audioExec.maxLag,
+        audioLength: audioBundle.acfA.analyzedLength,
+        audioNormMode: audioExec.normMode,
+        audioPitchReliableB: audioBundle.acfB.pitch.reliable,
+        audioSnrBDb: audioBundle.condB.snrDb,
+        audioSourceMode: audioExec.audioSourceMode,
+      }),
+    [appMode, thExec, vibExec, audioExec, audioBundle],
+  );
+
+  const handleApplyAdjustment = useCallback(
+    (adj: ProposedAdjustment) => {
+      if (adj.scope === 'theory') {
+        thCtrl.updateDraft(adj.patch as Partial<Inv3TheoryParams>);
+        return;
+      }
+      if (appMode === 'vibration') {
+        vibCtrl.updateDraft(adj.patch as Partial<Inv3VibParams>);
+      } else {
+        const next = { ...audioDraft, ...(adj.patch as Partial<Inv3AudioParams>) };
+        audioCtrl.updateDraft(adj.patch as Partial<Inv3AudioParams>);
+        void executeAudioAcfSimulation(next);
+      }
+    },
+    [appMode, thCtrl, vibCtrl, audioDraft, audioCtrl, executeAudioAcfSimulation],
+  );
+
+  const liveEquationBindings: LiveEquationBinding[] = useMemo(() => {
+    const varAmp = 1 / Math.max(1e-6, 1 - thExec.corrA * thExec.corrA);
+    return [
+      {
+        equationId: 'ar1-model',
+        liveSummary: `Theory a=${thExec.corrA.toFixed(2)} -> variance amplification 1/(1-a^2)=${varAmp.toFixed(2)}x; white rho[1]=${theoretical.whiteAcf.lag1Correlation.toFixed(3)} vs AR(1) rho[1]=${theoretical.corrAcf.lag1Correlation.toFixed(3)}`,
+      },
+      {
+        equationId: 'sample-acf',
+        liveSummary:
+          appMode === 'vibration'
+            ? `Vibration (${thExec.normMode}): Cond A rho[1]=${vibData.condA.acf.lag1Correlation.toFixed(3)}, Cond B rho[1]=${vibData.condB.acf.lag1Correlation.toFixed(3)}, 95% bound +/- ${vibData.condA.acf.confidenceBound95.toFixed(4)}`
+            : `Audio (${audioExec.normMode}): Cond A rho[1]=${audioBundle.acfA.acf.lag1Correlation.toFixed(3)}, Cond B rho[1]=${audioBundle.acfB.acf.lag1Correlation.toFixed(3)}`,
+      },
+      {
+        equationId: 'pitch-lag-map',
+        liveSummary:
+          appMode === 'vibration'
+            ? `Shaft ${vibExec.rpm} RPM -> f0=${(vibExec.rpm / 60).toFixed(1)} Hz, expected period=${vibData.condB.expectedPeriodSamples.toFixed(1)} samples`
+            : audioBundle.acfB.pitch.reliable
+              ? `Cond B pitch lag k_p=${audioBundle.acfB.pitch.fundamentalLag} -> tau=${audioBundle.acfB.pitch.fundamentalPeriodMs!.toFixed(2)} ms (${audioBundle.acfB.pitch.estimatedFreqHz!.toFixed(1)} Hz)`
+              : `Cond B pitch estimate withheld (SNR=${formatSnrDb(audioBundle.condB.snrDb)} dB or non-stationary source)`,
+      },
+    ];
+  }, [thExec, theoretical, appMode, vibData, vibExec, audioExec, audioBundle]);
+
+  const comparativeDecision: ComparativeDecision = useMemo(() => {
+    if (appMode === 'vibration') {
+      const hasPeriodicB = vibExec.vibModeB === 'periodic';
+      return {
+        objective: 'Separate random correlated background vibration from repeating shaft periodicity',
+        winnerLabel: hasPeriodicB
+          ? `Scenario B (${vibExec.vibModeB}, RMS=${vibData.condB.rmsVibration.toFixed(3)} mm/s) surfaced recurring periodic peaks near ${vibData.condB.expectedPeriodSamples.toFixed(1)} samples (${(vibExec.rpm / 60).toFixed(1)} Hz), whereas Scenario A (${vibExec.vibModeA}) decayed toward zero.`
+          : `Scenario A (${vibExec.vibModeA}) vs Scenario B (${vibExec.vibModeB}) show comparable background temporal decay.`,
+        supportingMetrics: `Cond A rho[1]=${vibData.condA.acf.lag1Correlation.toFixed(3)}, RMS=${vibData.condA.rmsVibration.toFixed(3)} | Cond B rho[1]=${vibData.condB.acf.lag1Correlation.toFixed(3)}, RMS=${vibData.condB.rmsVibration.toFixed(3)}`,
+        limitations: 'ACF detects repetition period only and cannot diagnose exact physical bearing or gear defects without harmonic spectral verification.',
+        sensitivityToChange: 'Increasing background noise std shrinks periodic ACF lobe height relative to R[0]; large maxLag under unbiased mode inflates tail ripple.',
+      };
+    }
+    return {
+      objective: 'Preserve periodic pitch structure while separating white vs AR(1) audio noise',
+      winnerLabel: `${audioBundle.labelA} preserved cleaner periodic structure (${audioBundle.acfA.pitch.reliable ? `${audioBundle.acfA.pitch.estimatedFreqHz!.toFixed(1)} Hz, rho=${audioBundle.acfA.pitch.peakNormalizedAcf!.toFixed(3)}` : 'no pitch'}) vs ${audioBundle.labelB} (${audioBundle.acfB.pitch.reliable ? `${audioBundle.acfB.pitch.estimatedFreqHz!.toFixed(1)} Hz, rho=${audioBundle.acfB.pitch.peakNormalizedAcf!.toFixed(3)}` : 'masked'}).`,
+      supportingMetrics: `Cond A rho[1]=${audioBundle.acfA.acf.lag1Correlation.toFixed(3)} | Cond B rho[1]=${audioBundle.acfB.acf.lag1Correlation.toFixed(3)} | White ref=${audioBundle.whiteNoiseAcf.lag1Correlation.toFixed(3)} vs AR(1) ref=${audioBundle.ar1NoiseAcf.lag1Correlation.toFixed(3)}`,
+      limitations: 'Global ACF assumes fixed fundamental frequency over the entire buffer and cannot track rapid chirps.',
+      sensitivityToChange: 'Positive AR(1) noise elevates short-lag rho[1..5] rapidly; broadband noise depresses periodic peaks uniformly.',
+    };
+  }, [appMode, vibExec, vibData, audioBundle]);
+
   return (
     <InvestigatorLayout
       spec={spec}
@@ -1798,6 +1926,11 @@ export const Investigator03: React.FC<Props> = ({
       onUpdateName={onUpdateName}
       onOpenPresentation={onOpenPresentation}
       onReset={handleReset}
+      activeAppBriefKey={appMode}
+      alerts={stage7Alerts}
+      onApplyAdjustment={handleApplyAdjustment}
+      liveEquationBindings={liveEquationBindings}
+      comparativeDecision={comparativeDecision}
       applicationTitleOverride={
         appMode === 'vibration'
           ? spec.applicationTitle

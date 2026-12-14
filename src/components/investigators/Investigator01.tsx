@@ -24,7 +24,13 @@ import {
 import { runAudioNoiseAsync, runSpectrogramAsync } from '../../dsp/multimediaClient';
 import { useExperimentState } from '../../hooks/useExperimentState';
 import { decodeUploadedAudioFile, downloadBlob, formatBytes } from '../../utils/mediaBrowser';
+import {
+  ComparativeDecision,
+  evaluateInv1Alerts,
+  ProposedAdjustment,
+} from '../../dsp/engineeringIntelligence';
 import { ExperimentControlBar, PendingResultsBanner } from '../ExperimentControlBar';
+import { LiveEquationBinding } from '../engineering/EquationsGuideGrid';
 import { InvestigatorLayout, NumericalRow } from '../InvestigatorLayout';
 import { AudioPlayerBar, AudioTrackInput } from '../multimedia/AudioPlayerBar';
 import { MediaUploadDropzone } from '../multimedia/MediaUploadDropzone';
@@ -966,6 +972,43 @@ export const Investigator01: React.FC<Props> = ({
   const medicalApplicationControls = (
     <div className="space-y-4 text-xs">
       <div className="space-y-1.5">
+        <span className="block text-slate-300 font-medium">Interactive Sensor Scenarios</span>
+        <div className="grid grid-cols-2 gap-1.5">
+          {[
+            {
+              id: 'normal',
+              label: 'A. Normal Sensor',
+              patch: { medNoiseStd: 0.12, medOffset: 0.0, medCorrelated: false, medComparisonMode: 'dist' as const },
+            },
+            {
+              id: 'high-noise',
+              label: 'B. High Noise (0.45)',
+              patch: { medNoiseStd: 0.45, medOffset: 0.0, medCorrelated: false, medComparisonMode: 'dist' as const },
+            },
+            {
+              id: 'dc-bias',
+              label: 'C. Offset Bias (+0.35)',
+              patch: { medNoiseStd: 0.18, medOffset: 0.35, medCorrelated: false, medComparisonMode: 'dist' as const },
+            },
+            {
+              id: 'correlated',
+              label: 'D. Correlated AR(1)',
+              patch: { medNoiseStd: 0.22, medOffset: 0.0, medCorrelated: true, medComparisonMode: 'realization' as const },
+            },
+          ].map((preset) => (
+            <button
+              key={preset.id}
+              type="button"
+              onClick={() => medCtrl.updateDraft(preset.patch)}
+              className="py-1.5 px-2 rounded text-xs font-medium bg-[#080D18] border border-slate-700/80 text-slate-200 hover:border-cyan-500/50 hover:text-cyan-200 transition-colors text-left"
+            >
+              {preset.label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div className="space-y-1.5">
         <label className="block text-slate-300 font-medium">Scenario Comparison Mode</label>
         <div className="grid grid-cols-2 gap-1.5 bg-[#080D18] p-1 rounded-md border border-slate-800">
           <button
@@ -1659,6 +1702,98 @@ export const Investigator01: React.FC<Props> = ({
           />
         );
 
+  const stage7Alerts = useMemo(
+    () =>
+      evaluateInv1Alerts({
+        mode: appMode,
+        thLength: thExec.thLength,
+        thVariance: thExec.thVariance,
+        medSamples: medExec.medSamples,
+        medNoiseStd: medExec.medNoiseStd,
+        medOffset: medExec.medOffset,
+        medCorrelated: medExec.medCorrelated,
+        medSnrADb: medicalData.condA.snrDb,
+        medRmseA: medicalData.condA.rmse,
+        audioSampleCount: audioBundle.condA.cleanSamples.length,
+        audioNoiseStd: audioExec.audioNoiseStd,
+        audioNoiseMean: audioExec.audioNoiseMean,
+        audioNoiseChoice: audioExec.audioNoiseChoice,
+        audioArCoef: audioExec.audioArCoef,
+        audioSnrADb: audioBundle.condA.snrDb,
+        audioSnrBDb: audioBundle.condB.snrDb,
+      }),
+    [appMode, thExec, medExec, medicalData, audioBundle, audioExec],
+  );
+
+  const handleApplyAdjustment = useCallback(
+    (adj: ProposedAdjustment) => {
+      if (adj.scope === 'theory') {
+        thCtrl.updateDraft(adj.patch as Partial<Inv1TheoryParams>);
+        return;
+      }
+      if (appMode === 'medical') {
+        medCtrl.updateDraft(adj.patch as Partial<Inv1MedParams>);
+      } else {
+        const next = { ...audioDraft, ...(adj.patch as Partial<Inv1AudioParams>) };
+        audioCtrl.updateDraft(adj.patch as Partial<Inv1AudioParams>);
+        void executeAudioSimulation(next);
+      }
+    },
+    [appMode, thCtrl, medCtrl, audioDraft, audioCtrl, executeAudioSimulation],
+  );
+
+  const liveEquationBindings: LiveEquationBinding[] = useMemo(() => {
+    const thSigma = Math.sqrt(Math.max(0, thExec.thVariance));
+    const medPeakA = Math.max(
+      Math.abs(medicalData.condA.noiseStats.min),
+      Math.abs(medicalData.condA.noiseStats.max),
+    );
+    const medPeakB = Math.max(
+      Math.abs(medicalData.condB.noiseStats.min),
+      Math.abs(medicalData.condB.noiseStats.max),
+    );
+    return [
+      {
+        equationId: 'gaussian-pdf',
+        liveSummary: `Theory mu=${thExec.thMean.toFixed(2)}, sigma=${thSigma.toFixed(3)} -> 99.7% band [${(thExec.thMean - 3 * thSigma).toFixed(2)}, ${(thExec.thMean + 3 * thSigma).toFixed(2)}]`,
+      },
+      {
+        equationId: 'uniform-pdf',
+        liveSummary: `Strict Uniform support half-width sqrt(3)*sigma = +/- ${(Math.sqrt(3) * thSigma).toFixed(3)} vs observed max |A|=${medPeakA.toFixed(3)}, |B|=${medPeakB.toFixed(3)}`,
+      },
+      {
+        equationId: 'additive-sensor-model',
+        liveSummary:
+          appMode === 'medical'
+            ? `Cond A RMSE=${medicalData.condA.rmse.toFixed(4)} mV (SNR=${medicalData.condA.snrDb.toFixed(2)} dB), Cond B RMSE=${medicalData.condB.rmse.toFixed(4)} mV`
+            : `Audio Cond A SNR=${formatSnrDb(audioBundle.condA.snrDb)} dB, Cond B SNR=${formatSnrDb(audioBundle.condB.snrDb)} dB`,
+      },
+    ];
+  }, [thExec, appMode, medicalData, audioBundle]);
+
+  const comparativeDecision: ComparativeDecision = useMemo(() => {
+    if (appMode === 'medical') {
+      const aBetter = medicalData.condA.rmse <= medicalData.condB.rmse;
+      return {
+        objective: 'Minimize total RMSE and bound extreme amplitude outliers',
+        winnerLabel: aBetter
+          ? `${medicalData.labelA} achieved slightly lower total RMSE (${medicalData.condA.rmse.toFixed(4)} vs ${medicalData.condB.rmse.toFixed(4)} mV), though ${medExec.medDistA === 'uniform' ? 'Uniform strictly bounded peaks' : 'Uniform in Cond B caps peaks at +/- 1.732*sigma'}.`
+          : `${medicalData.labelB} achieved lower total RMSE (${medicalData.condB.rmse.toFixed(4)} vs ${medicalData.condA.rmse.toFixed(4)} mV).`,
+        supportingMetrics: `Cond A SNR=${medicalData.condA.snrDb.toFixed(2)} dB, s^2=${medicalData.condA.noiseStats.unbiasedVariance.toFixed(4)} | Cond B SNR=${medicalData.condB.snrDb.toFixed(2)} dB, s^2=${medicalData.condB.noiseStats.unbiasedVariance.toFixed(4)}`,
+        limitations: 'Single realization ranking can flip across seeds when distributions share equal variance; evaluate distribution tails rather than single-run RMSE.',
+        sensitivityToChange: `Raising offset bias above 0.15 mV shifts both conditions equally; enabling AR(1) lowers effective sample count N_eff.`,
+      };
+    }
+    const aBetter = audioBundle.condA.snrDb >= audioBundle.condB.snrDb;
+    return {
+      objective: 'Maximize audio SNR while controlling tail distortion and spectral color',
+      winnerLabel: `${aBetter ? audioBundle.labelA : audioBundle.labelB} preserved higher audio SNR (${formatSnrDb(Math.max(audioBundle.condA.snrDb, audioBundle.condB.snrDb))} dB vs ${formatSnrDb(Math.min(audioBundle.condA.snrDb, audioBundle.condB.snrDb))} dB).`,
+      supportingMetrics: `Cond A rho[1]=${audioBundle.condA.lag1Correlation.toFixed(3)}, SNR=${formatSnrDb(audioBundle.condA.snrDb)} dB | Cond B rho[1]=${audioBundle.condB.lag1Correlation.toFixed(3)}, SNR=${formatSnrDb(audioBundle.condB.snrDb)} dB`,
+      limitations: 'Equal-SNR white and AR(1) noise differ strongly in perceived brightness and low-frequency masking.',
+      sensitivityToChange: 'Increasing sigma or adding DC mean lowers SNR immediately and raises full-scale clipping risk.',
+    };
+  }, [appMode, medicalData, medExec, audioBundle]);
+
   return (
     <InvestigatorLayout
       spec={spec}
@@ -1666,6 +1801,11 @@ export const Investigator01: React.FC<Props> = ({
       onUpdateName={onUpdateName}
       onOpenPresentation={onOpenPresentation}
       onReset={handleReset}
+      activeAppBriefKey={appMode}
+      alerts={stage7Alerts}
+      onApplyAdjustment={handleApplyAdjustment}
+      liveEquationBindings={liveEquationBindings}
+      comparativeDecision={comparativeDecision}
       disclaimer={
         appMode === 'medical'
           ? 'Non-clinical engineering simulation only. The reference curve is a synthetic test waveform used to quantify sensor measurement uncertainty—never actual patient telemetry or medical diagnosis.'

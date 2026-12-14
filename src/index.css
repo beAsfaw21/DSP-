@@ -13,6 +13,8 @@
     background-color: #070b14;
     color: #f1f5f9;
     letter-spacing: 0.005em;
+    line-height: 1.55;
+    -webkit-font-smoothing: antialiased;
   }
 
   h1, h2, h3, h4 {
@@ -23,6 +25,15 @@
   code, pre, .font-mono {
     font-family: var(--font-mono);
     font-variant-numeric: tabular-nums;
+  }
+
+  button:focus-visible,
+  a:focus-visible,
+  input:focus-visible,
+  select:focus-visible,
+  summary:focus-visible {
+    outline: 2px solid #22d3ee;
+    outline-offset: 2px;
   }
 }
 

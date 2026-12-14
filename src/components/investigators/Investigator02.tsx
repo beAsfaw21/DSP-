@@ -26,7 +26,13 @@ import {
   downloadBlob,
   formatBytes,
 } from '../../utils/mediaBrowser';
+import {
+  ComparativeDecision,
+  evaluateInv2Alerts,
+  ProposedAdjustment,
+} from '../../dsp/engineeringIntelligence';
 import { ExperimentControlBar, PendingResultsBanner } from '../ExperimentControlBar';
+import { LiveEquationBinding } from '../engineering/EquationsGuideGrid';
 import { InvestigatorLayout, NumericalRow } from '../InvestigatorLayout';
 import { ImageCanvasPair } from '../multimedia/ImageCanvasPair';
 import { MediaUploadDropzone } from '../multimedia/MediaUploadDropzone';
@@ -801,6 +807,43 @@ export const Investigator02: React.FC<Props> = ({
   const tempApplicationControls = (
     <div className="space-y-4 text-xs">
       <div className="space-y-1.5">
+        <span className="block text-slate-300 font-medium">Interactive Thermal Scenarios</span>
+        <div className="grid grid-cols-2 gap-1.5">
+          {[
+            {
+              id: 'stable-vs-drift',
+              label: 'A. Gradual Drift',
+              patch: { compareMode: 'regime' as const, regimeA: 'stable' as TempRegime, regimeB: 'gradual_drift' as TempRegime, noiseStd: 0.75 },
+            },
+            {
+              id: 'stable-vs-step',
+              label: 'B. Step Change',
+              patch: { compareMode: 'regime' as const, regimeA: 'stable' as TempRegime, regimeB: 'step_change' as TempRegime, noiseStd: 0.75 },
+            },
+            {
+              id: 'high-var',
+              label: 'C. High Variability',
+              patch: { compareMode: 'regime' as const, regimeA: 'stable' as TempRegime, regimeB: 'unstable' as TempRegime, noiseStd: 1.8 },
+            },
+            {
+              id: 'window-conv',
+              label: 'D. N=100 vs 1,000',
+              patch: { compareMode: 'window' as const, regimeA: 'stable' as TempRegime, shortWindowN: 100, longWindowN: 1000, noiseStd: 0.9 },
+            },
+          ].map((preset) => (
+            <button
+              key={preset.id}
+              type="button"
+              onClick={() => tempCtrl.updateDraft(preset.patch)}
+              className="py-1.5 px-2 rounded text-xs font-medium bg-[#080D18] border border-slate-700/80 text-slate-200 hover:border-cyan-500/50 hover:text-cyan-200 transition-colors text-left"
+            >
+              {preset.label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div className="space-y-1.5">
         <label className="block text-slate-300 font-medium">Comparison Focus</label>
         <div className="grid grid-cols-2 gap-1.5 bg-[#080D18] p-1 rounded-md border border-slate-800">
           <button
@@ -1440,6 +1483,93 @@ export const Investigator02: React.FC<Props> = ({
           />
         );
 
+  const stage7Alerts = useMemo(
+    () =>
+      evaluateInv2Alerts({
+        mode: appMode,
+        thN: thExec.thN,
+        thVariance: thExec.thVariance,
+        shortWindowN: tempExec.shortWindowN,
+        longWindowN: tempExec.longWindowN,
+        noiseStd: tempExec.noiseStd,
+        regimeA: tempExec.regimeA,
+        regimeB: tempExec.regimeB,
+        compareMode: tempExec.compareMode,
+        imgStdA: imgBundle.stdA,
+        imgStdB: imgBundle.stdB,
+        imgClippedA: imgBundle.condA.clippedChannelCount,
+        imgClippedB: imgBundle.condB.clippedChannelCount,
+        imgTotalChannels: imgBundle.condA.totalChannels,
+        imgPsnrA: imgBundle.condA.quality.psnrDb,
+        imgPsnrB: imgBundle.condB.quality.psnrDb,
+      }),
+    [appMode, thExec, tempExec, imgBundle],
+  );
+
+  const handleApplyAdjustment = useCallback(
+    (adj: ProposedAdjustment) => {
+      if (adj.scope === 'theory') {
+        thCtrl.updateDraft(adj.patch as Partial<Inv2TheoryParams>);
+        return;
+      }
+      if (appMode === 'temperature') {
+        tempCtrl.updateDraft(adj.patch as Partial<Inv2TempParams>);
+      } else {
+        const next = { ...imgDraft, ...(adj.patch as Partial<Inv2ImgParams>) };
+        imgCtrl.updateDraft(adj.patch as Partial<Inv2ImgParams>);
+        void executeImageSimulation(next);
+      }
+    },
+    [appMode, thCtrl, tempCtrl, imgDraft, imgCtrl, executeImageSimulation],
+  );
+
+  const liveEquationBindings: LiveEquationBinding[] = useMemo(() => {
+    const conv100 = theoretical.convergence[0];
+    const conv10k = theoretical.convergence[2];
+    return [
+      {
+        equationId: 'sample-mean-se',
+        liveSummary: `Theory N=${thExec.thN}: x_bar=${theoretical.stats.sampleMean.toFixed(3)} (target ${thExec.thMean.toFixed(1)}), SE drops ${conv100.theoreticalSE.toFixed(4)} (N=100) -> ${conv10k.theoreticalSE.toFixed(4)} (N=10k)`,
+      },
+      {
+        equationId: 'bessel-variance',
+        liveSummary:
+          appMode === 'temperature'
+            ? `Temp Cond A s^2=${tempData.condA.stats.unbiasedVariance.toFixed(3)} °C^2 vs Cond B s^2=${tempData.condB.stats.unbiasedVariance.toFixed(3)} °C^2 (target sigma^2=${(tempExec.noiseStd * tempExec.noiseStd).toFixed(3)})`
+            : `Theory N=${thExec.thN}: unbiased s^2=${theoretical.stats.unbiasedVariance.toFixed(4)} (target ${thExec.thVariance.toFixed(2)})`,
+      },
+      {
+        equationId: 'image-psnr-luma',
+        liveSummary: `Image Cond A: MSE=${imgBundle.condA.quality.mse.toFixed(2)}, PSNR=${formatPsnrDb(imgBundle.condA.quality.psnrDb)} dB | Cond B: MSE=${imgBundle.condB.quality.mse.toFixed(2)}, PSNR=${formatPsnrDb(imgBundle.condB.quality.psnrDb)} dB`,
+      },
+    ];
+  }, [theoretical, thExec, appMode, tempData, tempExec, imgBundle]);
+
+  const comparativeDecision: ComparativeDecision = useMemo(() => {
+    if (appMode === 'temperature') {
+      const aBetter = tempData.condA.stats.unbiasedVariance <= tempData.condB.stats.unbiasedVariance &&
+        tempData.condA.exceedanceCount <= tempData.condB.exceedanceCount;
+      return {
+        objective: 'Maintain stationary thermal stability and accurate sample-mean confidence',
+        winnerLabel:
+          tempExec.compareMode === 'window'
+            ? `${tempData.labelB} (N=${tempExec.longWindowN}) reduced mean SE to ${tempData.condB.stats.standardErrorOfMean.toFixed(4)} °C vs ${tempData.condA.stats.standardErrorOfMean.toFixed(4)} °C in ${tempData.labelA}.`
+            : `${aBetter ? tempData.labelA : tempData.labelB} exhibited tighter process control (s^2=${(aBetter ? tempData.condA : tempData.condB).stats.unbiasedVariance.toFixed(3)} °C^2, ${(aBetter ? tempData.condA : tempData.condB).exceedanceCount} alarm exceedances).`,
+        supportingMetrics: `Cond A mean=${tempData.condA.stats.sampleMean.toFixed(2)} °C, s^2=${tempData.condA.stats.unbiasedVariance.toFixed(3)} | Cond B mean=${tempData.condB.stats.sampleMean.toFixed(2)} °C, s^2=${tempData.condB.stats.unbiasedVariance.toFixed(3)}`,
+        limitations: 'Long stationary windows cut random SE by 1/sqrt(N) but react slowly when sudden step faults appear.',
+        sensitivityToChange: 'Any non-stationary drift or step shift inflates global variance rapidly regardless of window length.',
+      };
+    }
+    const aHigherPsnr = imgBundle.condA.quality.psnrDb >= imgBundle.condB.quality.psnrDb;
+    return {
+      objective: 'Maximize perceptual PSNR while avoiding [0, 255] dynamic-range clipping',
+      winnerLabel: `${aHigherPsnr ? imgBundle.labelA : imgBundle.labelB} retained superior image fidelity (PSNR = ${formatPsnrDb(Math.max(imgBundle.condA.quality.psnrDb, imgBundle.condB.quality.psnrDb))} dB vs ${formatPsnrDb(Math.min(imgBundle.condA.quality.psnrDb, imgBundle.condB.quality.psnrDb))} dB).`,
+      supportingMetrics: `Cond A MSE=${imgBundle.condA.quality.mse.toFixed(2)}, clipped=${imgBundle.condA.clippedChannelCount} ch | Cond B MSE=${imgBundle.condB.quality.mse.toFixed(2)}, clipped=${imgBundle.condB.clippedChannelCount} ch`,
+      limitations: 'PSNR measures average pixel MSE uniformly and ignores localized spatial edge masking.',
+      sensitivityToChange: 'Doubling spatial noise sigma quadruples MSE and lowers PSNR by ~6.02 dB until [0, 255] clamping flattens variance.',
+    };
+  }, [appMode, tempData, tempExec, imgBundle]);
+
   return (
     <InvestigatorLayout
       spec={spec}
@@ -1447,6 +1577,11 @@ export const Investigator02: React.FC<Props> = ({
       onUpdateName={onUpdateName}
       onOpenPresentation={onOpenPresentation}
       onReset={handleReset}
+      activeAppBriefKey={appMode}
+      alerts={stage7Alerts}
+      onApplyAdjustment={handleApplyAdjustment}
+      liveEquationBindings={liveEquationBindings}
+      comparativeDecision={comparativeDecision}
       disclaimer={
         appMode === 'temperature'
           ? 'Simulated industrial sensor logs (including the abnormal unstable cycling/overheat regime) are synthetic mathematical models for stochastic process evaluation—never live factory SCADA telemetry.'

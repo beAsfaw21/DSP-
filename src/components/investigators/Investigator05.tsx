@@ -36,7 +36,13 @@ import {
   formatBytes,
   resizeImageBuffer,
 } from '../../utils/mediaBrowser';
+import {
+  ComparativeDecision,
+  evaluateInv5Alerts,
+  ProposedAdjustment,
+} from '../../dsp/engineeringIntelligence';
 import { ExperimentControlBar, PendingResultsBanner } from '../ExperimentControlBar';
+import { LiveEquationBinding } from '../engineering/EquationsGuideGrid';
 import { ComparisonAnalysis, InvestigatorLayout, NumericalRow } from '../InvestigatorLayout';
 import { ImageCanvasPair } from '../multimedia/ImageCanvasPair';
 import { MediaUploadDropzone } from '../multimedia/MediaUploadDropzone';
@@ -2384,6 +2390,143 @@ export const Investigator05: React.FC<Props> = ({
     />
   ) : undefined;
 
+  const stage7Alerts = useMemo(() => {
+    if (appMode === 'comm') {
+      return evaluateInv5Alerts({
+        mode: 'comm',
+        snrA: commExec.snrA,
+        snrB: commExec.snrB,
+        modA: commExec.modulationA,
+        modB: commExec.modulationB,
+        numBitsA: commSim.condA.numBits,
+        numBitsB: commSim.condB.numBits,
+        bitErrorsA: commSim.condA.bitErrors,
+        bitErrorsB: commSim.condB.bitErrors,
+        theoBerA: commSim.condA.theoreticalBer,
+        theoBerB: commSim.condB.theoreticalBer,
+      });
+    }
+    if (appMode === 'image') {
+      return evaluateInv5Alerts({
+        mode: 'image',
+        snrA: imageBundle.params.snrA,
+        snrB: imageBundle.params.snrB,
+        modA: imageBundle.params.modulationA,
+        modB: imageBundle.params.modulationB,
+        imgPsnrA: imageBundle.resA.quality.psnrDb,
+        imgPsnrB: imageBundle.resB.quality.psnrDb,
+      });
+    }
+    return evaluateInv5Alerts({
+      mode: 'video',
+      snrA: videoBundle.params.snrA,
+      snrB: videoBundle.params.snrB,
+      modA: videoBundle.params.modulationA,
+      modB: videoBundle.params.modulationB,
+      vidMeanPsnrA: videoBundle.resA.meanPsnrDb,
+      vidMeanPsnrB: videoBundle.resB.meanPsnrDb,
+    });
+  }, [appMode, commExec, commSim, imageBundle, videoBundle]);
+
+  const handleApplyAdjustment = useCallback(
+    (adj: ProposedAdjustment) => {
+      if (appMode === 'comm') {
+        commCtrl.updateDraft({ presetId: 'custom', ...(adj.patch as Partial<Inv5CommParams>) });
+        return;
+      }
+      if (appMode === 'image') {
+        const next = { ...imgDraft, presetId: 'custom', ...(adj.patch as Partial<Inv5ImageParams>) };
+        imgCtrl.updateDraft(next);
+        void executeImageLab(next);
+        return;
+      }
+      const next = { ...vidDraft, presetId: 'custom', ...(adj.patch as Partial<Inv5VideoParams>) };
+      vidCtrl.updateDraft(next);
+      void executeVideoLab(next);
+    },
+    [appMode, commCtrl, imgDraft, imgCtrl, executeImageLab, vidDraft, vidCtrl, executeVideoLab],
+  );
+
+  const liveEquationBindings: LiveEquationBinding[] = useMemo(() => {
+    if (appMode === 'comm') {
+      return [
+        {
+          equationId: 'awgn-noise-cal',
+          liveSummary: `Cond A (${commExec.snrA.toFixed(1)} dB): N0/2=${commSim.condA.noiseVariancePerDim.toFixed(5)} | Cond B (${commExec.snrB.toFixed(1)} dB): N0/2=${commSim.condB.noiseVariancePerDim.toFixed(5)}`,
+        },
+        {
+          equationId: 'theoretical-ber',
+          liveSummary: `Cond A: P_b=${commSim.condA.theoreticalBer.toExponential(2)} (${commSim.condA.bitErrors} err) | Cond B: P_b=${commSim.condB.theoreticalBer.toExponential(2)} (${commSim.condB.bitErrors} err)`,
+        },
+        {
+          equationId: 'pcm-image-mse',
+          liveSummary: `Switch to Image/Video tabs to inspect 21,845 * P_b MSB pixel MSE scaling on live payloads.`,
+        },
+      ];
+    }
+    if (appMode === 'image') {
+      return [
+        {
+          equationId: 'awgn-noise-cal',
+          liveSummary: `Image Cond A (${imageBundle.params.snrA.toFixed(1)} dB, ${imageBundle.params.modulationA.toUpperCase()}) vs Cond B (${imageBundle.params.snrB.toFixed(1)} dB, ${imageBundle.params.modulationB.toUpperCase()})`,
+        },
+        {
+          equationId: 'theoretical-ber',
+          liveSummary: `Cond A BER=${formatObservedBer(imageBundle.resA.comm.bitErrors, imageBundle.resA.comm.totalBits, imageBundle.resA.comm.theoreticalBer)} | Cond B BER=${formatObservedBer(imageBundle.resB.comm.bitErrors, imageBundle.resB.comm.totalBits, imageBundle.resB.comm.theoreticalBer)}`,
+        },
+        {
+          equationId: 'pcm-image-mse',
+          liveSummary: `Cond A MSE=${imageBundle.resA.quality.mse.toFixed(1)} (PSNR=${formatPsnrDb(imageBundle.resA.quality.psnrDb)} dB) | Cond B MSE=${imageBundle.resB.quality.mse.toFixed(1)} (PSNR=${formatPsnrDb(imageBundle.resB.quality.psnrDb)} dB)`,
+        },
+      ];
+    }
+    return [
+      {
+        equationId: 'awgn-noise-cal',
+        liveSummary: `Video Cond A (${videoBundle.params.snrA.toFixed(1)} dB) vs Cond B (${videoBundle.params.snrB.toFixed(1)} dB) across ${videoBundle.resA.txFrames.length} frames`,
+      },
+      {
+        equationId: 'theoretical-ber',
+        liveSummary: `Cond A BER=${formatObservedBer(videoBundle.resA.totalBitErrors, videoBundle.resA.totalBits, videoBundle.resA.theoreticalBer)} | Cond B BER=${formatObservedBer(videoBundle.resB.totalBitErrors, videoBundle.resB.totalBits, videoBundle.resB.theoreticalBer)}`,
+      },
+      {
+        equationId: 'pcm-image-mse',
+        liveSummary: `Mean Frame PSNR: Cond A=${formatPsnrDb(videoBundle.resA.meanPsnrDb)} dB vs Cond B=${formatPsnrDb(videoBundle.resB.meanPsnrDb)} dB`,
+      },
+    ];
+  }, [appMode, commExec, commSim, imageBundle, videoBundle]);
+
+  const comparativeDecision: ComparativeDecision = useMemo(() => {
+    if (appMode === 'comm') {
+      const aWins = commSim.condA.bitErrors <= commSim.condB.bitErrors;
+      return {
+        objective: 'Minimize bit error rate while weighing spectral efficiency (1 vs 2 bits/symbol)',
+        winnerLabel: `${aWins ? 'Condition A' : 'Condition B'} achieved equal or lower bit errors (${Math.min(commSim.condA.bitErrors, commSim.condB.bitErrors)} vs ${Math.max(commSim.condA.bitErrors, commSim.condB.bitErrors)} err); note Gray-QPSK transmits 2x bits/symbol at equal Eb/N0 BER.`,
+        supportingMetrics: `Cond A (${commExec.modulationA.toUpperCase()} ${commExec.snrA.toFixed(1)} dB): EVM=${commSim.condA.constellationStats.rmsEvmPct.toFixed(1)}% | Cond B (${commExec.modulationB.toUpperCase()} ${commExec.snrB.toFixed(1)} dB): EVM=${commSim.condB.constellationStats.rmsEvmPct.toFixed(1)}%`,
+        limitations: 'Uncoded baseband simulation assumes ideal phase sync and no FEC coding gain; zero observed errors at high SNR remain bounded by < 1/N.',
+        sensitivityToChange: 'Because Q-function tails decay steeply, even a 2–3 dB SNR drop multiplies BER by an order of magnitude.',
+      };
+    }
+    if (appMode === 'image') {
+      const aWins = imageBundle.resA.quality.psnrDb >= imageBundle.resB.quality.psnrDb;
+      return {
+        objective: 'Preserve reconstructed RGB image PSNR across uncoded AWGN bit transmission',
+        winnerLabel: `${aWins ? imageBundle.labelA : imageBundle.labelB} preserved higher perceptual quality (PSNR = ${formatPsnrDb(Math.max(imageBundle.resA.quality.psnrDb, imageBundle.resB.quality.psnrDb))} dB vs ${formatPsnrDb(Math.min(imageBundle.resA.quality.psnrDb, imageBundle.resB.quality.psnrDb))} dB).`,
+        supportingMetrics: `Cond A corrupted=${imageBundle.resA.corruptedPixels} px | Cond B corrupted=${imageBundle.resB.corruptedPixels} px`,
+        limitations: 'Uncoded 24-bpp pixels show isolated RGB speckles rather than catastrophic compressed-stream header failure.',
+        sensitivityToChange: 'MSB bit errors dominate MSE; lowering BER below 10^-4 restores virtually clean RGB reconstruction.',
+      };
+    }
+    const aWins = videoBundle.resA.meanPsnrDb >= videoBundle.resB.meanPsnrDb;
+    return {
+      objective: 'Maintain consistent frame-by-frame video PSNR over AWGN',
+      winnerLabel: `${aWins ? videoBundle.labelA : videoBundle.labelB} sustained higher mean video PSNR (${formatPsnrDb(Math.max(videoBundle.resA.meanPsnrDb, videoBundle.resB.meanPsnrDb))} dB vs ${formatPsnrDb(Math.min(videoBundle.resA.meanPsnrDb, videoBundle.resB.meanPsnrDb))} dB).`,
+      supportingMetrics: `Cond A range=${formatPsnrDb(videoBundle.resA.minPsnrDb)}..${formatPsnrDb(videoBundle.resA.maxPsnrDb)} dB | Cond B range=${formatPsnrDb(videoBundle.resB.minPsnrDb)}..${formatPsnrDb(videoBundle.resB.maxPsnrDb)} dB`,
+      limitations: 'Independent frame transmission isolates channel BER without H.264/VP9 inter-frame error propagation.',
+      sensitivityToChange: 'Moderate SNR drops affect every frame continuously with transient RGB speckles.',
+    };
+  }, [appMode, commExec, commSim, imageBundle, videoBundle]);
+
   return (
     <InvestigatorLayout
       spec={spec}
@@ -2391,6 +2534,11 @@ export const Investigator05: React.FC<Props> = ({
       onUpdateName={onUpdateName}
       onOpenPresentation={onOpenPresentation}
       onReset={handleResetAll}
+      activeAppBriefKey={appMode}
+      alerts={stage7Alerts}
+      onApplyAdjustment={handleApplyAdjustment}
+      liveEquationBindings={liveEquationBindings}
+      comparativeDecision={comparativeDecision}
       theoreticalControls={theoreticalControls}
       theoreticalBanner={commPendingBanner}
       theoreticalPlots={theoreticalPlots}

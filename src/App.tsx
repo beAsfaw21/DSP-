@@ -239,7 +239,7 @@ export default function App() {
         >
           {navGroups.map((group) => (
             <div key={group.heading} className="space-y-1.5">
-              <div className="px-2 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+              <div className="px-2 text-xs font-semibold uppercase tracking-wider text-slate-400">
                 {group.heading}
               </div>
               <div className="space-y-0.5">
@@ -261,7 +261,7 @@ export default function App() {
                       <div className="min-w-0">
                         <div className="text-xs font-medium truncate">{item.label}</div>
                         {'sub' in item && item.sub && (
-                          <div className="text-[11px] text-slate-400 truncate">{item.sub}</div>
+                          <div className="text-xs text-slate-400 truncate">{item.sub}</div>
                         )}
                       </div>
                     </button>

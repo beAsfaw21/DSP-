@@ -1,6 +1,18 @@
 import React, { useState } from 'react';
 import { ChevronDown, ChevronUp, Presentation, RotateCcw } from 'lucide-react';
 import { InvestigatorSpec } from '../data/investigators';
+import { INVESTIGATOR_INTELLIGENCE } from '../data/investigatorIntelligence';
+import {
+  ComparativeDecision,
+  EngineeringAlert,
+  ProposedAdjustment,
+} from '../dsp/engineeringIntelligence';
+import { ApplicationBriefCard } from './engineering/ApplicationBriefCard';
+import { EngineeringAlertsPanel } from './engineering/EngineeringAlertsPanel';
+import { EquationsGuideGrid, LiveEquationBinding } from './engineering/EquationsGuideGrid';
+import { MethodComparisonGuide } from './engineering/MethodComparisonGuide';
+import { OutputExplanationsPanel } from './engineering/OutputExplanationsPanel';
+import { TroubleshootingPanel } from './engineering/TroubleshootingPanel';
 
 export interface NumericalRow {
   metric: string;
@@ -38,6 +50,11 @@ interface InvestigatorLayoutProps {
   disclaimer?: string;
   applicationTitleOverride?: string;
   applicationHeaderSlot?: React.ReactNode;
+  alerts?: EngineeringAlert[];
+  onApplyAdjustment?: (adjustment: ProposedAdjustment) => void;
+  liveEquationBindings?: LiveEquationBinding[];
+  comparativeDecision?: ComparativeDecision;
+  activeAppBriefKey?: string;
 }
 
 export const InvestigatorLayout: React.FC<InvestigatorLayoutProps> = ({
@@ -61,17 +78,27 @@ export const InvestigatorLayout: React.FC<InvestigatorLayoutProps> = ({
   disclaimer,
   applicationTitleOverride,
   applicationHeaderSlot,
+  alerts,
+  onApplyAdjustment,
+  liveEquationBindings,
+  comparativeDecision,
+  activeAppBriefKey,
 }) => {
   const [editingName, setEditingName] = useState(false);
   const [notesOpen, setNotesOpen] = useState(true);
   const [briefExpanded, setBriefExpanded] = useState(false);
 
+  const intel = INVESTIGATOR_INTELLIGENCE[spec.id];
+  const briefEntries = Object.values(intel.applicationBriefs);
+  const activeBrief =
+    (activeAppBriefKey && intel.applicationBriefs[activeAppBriefKey]) || briefEntries[0];
+
   return (
-    <div className="space-y-7 pb-12">
+    <div className="space-y-8 pb-12">
       {/* 1 & 2. Investigation Title, Investigator Name & Quick Section Jumps */}
-      <header className="border-b border-slate-800 pb-5 space-y-4">
+      <header className="border-b border-slate-800 pb-6 space-y-4">
         <div className="flex flex-col lg:flex-row lg:items-end lg:justify-between gap-4">
-          <div className="space-y-1.5 max-w-3xl">
+          <div className="space-y-2 max-w-4xl">
             <div className="flex flex-wrap items-center gap-2 text-xs text-slate-400">
               <span className="font-mono text-cyan-400">Investigation {spec.number}</span>
               <span aria-hidden="true">·</span>
@@ -118,7 +145,9 @@ export const InvestigatorLayout: React.FC<InvestigatorLayoutProps> = ({
             <h1 className="text-2xl sm:text-3xl font-semibold tracking-tight text-slate-50">
               {spec.title}
             </h1>
-            <p className="text-sm text-cyan-200/95 leading-snug">{spec.investigationQuestion}</p>
+            <p className="text-sm sm:text-base text-cyan-200/95 leading-snug">
+              {spec.investigationQuestion}
+            </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-2 shrink-0">
@@ -142,9 +171,9 @@ export const InvestigatorLayout: React.FC<InvestigatorLayoutProps> = ({
         </div>
 
         {/* Concise Problem / Objectives / Hypothesis Strip + Quick Jump Links */}
-        <div className="bg-[#0F1624] border border-slate-800 rounded-lg px-4 py-3 space-y-2.5">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <p className="text-xs text-slate-300 leading-relaxed max-w-4xl">
+        <div className="bg-[#0F1624] border border-slate-800 rounded-lg px-5 py-4 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <p className="text-sm text-slate-300 leading-relaxed max-w-4xl">
               <strong className="text-slate-100 font-semibold">Problem Scope: </strong>
               {spec.problemStatement}
             </p>
@@ -152,7 +181,7 @@ export const InvestigatorLayout: React.FC<InvestigatorLayoutProps> = ({
               type="button"
               onClick={() => setBriefExpanded((v) => !v)}
               aria-expanded={briefExpanded}
-              className="inline-flex items-center gap-1 text-[11px] font-medium text-cyan-300 hover:text-cyan-200 whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1 text-xs font-medium text-cyan-300 hover:text-cyan-200 whitespace-nowrap shrink-0"
             >
               {briefExpanded ? 'Hide Objectives & Hypothesis' : 'Objectives & Hypothesis'}
               {briefExpanded ? (
@@ -164,12 +193,12 @@ export const InvestigatorLayout: React.FC<InvestigatorLayoutProps> = ({
           </div>
 
           {briefExpanded && (
-            <div className="pt-2.5 border-t border-slate-800 grid grid-cols-1 lg:grid-cols-12 gap-4 text-xs">
-              <div className="lg:col-span-7 space-y-1.5">
-                <div className="font-semibold uppercase tracking-wider text-slate-400 text-[11px]">
+            <div className="pt-3 border-t border-slate-800 grid grid-cols-1 lg:grid-cols-12 gap-5 text-sm">
+              <div className="lg:col-span-7 space-y-2">
+                <div className="font-semibold uppercase tracking-wider text-slate-400 text-xs">
                   Research Objectives
                 </div>
-                <ul className="space-y-1 text-slate-200">
+                <ul className="space-y-1.5 text-slate-200">
                   {spec.objectives.map((obj, idx) => (
                     <li key={idx} className="flex items-start gap-2">
                       <span className="font-mono text-cyan-400 tabular-nums">0{idx + 1}.</span>
@@ -178,8 +207,8 @@ export const InvestigatorLayout: React.FC<InvestigatorLayoutProps> = ({
                   ))}
                 </ul>
               </div>
-              <div className="lg:col-span-5 lg:border-l lg:border-slate-800 lg:pl-4 space-y-1.5">
-                <div className="font-semibold uppercase tracking-wider text-amber-300 text-[11px]">
+              <div className="lg:col-span-5 lg:border-l lg:border-slate-800 lg:pl-5 space-y-2">
+                <div className="font-semibold uppercase tracking-wider text-amber-300 text-xs">
                   Hypothesis
                 </div>
                 <p className="text-slate-300 leading-relaxed">{spec.hypothesis}</p>
@@ -189,20 +218,29 @@ export const InvestigatorLayout: React.FC<InvestigatorLayoutProps> = ({
 
           <nav
             aria-label="Investigation sections"
-            className="pt-2 border-t border-slate-800/80 flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-slate-400"
+            className="pt-2.5 border-t border-slate-800/80 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-slate-400"
           >
             <span className="text-slate-500 font-medium">Jump to:</span>
             <a href={`#${spec.id}-workbench`} className="hover:text-cyan-300 transition-colors">
-              Theoretical Workbench
+              Theoretical Lab
             </a>
             <a href={`#${spec.id}-application`} className="hover:text-cyan-300 transition-colors">
-              Real-World Application
+              Engineering Application
+            </a>
+            <a href={`#${spec.id}-diagnostics`} className="hover:text-cyan-300 transition-colors">
+              Diagnostics &amp; Alerts
             </a>
             <a href={`#${spec.id}-metrics`} className="hover:text-cyan-300 transition-colors">
               Numerical Results
             </a>
+            <a href={`#${spec.id}-outputs`} className="hover:text-cyan-300 transition-colors">
+              Output Guide
+            </a>
+            <a href={`#${spec.id}-methods`} className="hover:text-cyan-300 transition-colors">
+              Methods &amp; Decision
+            </a>
             <a href={`#${spec.id}-theory`} className="hover:text-cyan-300 transition-colors">
-              Theory &amp; Equations
+              Equations
             </a>
             <a href={`#${spec.id}-notes`} className="hover:text-cyan-300 transition-colors">
               Presenter Notes
@@ -214,7 +252,7 @@ export const InvestigatorLayout: React.FC<InvestigatorLayoutProps> = ({
       {disclaimer && (
         <div
           role="note"
-          className="bg-amber-950/30 border border-amber-500/30 rounded-lg px-4 py-2.5 text-xs text-amber-200 leading-relaxed"
+          className="bg-amber-950/25 border border-amber-500/35 rounded-lg px-4 py-3 text-xs sm:text-sm text-amber-200 leading-relaxed"
         >
           <strong className="font-semibold text-amber-300">Engineering Scope Notice: </strong>
           {disclaimer}
@@ -223,8 +261,8 @@ export const InvestigatorLayout: React.FC<InvestigatorLayoutProps> = ({
 
       {/* 9 & 10. Interactive Theoretical Experiment */}
       <section id={`${spec.id}-workbench`} className="space-y-4 scroll-mt-16">
-        <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-slate-800 pb-2">
-          <h2 className="text-base font-semibold text-slate-100">
+        <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-slate-800 pb-2.5">
+          <h2 className="text-lg font-semibold text-slate-100">
             Theoretical Simulation Workbench
           </h2>
           <span className="text-xs text-slate-400">
@@ -248,8 +286,8 @@ export const InvestigatorLayout: React.FC<InvestigatorLayoutProps> = ({
 
       {/* 11, 13, 14. Interactive Real-World Application & Scenario Comparison */}
       <section id={`${spec.id}-application`} className="space-y-4 scroll-mt-16">
-        <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-slate-800 pb-2">
-          <h2 className="text-base font-semibold text-slate-100">
+        <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-slate-800 pb-2.5">
+          <h2 className="text-lg font-semibold text-slate-100">
             Real-World Application: {applicationTitleOverride ?? spec.applicationTitle}
           </h2>
           <span className="text-xs text-slate-400">
@@ -258,6 +296,8 @@ export const InvestigatorLayout: React.FC<InvestigatorLayoutProps> = ({
         </div>
 
         {applicationHeaderSlot}
+
+        {activeBrief && <ApplicationBriefCard brief={activeBrief} />}
 
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
           <aside className="lg:col-span-4 bg-[#0F1624] border border-slate-800 rounded-lg p-4 space-y-4">
@@ -273,18 +313,25 @@ export const InvestigatorLayout: React.FC<InvestigatorLayoutProps> = ({
         </div>
       </section>
 
+      {/* Part 5. Engineering Warnings & Recommendations Engine */}
+      {alerts && (
+        <div id={`${spec.id}-diagnostics`} className="scroll-mt-16">
+          <EngineeringAlertsPanel alerts={alerts} onApplyAdjustment={onApplyAdjustment} />
+        </div>
+      )}
+
       {/* 12. Numerical Results Comparison Table */}
       <section
         id={`${spec.id}-metrics`}
         className="bg-[#0F1624] border border-slate-800 rounded-lg p-5 space-y-3 scroll-mt-16"
       >
-        <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+        <h2 className="text-sm font-semibold uppercase tracking-wider text-slate-300">
           Computed Numerical Results
         </h2>
         <div className="overflow-x-auto">
-          <table className="w-full text-left border-collapse text-xs">
+          <table className="w-full text-left border-collapse text-xs sm:text-sm">
             <thead>
-              <tr className="border-b border-slate-800 text-slate-400">
+              <tr className="border-b border-slate-800 text-slate-400 text-xs">
                 <th className="py-2.5 pr-4 font-semibold">Metric</th>
                 <th className="py-2.5 px-4 font-semibold">Theoretical / Reference</th>
                 <th className="py-2.5 px-4 font-semibold text-cyan-300">{conditionALabel}</th>
@@ -305,7 +352,7 @@ export const InvestigatorLayout: React.FC<InvestigatorLayoutProps> = ({
                   <td className="py-2.5 px-4 font-mono tabular-nums text-amber-200">
                     {row.conditionB}
                   </td>
-                  <td className="py-2.5 pl-4 text-slate-400 font-mono">{row.unit}</td>
+                  <td className="py-2.5 pl-4 text-slate-400 font-mono text-xs">{row.unit}</td>
                 </tr>
               ))}
             </tbody>
@@ -316,31 +363,31 @@ export const InvestigatorLayout: React.FC<InvestigatorLayoutProps> = ({
       {/* 14, 15, 16, 17. Scenario Comparison Breakdown, Interpretation, Direct Answer & Limitations */}
       <section className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <div className="bg-[#0F1624] border border-slate-800 rounded-lg p-5 space-y-3">
-          <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+          <h2 className="text-sm font-semibold uppercase tracking-wider text-slate-300">
             Scenario Comparison Analysis
           </h2>
           <dl className="divide-y divide-slate-800/80 text-sm">
             <div className="pb-3">
               <dt className="text-xs font-semibold text-cyan-300">What Changed</dt>
-              <dd className="text-slate-200 mt-0.5 leading-relaxed">
+              <dd className="text-slate-200 mt-1 leading-relaxed">
                 {comparisonAnalysis.whatChanged}
               </dd>
             </div>
             <div className="py-3">
               <dt className="text-xs font-semibold text-cyan-300">Why It Changed</dt>
-              <dd className="text-slate-200 mt-0.5 leading-relaxed">
+              <dd className="text-slate-200 mt-1 leading-relaxed">
                 {comparisonAnalysis.whyItChanged}
               </dd>
             </div>
             <div className="py-3">
               <dt className="text-xs font-semibold text-amber-300">Governing Mathematical Property</dt>
-              <dd className="text-slate-200 mt-0.5 leading-relaxed">
+              <dd className="text-slate-200 mt-1 leading-relaxed">
                 {comparisonAnalysis.mathProperty}
               </dd>
             </div>
             <div className="pt-3">
               <dt className="text-xs font-semibold text-emerald-300">Engineering Conclusion</dt>
-              <dd className="text-slate-200 mt-0.5 leading-relaxed">
+              <dd className="text-slate-200 mt-1 leading-relaxed">
                 {comparisonAnalysis.engineeringConclusion}
               </dd>
             </div>
@@ -349,24 +396,24 @@ export const InvestigatorLayout: React.FC<InvestigatorLayoutProps> = ({
 
         <div className="bg-[#0F1624] border border-slate-800 rounded-lg p-5 divide-y divide-slate-800/80 space-y-4">
           <div className="space-y-2">
-            <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-400">
-              Interpretation of Observations
+            <h2 className="text-sm font-semibold uppercase tracking-wider text-slate-300">
+              Dynamic Interpretation of Observations
             </h2>
             <p className="text-sm text-slate-200 leading-relaxed">{interpretationText}</p>
           </div>
 
           <div className="pt-4 space-y-2">
-            <h2 className="text-xs font-semibold uppercase tracking-wider text-cyan-300">
+            <h2 className="text-sm font-semibold uppercase tracking-wider text-cyan-300">
               Direct Answer to Investigation Question
             </h2>
             <p className="text-sm text-slate-50 font-medium leading-relaxed">{directAnswerText}</p>
           </div>
 
           <div className="pt-4 space-y-2">
-            <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+            <h2 className="text-sm font-semibold uppercase tracking-wider text-slate-300">
               Model Limitations &amp; Assumptions
             </h2>
-            <ul className="space-y-1.5 text-xs text-slate-300 list-disc pl-4 leading-relaxed">
+            <ul className="space-y-1.5 text-xs sm:text-sm text-slate-300 list-disc pl-4 leading-relaxed">
               {spec.limitations.map((lim, i) => (
                 <li key={i}>{lim}</li>
               ))}
@@ -375,34 +422,35 @@ export const InvestigatorLayout: React.FC<InvestigatorLayoutProps> = ({
         </div>
       </section>
 
-      {/* 6 & 7. Theoretical Background & Mathematical Equations (flat hairline layout, no nested cards) */}
+      {/* Part 2. Detailed Output Explanations */}
+      <div id={`${spec.id}-outputs`} className="scroll-mt-16">
+        <OutputExplanationsPanel outputs={intel.outputs} />
+      </div>
+
+      {/* Part 3 & Part 7. Method Selection, Alternatives & Comparative Engineering Decision */}
+      <div id={`${spec.id}-methods`} className="scroll-mt-16">
+        <MethodComparisonGuide
+          methods={intel.methods}
+          comparativeDecision={comparativeDecision}
+        />
+      </div>
+
+      {/* Part 1. Rich Mathematical Equations & Live Values */}
       <section
         id={`${spec.id}-theory`}
-        className="bg-[#0F1624] border border-slate-800 rounded-lg p-5 space-y-4 scroll-mt-16"
+        className="bg-[#0F1624] border border-slate-800 rounded-lg p-5 scroll-mt-16"
       >
-        <div className="space-y-1.5">
-          <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-400">
-            Theoretical Background &amp; Mathematical Equations
-          </h2>
-          <p className="text-sm text-slate-200 leading-relaxed max-w-4xl">
-            {spec.theoreticalBackground}
-          </p>
-        </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5 pt-3 border-t border-slate-800/90">
-          {spec.equations.map((eq) => (
-            <div key={eq.label} className="space-y-1.5">
-              <div className="text-xs font-semibold text-cyan-300">{eq.label}</div>
-              <div className="text-xs font-mono text-slate-100 break-words leading-relaxed bg-[#080D18] rounded px-2.5 py-2">
-                {eq.formula}
-              </div>
-              <div className="text-[11px] text-slate-400 leading-snug">{eq.note}</div>
-            </div>
-          ))}
-        </div>
+        <EquationsGuideGrid
+          equations={intel.equations}
+          liveBindings={liveEquationBindings}
+          theoreticalBackground={spec.theoreticalBackground}
+        />
       </section>
 
-      {/* 18. Presenter Summary & Speaking Notes */}
+      {/* Part 6. Engineering Troubleshooting & Method Improvement */}
+      <TroubleshootingPanel items={intel.troubleshooting} />
+
+      {/* 18. Presenter Summary & Speaking Notes (Untouched presenterNotes data) */}
       <section
         id={`${spec.id}-notes`}
         className="bg-[#0F1624] border border-slate-800 rounded-lg overflow-hidden scroll-mt-16"

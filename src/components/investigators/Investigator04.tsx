@@ -24,7 +24,13 @@ import {
 import { runAudioFrequencyAnalysisAsync, runAudioNoiseAsync } from '../../dsp/multimediaClient';
 import { useExperimentState } from '../../hooks/useExperimentState';
 import { decodeUploadedAudioFile, downloadBlob, formatBytes } from '../../utils/mediaBrowser';
+import {
+  ComparativeDecision,
+  evaluateInv4Alerts,
+  ProposedAdjustment,
+} from '../../dsp/engineeringIntelligence';
 import { ExperimentControlBar, PendingResultsBanner } from '../ExperimentControlBar';
+import { LiveEquationBinding } from '../engineering/EquationsGuideGrid';
 import { InvestigatorLayout, NumericalRow } from '../InvestigatorLayout';
 import { AudioPlayerBar, AudioTrackInput } from '../multimedia/AudioPlayerBar';
 import { MediaUploadDropzone } from '../multimedia/MediaUploadDropzone';
@@ -1286,6 +1292,43 @@ export const Investigator04: React.FC<Props> = ({
   // Tab 1: Wireless Interference Controls & Plots
   const wirelessControls = (
     <div className="space-y-4 text-xs">
+      <div className="space-y-1.5">
+        <span className="block text-slate-300 font-medium">Interactive Wireless Scenarios</span>
+        <div className="grid grid-cols-2 gap-1.5">
+          {[
+            {
+              id: 'clean-white',
+              label: 'A. Clean White Floor',
+              patch: { noiseStd: 0.45, noiseModeB: 'white' as const, intModeB: 'none' as InterferenceMode, rxWindow: 'hann' as WindowType, rxNperseg: 256 },
+            },
+            {
+              id: 'high-noise',
+              label: 'B. High Noise Floor',
+              patch: { noiseStd: 1.05, noiseModeB: 'white' as const, intModeB: 'single' as InterferenceMode, rxWindow: 'hann' as WindowType, rxNperseg: 256 },
+            },
+            {
+              id: 'multi-jam',
+              label: 'C. Multi-Jammer + AR(1)',
+              patch: { noiseStd: 0.55, noiseModeB: 'correlated' as const, rxCorrA: 0.75, intModeB: 'multi' as InterferenceMode, rxWindow: 'hann' as WindowType, rxNperseg: 256 },
+            },
+            {
+              id: 'rect-leakage',
+              label: 'D. Rect Leakage Test',
+              patch: { noiseStd: 0.35, noiseModeB: 'white' as const, intModeB: 'single' as InterferenceMode, freq1Hz: 233, amp1: 1.9, rxWindow: 'rectangular' as WindowType, rxNperseg: 256 },
+            },
+          ].map((preset) => (
+            <button
+              key={preset.id}
+              type="button"
+              onClick={() => rxCtrl.updateDraft(preset.patch)}
+              className="py-1.5 px-2 rounded text-xs font-medium bg-[#080D18] border border-slate-700/80 text-slate-200 hover:border-cyan-500/50 hover:text-cyan-200 transition-colors text-left"
+            >
+              {preset.label}
+            </button>
+          ))}
+        </div>
+      </div>
+
       <div className="bg-[#080D18] border border-slate-800 rounded-md p-2.5 space-y-2.5">
         <label className="flex items-center gap-2 text-slate-100 font-medium cursor-pointer">
           <input
@@ -2628,6 +2671,94 @@ export const Investigator04: React.FC<Props> = ({
           />
         );
 
+  const stage7Alerts = useMemo(
+    () =>
+      evaluateInv4Alerts({
+        mode: appMode,
+        thFs: thExec.thFs,
+        thNperseg: thExec.nperseg,
+        rxFs: rxExec.rxFs,
+        rxNperseg: rxExec.rxNperseg,
+        rxWindow: rxExec.rxWindow,
+        rxK: wirelessData.condB.welchPsd.numSegments,
+        rxSinrDb: wirelessData.condB.sinrDb,
+        rxDesiredEnabled: rxExec.desiredSignalEnabled,
+        rxFreq1Hz: rxExec.freq1Hz,
+        rxFreq2Hz: rxExec.freq2Hz,
+        audioWindowA: audioExec.windowA,
+        audioWindowB: audioExec.windowB,
+        audioNpersegA: audioExec.npersegA,
+        audioNpersegB: audioExec.npersegB,
+        audioKA: audioBundle.freqA.welchPsd.numSegments,
+        audioKB: audioBundle.freqB.welchPsd.numSegments,
+        audioFs: audioBundle.freqA.welchPsd.fs,
+        audioIntEnabledB: audioExec.intEnabledB,
+        audioIntFreqB: audioExec.intFreqB,
+      }),
+    [appMode, thExec, rxExec, wirelessData, audioExec, audioBundle],
+  );
+
+  const handleApplyAdjustment = useCallback(
+    (adj: ProposedAdjustment) => {
+      if (adj.scope === 'theory') {
+        thCtrl.updateDraft(adj.patch as Partial<Inv4TheoryParams>);
+        return;
+      }
+      if (appMode === 'wireless') {
+        rxCtrl.updateDraft(adj.patch as Partial<Inv4RxParams>);
+      } else {
+        const next = { ...audioDraft, ...(adj.patch as Partial<Inv4AudioParams>), presetId: 'custom' };
+        audioCtrl.updateDraft(next);
+        void executeAudioFreqSimulation(next);
+      }
+    },
+    [appMode, thCtrl, rxCtrl, audioDraft, audioCtrl, executeAudioFreqSimulation],
+  );
+
+  const liveEquationBindings: LiveEquationBinding[] = useMemo(() => {
+    return [
+      {
+        equationId: 'wiener-khinchin',
+        liveSummary: `Theory AR(1) a=${thExec.corrA.toFixed(2)}: Welch PSD integrates to ${theoretical.corrPsd.totalIntegratedPower.toFixed(4)} V^2 vs time variance ${theoretical.corrStats.unbiasedVariance.toFixed(4)} V^2`,
+      },
+      {
+        equationId: 'welch-psd',
+        liveSummary:
+          appMode === 'wireless'
+            ? `Wireless Cond B: K=${wirelessData.condB.welchPsd.numSegments} ${wirelessData.condB.welchPsd.windowType} segments, df=${wirelessData.condB.welchPsd.df.toFixed(2)} Hz, Peak=${wirelessData.condB.welchPsd.peakFreq.toFixed(1)} Hz (${wirelessData.condB.welchPsd.peakPsdDb.toFixed(1)} dB/Hz)`
+            : `Audio Cond A: K=${audioBundle.freqA.welchPsd.numSegments} seg, df=${audioBundle.freqA.welchPsd.df.toFixed(1)} Hz | Cond B: K=${audioBundle.freqB.welchPsd.numSegments} seg, df=${audioBundle.freqB.welchPsd.df.toFixed(1)} Hz`,
+      },
+      {
+        equationId: 'amp-vs-psd',
+        liveSummary:
+          appMode === 'wireless'
+            ? `Cond B Amplitude Peak |X|=${wirelessData.condB.amplitudeSpectrum.reduce((m, p) => Math.max(m, p.amplitude), 0).toFixed(3)} V vs PSD Peak=${wirelessData.condB.welchPsd.peakPsdDb.toFixed(1)} dB/Hz`
+            : `Audio Cond B Amplitude Peak |X|=${audioBundle.freqB.amplitudeSpectrum.peakAmplitude.toFixed(4)} FS vs PSD Peak=${audioBundle.freqB.welchPsd.peakPsdDb.toFixed(1)} dB/Hz`,
+      },
+    ];
+  }, [thExec, theoretical, appMode, wirelessData, audioBundle]);
+
+  const comparativeDecision: ComparativeDecision = useMemo(() => {
+    if (appMode === 'wireless') {
+      const sinrA = wirelessData.condA.snrDb;
+      const sinrB = wirelessData.condB.sinrDb;
+      return {
+        objective: 'Isolate interference peaks cleanly while preserving desired-band SINR',
+        winnerLabel: `${sinrA >= sinrB ? 'Condition A (White Floor)' : 'Condition B'} achieved superior link quality (${formatSnrDb(Math.max(sinrA, sinrB))} dB vs ${formatSnrDb(Math.min(sinrA, sinrB))} dB), while Welch PSD localized the interference peak at ${wirelessData.condB.welchPsd.peakFreq.toFixed(1)} Hz.`,
+        supportingMetrics: `Cond A integrated=${wirelessData.condA.welchPsd.totalIntegratedPower.toFixed(4)} V^2 | Cond B integrated=${wirelessData.condB.welchPsd.totalIntegratedPower.toFixed(4)} V^2, df=${wirelessData.condB.welchPsd.df.toFixed(2)} Hz`,
+        limitations: 'Welch averages smooth noise floors at the expense of bin spacing df; Rectangular windowing broadens strong off-bin spurs.',
+        sensitivityToChange: 'Doubling nperseg halves df but halves K (increasing floor ripple); lowering interferer SINR rapidly collapses modulated SNR.',
+      };
+    }
+    return {
+      objective: 'Balance spectral resolution (df), leakage suppression, and time-frequency clarity',
+      winnerLabel: `${audioBundle.labelA} resolved at df=${audioBundle.freqA.welchPsd.df.toFixed(1)} Hz (ENBW=${audioBundle.freqA.welchPsd.enbwHz.toFixed(1)} Hz, ${audioBundle.freqA.welchPsd.windowType}) vs ${audioBundle.labelB} at df=${audioBundle.freqB.welchPsd.df.toFixed(1)} Hz (${audioBundle.freqB.welchPsd.windowType}).`,
+      supportingMetrics: `Cond A ∫PSD=${audioBundle.freqA.welchPsd.totalIntegratedPower.toFixed(4)} FS^2, centroid=${audioBundle.freqA.spectralCentroidHz.toFixed(0)} Hz | Cond B ∫PSD=${audioBundle.freqB.welchPsd.totalIntegratedPower.toFixed(4)} FS^2, centroid=${audioBundle.freqB.spectralCentroidHz.toFixed(0)} Hz`,
+      limitations: 'Stationary Welch PSD collapses time-varying chirps/speech into average density; STFT spectrograms are required to observe frequency trajectories.',
+      sensitivityToChange: 'Switching Hann -> Rectangular narrows main lobe 1.5x -> 1.0x*df while raising sidelobe leakage by >18 dB.',
+    };
+  }, [appMode, wirelessData, audioBundle]);
+
   return (
     <InvestigatorLayout
       spec={spec}
@@ -2635,6 +2766,11 @@ export const Investigator04: React.FC<Props> = ({
       onUpdateName={onUpdateName}
       onOpenPresentation={onOpenPresentation}
       onReset={handleReset}
+      activeAppBriefKey={appMode}
+      alerts={stage7Alerts}
+      onApplyAdjustment={handleApplyAdjustment}
+      liveEquationBindings={liveEquationBindings}
+      comparativeDecision={comparativeDecision}
       applicationTitleOverride={
         appMode === 'wireless'
           ? spec.applicationTitle
