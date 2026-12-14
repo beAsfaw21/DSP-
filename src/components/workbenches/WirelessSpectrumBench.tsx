@@ -1,6 +1,12 @@
 import React, { useState } from 'react';
 import { ArrowRight, BarChart2, Radio } from 'lucide-react';
 import { SpectralMethodComparison } from '../../dsp';
+import { MathFormula } from '../engineering/MathFormula';
+import {
+  ChallengeAction,
+  ChallengeMetricSnapshot,
+  EngineeringChallengeCard,
+} from './EngineeringChallengeCard';
 
 interface WirelessSpectrumBenchProps {
   mode: 'wireless' | 'audio';
@@ -9,7 +15,6 @@ interface WirelessSpectrumBenchProps {
   overlapRatio: number;
   windowType: 'hann' | 'rectangular';
   spectralComparison: SpectralMethodComparison;
-  // Wireless power budget metrics
   desiredPower?: number;
   noisePower?: number;
   interferencePower?: number;
@@ -19,9 +24,9 @@ interface WirelessSpectrumBenchProps {
   peakPsdDb: number;
   condALabel: string;
   condBLabel: string;
-  // Audio spectral extras
   centroidA?: number;
   centroidB?: number;
+  onApplyChallengePatch?: (patch: Record<string, unknown>) => void;
 }
 
 type RxStage = 'source' | 'noise' | 'jammer' | 'window' | 'welch';
@@ -44,6 +49,7 @@ export const WirelessSpectrumBench: React.FC<WirelessSpectrumBenchProps> = ({
   condBLabel,
   centroidA = 0,
   centroidB = 0,
+  onApplyChallengePatch,
 }) => {
   const [activeStage, setActiveStage] = useState<RxStage>('welch');
   const [methodTab, setMethodTab] = useState<'periodogram' | 'window'>('periodogram');
@@ -57,26 +63,26 @@ export const WirelessSpectrumBench: React.FC<WirelessSpectrumBenchProps> = ({
     {
       id: 'source',
       num: '01',
-      title: mode === 'wireless' ? 'Desired Carrier' : 'Audio Input',
-      detail: mode === 'wireless' ? (desiredPower > 0 ? `${desiredPower.toFixed(3)} V²` : 'Disabled') : `${fs} Hz mono`,
+      title: mode === 'wireless' ? 'Target Signal' : 'Clean Audio',
+      detail: mode === 'wireless' ? (desiredPower > 0 ? `${desiredPower.toFixed(3)} V²` : 'Off') : `${fs} Hz mono`,
     },
     {
       id: 'noise',
       num: '02',
-      title: 'Channel Noise',
-      detail: mode === 'wireless' ? `${noisePower.toFixed(3)} V²` : `Centroid ${centroidB.toFixed(0)} Hz`,
+      title: 'Background Noise',
+      detail: mode === 'wireless' ? `${noisePower.toFixed(3)} V²` : `Center ${centroidB.toFixed(0)} Hz`,
     },
     {
       id: 'jammer',
       num: '03',
-      title: mode === 'wireless' ? 'Narrowband Jammer' : 'Interference Tone',
+      title: mode === 'wireless' ? 'Interfering Tone' : 'Buzz / Whistle Tone',
       detail: mode === 'wireless' ? `${interferencePower.toFixed(3)} V²` : `Peak ${peakFreqHz.toFixed(0)} Hz`,
     },
     {
       id: 'window',
       num: '04',
-      title: 'Window Taper',
-      detail: `${windowType === 'hann' ? 'Hann (1.50)' : 'Rect (1.00)'}`,
+      title: 'Smooth Edges (Window)',
+      detail: `${windowType === 'hann' ? 'Hann (smooth)' : 'Rect (sharp)'}`,
     },
     {
       id: 'welch',
@@ -85,6 +91,80 @@ export const WirelessSpectrumBench: React.FC<WirelessSpectrumBenchProps> = ({
       detail: `K=${spectralComparison.welchActive.numSegments} · Δf=${spectralComparison.welchActive.df.toFixed(1)} Hz`,
     },
   ];
+
+  const liveMetrics: ChallengeMetricSnapshot[] =
+    mode === 'wireless'
+      ? [
+          {
+            label: 'Sidelobe Leakage Floor',
+            value: `${
+              windowType === 'hann'
+                ? spectralComparison.hannSidelobeFloorDb.toFixed(1)
+                : spectralComparison.rectSidelobeFloorDb.toFixed(1)
+            } dB/Hz`,
+          },
+          {
+            label: 'Freq Step Δf',
+            value: `${spectralComparison.welchActive.df.toFixed(1)} Hz`,
+          },
+          {
+            label: 'Noise Floor Ripple',
+            value: `${spectralComparison.welchFloorRippleStdDb.toFixed(2)} dB`,
+          },
+        ]
+      : [
+          {
+            label: 'Sidelobe Leakage Floor',
+            value: `${
+              windowType === 'hann'
+                ? spectralComparison.hannSidelobeFloorDb.toFixed(1)
+                : spectralComparison.rectSidelobeFloorDb.toFixed(1)
+            } dB/Hz`,
+          },
+          {
+            label: 'Freq Step Δf',
+            value: `${spectralComparison.welchActive.df.toFixed(1)} Hz`,
+          },
+          {
+            label: 'Peak Frequency',
+            value: `${peakFreqHz.toFixed(1)} Hz`,
+          },
+        ];
+
+  const challengeSolutions: ChallengeAction[] =
+    mode === 'wireless'
+      ? [
+          {
+            id: 'hann-window',
+            label: '1. Switch to Hann Window',
+            onApply: () => onApplyChallengePatch?.({ rxWindow: 'hann' }),
+            explanation:
+              'Smoothing the block edges with a Hann window cuts side leakage skirts by 15+ dB so the weak target signal stops hiding under the jammer skirt.',
+          },
+          {
+            id: 'sharper-bins',
+            label: '2. Sharpen Frequency Steps (N_seg = 512)',
+            onApply: () => onApplyChallengePatch?.({ rxNperseg: 512, rxWindow: 'hann' }),
+            explanation:
+              'Making each block longer cuts Δf in half so close tones separate cleanly, while Hann keeps leakage low.',
+          },
+        ]
+      : [
+          {
+            id: 'audio-hann',
+            label: '1. Switch Cond B to Hann Window',
+            onApply: () => onApplyChallengePatch?.({ windowB: 'hann' }),
+            explanation:
+              'Hann tapering stops off-bin tone power from spilling into neighboring frequencies across the audio spectrum.',
+          },
+          {
+            id: 'audio-n512',
+            label: '2. Sharpen Bins (N_seg = 512) + Hann',
+            onApply: () => onApplyChallengePatch?.({ windowB: 'hann', npersegB: 512, fftSizeB: 512 }),
+            explanation:
+              'Doubling block length halves frequency bin spacing Δf so nearby harmonics and whistle tones stay cleanly separated.',
+          },
+        ];
 
   return (
     <section
@@ -96,9 +176,10 @@ export const WirelessSpectrumBench: React.FC<WirelessSpectrumBenchProps> = ({
         <div className="flex items-center gap-2 text-xs font-semibold text-sky-300">
           <Radio className="w-4 h-4 shrink-0" aria-hidden="true" />
           <span>
+            C. Understand the System:{' '}
             {mode === 'wireless'
-              ? 'RF Receiver Signal Chain, Power Budget & Spectral Method Sandbox'
-              : 'Audio Spectral Chain, Window Leakage & Periodogram Variance Sandbox'}
+              ? 'How Welch PSD Separates Signals, Noise & Interference'
+              : 'How Windowing & Averaging Reveal Audio Frequencies'}
           </span>
         </div>
         <span className="text-xs font-mono tabular-nums text-slate-400">
@@ -143,7 +224,7 @@ export const WirelessSpectrumBench: React.FC<WirelessSpectrumBenchProps> = ({
           {mode === 'wireless' ? (
             <>
               <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                <span className="font-semibold text-slate-200">Condition B Receiver Power Budget</span>
+                <span className="font-semibold text-slate-200">Where the Power Goes (Cond B)</span>
                 <span className="font-mono tabular-nums text-amber-300">
                   SINR = {Number.isFinite(sinrDb) ? `${sinrDb.toFixed(2)} dB` : 'N/A'}
                 </span>
@@ -152,7 +233,7 @@ export const WirelessSpectrumBench: React.FC<WirelessSpectrumBenchProps> = ({
               <div className="space-y-1.5">
                 <div className="h-4 bg-slate-900 border border-slate-800 rounded overflow-hidden flex">
                   <div
-                    title={`Desired Signal: ${desiredPct.toFixed(1)}%`}
+                    title={`Target Signal: ${desiredPct.toFixed(1)}%`}
                     className="h-full bg-emerald-400/85"
                     style={{ width: `${desiredPct}%` }}
                   />
@@ -162,7 +243,7 @@ export const WirelessSpectrumBench: React.FC<WirelessSpectrumBenchProps> = ({
                     style={{ width: `${noisePct}%` }}
                   />
                   <div
-                    title={`Narrowband Interference: ${intPct.toFixed(1)}%`}
+                    title={`Interfering Tone: ${intPct.toFixed(1)}%`}
                     className="h-full bg-amber-400/90"
                     style={{ width: `${intPct}%` }}
                   />
@@ -176,49 +257,57 @@ export const WirelessSpectrumBench: React.FC<WirelessSpectrumBenchProps> = ({
 
               <div className="bg-[#070B14] border border-slate-800 rounded p-2.5 text-xs text-slate-300 leading-relaxed">
                 {activeStage === 'source' &&
-                  `Desired BPSK IF signal contributes ${desiredPower.toFixed(4)} V² (white-noise SNR = ${Number.isFinite(snrDb) ? `${snrDb.toFixed(2)} dB` : 'N/A'}).`}
+                  `Our useful target carrier puts ${desiredPower.toFixed(4)} V² into the receiver (SNR without jammer = ${Number.isFinite(snrDb) ? `${snrDb.toFixed(2)} dB` : 'N/A'}).`}
                 {activeStage === 'noise' &&
-                  `Channel noise adds ${noisePower.toFixed(4)} V² across [0, ${fs / 2} Hz]; AR(1) correlation tilts power toward low frequencies via Wiener-Khinchin.`}
+                  `Random channel noise adds ${noisePower.toFixed(4)} V² across [0, ${fs / 2} Hz]. AR(1) memory tilts more of that noise toward low frequencies.`}
                 {activeStage === 'jammer' &&
-                  `Narrowband interferers contribute ${interferencePower.toFixed(4)} V², compressing SINR to ${Number.isFinite(sinrDb) ? `${sinrDb.toFixed(2)} dB` : 'N/A'}.`}
-                {activeStage === 'window' &&
-                  `${windowType === 'hann' ? 'Hann' : 'Rectangular'} taper sets ENBW = ${spectralComparison.welchActive.enbwBins.toFixed(2)} bins (${spectralComparison.welchActive.enbwHz.toFixed(1)} Hz).`}
-                {activeStage === 'welch' &&
-                  `Averaging K = ${spectralComparison.welchActive.numSegments} segments (N=${nperseg}) cuts floor ripple std to ${spectralComparison.welchFloorRippleStdDb.toFixed(2)} dB.`}
+                  `The narrowband interference spike adds ${interferencePower.toFixed(4)} V², dropping overall SINR to ${Number.isFinite(sinrDb) ? `${sinrDb.toFixed(2)} dB` : 'N/A'}.`}
+                {activeStage === 'window' && (
+                  <span>
+                    {windowType === 'hann' ? 'Hann' : 'Rectangular'} window sets filter width{' '}
+                    <MathFormula tex={`\\text{ENBW} = ${spectralComparison.welchActive.enbwBins.toFixed(2)}`} /> bins ({spectralComparison.welchActive.enbwHz.toFixed(1)} Hz).
+                  </span>
+                )}
+                {activeStage === 'welch' && (
+                  <span>
+                    Averaging <MathFormula tex={`K = ${spectralComparison.welchActive.numSegments}`} /> segments (
+                    <MathFormula tex={`\\Delta f = f_s / N_{\\text{seg}} = ${spectralComparison.welchActive.df.toFixed(1)}\\text{ Hz}`} />) cuts floor ripple down to {spectralComparison.welchFloorRippleStdDb.toFixed(2)} dB.
+                  </span>
+                )}
               </div>
             </>
           ) : (
             <div className="space-y-3">
               <div className="text-xs font-semibold text-slate-200">
-                Active Audio Spectral Shift ({condALabel} vs {condBLabel})
+                Brightness Center Shift ({condALabel} vs {condBLabel})
               </div>
               <div className="grid grid-cols-2 gap-3 text-xs font-mono tabular-nums">
                 <div className="bg-[#070B14] border border-slate-800 rounded p-3">
-                  <div className="text-cyan-300 font-sans text-[11px]">Cond A Centroid</div>
+                  <div className="text-cyan-300 font-sans text-[11px]">Cond A Center</div>
                   <div className="text-base font-bold text-slate-100 mt-0.5">
                     {centroidA.toFixed(0)} Hz
                   </div>
                 </div>
                 <div className="bg-[#070B14] border border-slate-800 rounded p-3">
-                  <div className="text-amber-300 font-sans text-[11px]">Cond B Centroid</div>
+                  <div className="text-amber-300 font-sans text-[11px]">Cond B Center</div>
                   <div className="text-base font-bold text-slate-100 mt-0.5">
                     {centroidB.toFixed(0)} Hz
                   </div>
                 </div>
               </div>
               <p className="text-xs text-slate-300 leading-relaxed">
-                Higher centroid indicates broadband high-frequency noise lift; lower centroid under AR(1) indicates low-frequency rumble dominance.
+                White hiss pushes the frequency center upward; smooth AR(1) rumble pulls it downward.
               </p>
             </div>
           )}
         </div>
 
-        {/* Right: Live Computational Method Comparison on Exact Active Signal */}
+        {/* Right: Live Method Comparison on Exact Active Signal */}
         <div className="lg:col-span-7 bg-[#070B14] border border-slate-800 rounded-md p-4 flex flex-col justify-between gap-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-200">
               <BarChart2 className="w-3.5 h-3.5 text-sky-400" aria-hidden="true" />
-              Live Method Comparison (Computed on Active Cond B Signal)
+              G. Live Method Check (Same Signal, Different Tools)
             </span>
 
             <div className="inline-flex items-center gap-1 p-0.5 bg-[#0B1220] border border-slate-800 rounded">
@@ -251,45 +340,45 @@ export const WirelessSpectrumBench: React.FC<WirelessSpectrumBenchProps> = ({
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
               <div className="bg-[#0B1220] border border-cyan-500/35 rounded p-3 space-y-1">
                 <div className="text-cyan-300 font-semibold">
-                  Welch PSD (K = {spectralComparison.welchActive.numSegments} segments)
+                  Welch PSD (Averaged K = {spectralComparison.welchActive.numSegments})
                 </div>
                 <div className="font-mono tabular-nums text-slate-100">
-                  Floor Ripple Std: {spectralComparison.welchFloorRippleStdDb.toFixed(2)} dB
+                  Floor Wobble: {spectralComparison.welchFloorRippleStdDb.toFixed(2)} dB
                 </div>
                 <div className="font-mono tabular-nums text-slate-400">
-                  Bin spacing Δf = {spectralComparison.welchActive.df.toFixed(2)} Hz
+                  Bin width <MathFormula tex={`\\Delta f = ${spectralComparison.welchActive.df.toFixed(2)}`} /> Hz
                 </div>
               </div>
               <div className="bg-[#0B1220] border border-amber-500/35 rounded p-3 space-y-1">
                 <div className="text-amber-300 font-semibold">
-                  Raw Single-Block Periodogram (K = 1)
+                  Raw Unaveraged FFT (K = 1)
                 </div>
                 <div className="font-mono tabular-nums text-slate-100">
-                  Floor Ripple Std: {spectralComparison.periodogramFloorRippleStdDb.toFixed(2)} dB
+                  Floor Wobble: {spectralComparison.periodogramFloorRippleStdDb.toFixed(2)} dB
                 </div>
                 <div className="font-mono tabular-nums text-slate-400">
-                  Bin spacing Δf = {spectralComparison.singlePeriodogram.df.toFixed(2)} Hz
+                  Bin width <MathFormula tex={`\\Delta f = ${spectralComparison.singlePeriodogram.df.toFixed(2)}`} /> Hz
                 </div>
               </div>
             </div>
           ) : (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
               <div className="bg-[#0B1220] border border-emerald-500/35 rounded p-3 space-y-1">
-                <div className="text-emerald-300 font-semibold">Hann Window (ENBW 1.50 bins)</div>
+                <div className="text-emerald-300 font-semibold">Hann Window (Smooth Edges)</div>
                 <div className="font-mono tabular-nums text-slate-100">
-                  Skirt Sidelobe: {spectralComparison.hannSidelobeFloorDb.toFixed(1)} dB/Hz
+                  Spillover Skirt: {spectralComparison.hannSidelobeFloorDb.toFixed(1)} dB/Hz
                 </div>
                 <div className="font-mono tabular-nums text-slate-400">
-                  ENBW = {spectralComparison.welchHann.enbwHz.toFixed(2)} Hz
+                  Width = {spectralComparison.welchHann.enbwHz.toFixed(2)} Hz
                 </div>
               </div>
               <div className="bg-[#0B1220] border border-amber-500/35 rounded p-3 space-y-1">
-                <div className="text-amber-300 font-semibold">Rectangular Window (ENBW 1.00 bin)</div>
+                <div className="text-amber-300 font-semibold">Rectangular Window (Sharp Cut)</div>
                 <div className="font-mono tabular-nums text-slate-100">
-                  Skirt Sidelobe: {spectralComparison.rectSidelobeFloorDb.toFixed(1)} dB/Hz
+                  Spillover Skirt: {spectralComparison.rectSidelobeFloorDb.toFixed(1)} dB/Hz
                 </div>
                 <div className="font-mono tabular-nums text-slate-400">
-                  Hann suppression gain: {spectralComparison.sidelobeSuppressionGainDb >= 0 ? '+' : ''}
+                  Hann cuts spillover by {spectralComparison.sidelobeSuppressionGainDb >= 0 ? '+' : ''}
                   {spectralComparison.sidelobeSuppressionGainDb.toFixed(1)} dB
                 </div>
               </div>
@@ -298,11 +387,60 @@ export const WirelessSpectrumBench: React.FC<WirelessSpectrumBenchProps> = ({
 
           <p className="text-xs text-slate-400 leading-relaxed">
             {methodTab === 'periodogram'
-              ? 'An unaveraged K = 1 FFT achieves finer bin spacing Δf but suffers constant ~5.6 dB exponential variance across the noise floor; Welch averaging stabilizes the floor so weak signals remain readable.'
-              : 'Rectangular windows offer the narrowest main lobe (1.00 bin) for equal-height closely spaced tones, but leak strong off-bin energy (+18 dB+ higher sidelobes) that masks weaker neighbors.'}
+              ? 'One giant FFT (K = 1) gives very fine frequency steps but always leaves a jagged ~5.6 dB random floor. Welch averaging smooths that noise floor.'
+              : 'A sharp rectangular cut has the thinnest peak, but leaks strong side skirts when a frequency falls between bins—covering up weaker nearby signals.'}
           </p>
         </div>
       </div>
+
+      {/* Part F: Engineering Challenge */}
+      {onApplyChallengePatch && (
+        <EngineeringChallengeCard
+          testId="inv4-challenge-card"
+          accentColor="sky"
+          title={
+            mode === 'wireless'
+              ? 'Uncover a Weak Target Signal Hidden by Spectral Leakage'
+              : 'Stop an Off-Bin Whistle From Flooding the Audio Spectrum'
+          }
+          problemStory={
+            mode === 'wireless'
+              ? 'A strong off-bin jammer at 233 Hz combined with a Rectangular window and short segments (N_seg = 128) smears power across the plot, hiding a weak target carrier at 340 Hz.'
+              : 'An off-bin 1,237 Hz interference tone analyzed with a Rectangular window spills fake energy across nearby frequencies in Condition B.'
+          }
+          goalText={
+            mode === 'wireless'
+              ? 'Lower the sidelobe skirt floor by more than 10 dB and sharpen frequency steps so the 340 Hz carrier stands out clearly.'
+              : 'Cut spectral leakage in Condition B so the 220 Hz harmonic stack and 1,237 Hz tone look clean and sharp.'
+          }
+          onLoadProblem={() =>
+            onApplyChallengePatch(
+              mode === 'wireless'
+                ? {
+                    desiredSignalEnabled: true,
+                    desiredCenterFreqHz: 340,
+                    desiredSignalAmp: 0.45,
+                    intModeB: 'single',
+                    freq1Hz: 233,
+                    amp1: 2.2,
+                    rxWindow: 'rectangular',
+                    rxNperseg: 128,
+                    noiseStd: 0.35,
+                  }
+                : {
+                    intEnabledB: true,
+                    intFreqB: 1237,
+                    intAmpB: 0.55,
+                    windowB: 'rectangular',
+                    npersegB: 256,
+                    fftSizeB: 256,
+                  },
+            )
+          }
+          solutions={challengeSolutions}
+          liveMetrics={liveMetrics}
+        />
+      )}
     </section>
   );
 };

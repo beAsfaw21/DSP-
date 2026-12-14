@@ -156,6 +156,21 @@ export const Investigator01: React.FC<Props> = ({
   const medExec = medCtrl.executed;
   const audioDraft = audioCtrl.draft;
 
+  const pendingThRunRef = useRef(false);
+  const pendingMedRunRef = useRef(false);
+  useEffect(() => {
+    if (pendingThRunRef.current) {
+      pendingThRunRef.current = false;
+      thCtrl.runExperiment();
+    }
+  }, [thCtrl, thDraft]);
+  useEffect(() => {
+    if (pendingMedRunRef.current) {
+      pendingMedRunRef.current = false;
+      medCtrl.runExperiment();
+    }
+  }, [medCtrl, medDraft]);
+
   // Audio uploads & presentation view preferences
   const [uploadedAudio, setUploadedAudio] = useState<AudioBufferData | null>(null);
   const [uploadLoading, setUploadLoading] = useState(false);
@@ -1729,10 +1744,12 @@ export const Investigator01: React.FC<Props> = ({
   const handleApplyAdjustment = useCallback(
     (adj: ProposedAdjustment) => {
       if (adj.scope === 'theory') {
+        pendingThRunRef.current = true;
         thCtrl.updateDraft(adj.patch as Partial<Inv1TheoryParams>);
         return;
       }
       if (appMode === 'medical') {
+        pendingMedRunRef.current = true;
         medCtrl.updateDraft(adj.patch as Partial<Inv1MedParams>);
       } else {
         const next = { ...audioDraft, ...(adj.patch as Partial<Inv1AudioParams>) };
@@ -1741,6 +1758,20 @@ export const Investigator01: React.FC<Props> = ({
       }
     },
     [appMode, thCtrl, medCtrl, audioDraft, audioCtrl, executeAudioSimulation],
+  );
+
+  const handleApplyChallengePatch = useCallback(
+    (patch: Record<string, unknown>) => {
+      if (appMode === 'medical') {
+        pendingMedRunRef.current = true;
+        medCtrl.updateDraft(patch as Partial<Inv1MedParams>);
+      } else {
+        const next = { ...audioDraft, ...(patch as Partial<Inv1AudioParams>) };
+        audioCtrl.updateDraft(patch as Partial<Inv1AudioParams>);
+        void executeAudioSimulation(next);
+      }
+    },
+    [appMode, medCtrl, audioDraft, audioCtrl, executeAudioSimulation],
   );
 
   const liveEquationBindings: LiveEquationBinding[] = useMemo(() => {
@@ -1756,18 +1787,18 @@ export const Investigator01: React.FC<Props> = ({
     return [
       {
         equationId: 'gaussian-pdf',
-        liveSummary: `Theory mu=${thExec.thMean.toFixed(2)}, sigma=${thSigma.toFixed(3)} -> 99.7% band [${(thExec.thMean - 3 * thSigma).toFixed(2)}, ${(thExec.thMean + 3 * thSigma).toFixed(2)}]`,
+        liveSummary: `In Theory lab: center μ = ${thExec.thMean.toFixed(2)}, spread σ = ${thSigma.toFixed(3)} → 99.7% of values sit between ${(thExec.thMean - 3 * thSigma).toFixed(2)} and ${(thExec.thMean + 3 * thSigma).toFixed(2)}.`,
       },
       {
         equationId: 'uniform-pdf',
-        liveSummary: `Strict Uniform support half-width sqrt(3)*sigma = +/- ${(Math.sqrt(3) * thSigma).toFixed(3)} vs observed max |A|=${medPeakA.toFixed(3)}, |B|=${medPeakB.toFixed(3)}`,
+        liveSummary: `Uniform noise stays inside ±√3·σ = ±${(Math.sqrt(3) * thSigma).toFixed(3)}. In this run, biggest spikes were ${medPeakA.toFixed(3)} (A) and ${medPeakB.toFixed(3)} (B).`,
       },
       {
         equationId: 'additive-sensor-model',
         liveSummary:
           appMode === 'medical'
-            ? `Cond A RMSE=${medicalData.condA.rmse.toFixed(4)} mV (SNR=${medicalData.condA.snrDb.toFixed(2)} dB), Cond B RMSE=${medicalData.condB.rmse.toFixed(4)} mV`
-            : `Audio Cond A SNR=${formatSnrDb(audioBundle.condA.snrDb)} dB, Cond B SNR=${formatSnrDb(audioBundle.condB.snrDb)} dB`,
+            ? `Sensor A total error (RMSE) = ${medicalData.condA.rmse.toFixed(4)} mV (SNR ${medicalData.condA.snrDb.toFixed(1)} dB); Sensor B = ${medicalData.condB.rmse.toFixed(4)} mV.`
+            : `Audio Cond A clarity = ${formatSnrDb(audioBundle.condA.snrDb)} dB SNR; Cond B = ${formatSnrDb(audioBundle.condB.snrDb)} dB SNR.`,
       },
     ];
   }, [thExec, appMode, medicalData, audioBundle]);
@@ -1776,24 +1807,24 @@ export const Investigator01: React.FC<Props> = ({
     if (appMode === 'medical') {
       const aBetter = medicalData.condA.rmse <= medicalData.condB.rmse;
       return {
-        objective: 'Minimize total RMSE and bound extreme amplitude outliers',
+        objective: 'Keep total error (RMSE) low and stop sudden noise spikes',
         winnerLabel: aBetter
-          ? `${medicalData.labelA} achieved slightly lower total RMSE (${medicalData.condA.rmse.toFixed(4)} vs ${medicalData.condB.rmse.toFixed(4)} mV), though ${medExec.medDistA === 'uniform' ? 'Uniform strictly bounded peaks' : 'Uniform in Cond B caps peaks at +/- 1.732*sigma'}.`
-          : `${medicalData.labelB} achieved lower total RMSE (${medicalData.condB.rmse.toFixed(4)} vs ${medicalData.condA.rmse.toFixed(4)} mV).`,
-        supportingMetrics: `Cond A SNR=${medicalData.condA.snrDb.toFixed(2)} dB, s^2=${medicalData.condA.noiseStats.unbiasedVariance.toFixed(4)} | Cond B SNR=${medicalData.condB.snrDb.toFixed(2)} dB, s^2=${medicalData.condB.noiseStats.unbiasedVariance.toFixed(4)}`,
-        limitations: 'Single realization ranking can flip across seeds when distributions share equal variance; evaluate distribution tails rather than single-run RMSE.',
-        sensitivityToChange: `Raising offset bias above 0.15 mV shifts both conditions equally; enabling AR(1) lowers effective sample count N_eff.`,
+          ? `${medicalData.labelA} had slightly lower overall error (${medicalData.condA.rmse.toFixed(4)} vs ${medicalData.condB.rmse.toFixed(4)} mV), while Uniform noise keeps spikes strictly inside ±1.732·σ.`
+          : `${medicalData.labelB} had lower overall error (${medicalData.condB.rmse.toFixed(4)} vs ${medicalData.condA.rmse.toFixed(4)} mV).`,
+        supportingMetrics: `Cond A SNR = ${medicalData.condA.snrDb.toFixed(1)} dB, variance = ${medicalData.condA.noiseStats.unbiasedVariance.toFixed(4)} | Cond B SNR = ${medicalData.condB.snrDb.toFixed(1)} dB, variance = ${medicalData.condB.noiseStats.unbiasedVariance.toFixed(4)}`,
+        limitations: 'A single random seed can wobble slightly by luck; look at the histogram shape and spike size, not just one run.',
+        sensitivityToChange: `Any offset shift bigger than 0.15 mV raises error on every sample; turning on AR(1) makes noise move in slower waves.`,
       };
     }
     const aBetter = audioBundle.condA.snrDb >= audioBundle.condB.snrDb;
     return {
-      objective: 'Maximize audio SNR while controlling tail distortion and spectral color',
-      winnerLabel: `${aBetter ? audioBundle.labelA : audioBundle.labelB} preserved higher audio SNR (${formatSnrDb(Math.max(audioBundle.condA.snrDb, audioBundle.condB.snrDb))} dB vs ${formatSnrDb(Math.min(audioBundle.condA.snrDb, audioBundle.condB.snrDb))} dB).`,
-      supportingMetrics: `Cond A rho[1]=${audioBundle.condA.lag1Correlation.toFixed(3)}, SNR=${formatSnrDb(audioBundle.condA.snrDb)} dB | Cond B rho[1]=${audioBundle.condB.lag1Correlation.toFixed(3)}, SNR=${formatSnrDb(audioBundle.condB.snrDb)} dB`,
-      limitations: 'Equal-SNR white and AR(1) noise differ strongly in perceived brightness and low-frequency masking.',
-      sensitivityToChange: 'Increasing sigma or adding DC mean lowers SNR immediately and raises full-scale clipping risk.',
+      objective: 'Keep audio clean (high SNR) without loud hiss or clipping spikes',
+      winnerLabel: `${aBetter ? audioBundle.labelA : audioBundle.labelB} kept cleaner sound (${formatSnrDb(Math.max(audioBundle.condA.snrDb, audioBundle.condB.snrDb))} dB vs ${formatSnrDb(Math.min(audioBundle.condA.snrDb, audioBundle.condB.snrDb))} dB).`,
+      supportingMetrics: `Cond A neighbor link ρ[1] = ${audioBundle.condA.lag1Correlation.toFixed(3)}, SNR = ${formatSnrDb(audioBundle.condA.snrDb)} dB | Cond B ρ[1] = ${audioBundle.condB.lag1Correlation.toFixed(3)}, SNR = ${formatSnrDb(audioBundle.condB.snrDb)} dB`,
+      limitations: 'Two sounds with the exact same SNR in dB can still sound different: white noise hisses while AR(1) noise rumbles.',
+      sensitivityToChange: 'Raising noise size σ or adding a DC shift drops audio SNR right away and risks distortion.',
     };
-  }, [appMode, medicalData, medExec, audioBundle]);
+  }, [appMode, medicalData, audioBundle]);
 
   return (
     <InvestigatorLayout
@@ -1809,8 +1840,8 @@ export const Investigator01: React.FC<Props> = ({
       comparativeDecision={comparativeDecision}
       disclaimer={
         appMode === 'medical'
-          ? 'Non-clinical engineering simulation only. The reference curve is a synthetic test waveform used to quantify sensor measurement uncertainty—never actual patient telemetry or medical diagnosis.'
-          : 'Audio analysis processes mono signals up to 8 s and 24 kHz (max 20 MB upload) without modifying the original source audio buffer. Medical Sensor Measurement remains available via Tab 1.'
+          ? 'This is a teaching simulation using a synthetic test wave to study sensor noise—it never reads real patients or gives medical advice.'
+          : 'Audio analysis works on mono clips (up to 8 s, 24 kHz) and keeps your original sound untouched. Switch to Tab 1 anytime for the voltage sensor lab.'
       }
       applicationTitleOverride={
         appMode === 'medical' ? spec.applicationTitle : 'Audio Signal Generation & Analysis'
@@ -1857,7 +1888,8 @@ export const Investigator01: React.FC<Props> = ({
           rmseB={appMode === 'medical' ? medicalData.condB.rmse : undefined}
           interRunRms={appMode === 'medical' ? medicalData.interRunRms : undefined}
           unitLabel={appMode === 'medical' ? 'mV' : 'FS'}
-          sourceName={appMode === 'medical' ? 'Synthetic Test Waveform (100 Hz)' : audioBundle.sourceLabel}
+          sourceName={appMode === 'medical' ? 'Test Wave (100 Hz)' : audioBundle.sourceLabel}
+          onApplyChallengePatch={handleApplyChallengePatch}
         />
       }
       applicationPlots={
@@ -1871,48 +1903,52 @@ export const Investigator01: React.FC<Props> = ({
           ? {
               whatChanged:
                 medExec.medComparisonMode === 'dist'
-                  ? `Condition A applies ${medExec.medDistA} noise (sigma = ${medExec.medNoiseStd.toFixed(2)} mV) while Condition B applies ${medExec.medDistA === 'gaussian' ? 'uniform' : 'gaussian'} noise at identical variance (${(medExec.medNoiseStd * medExec.medNoiseStd).toFixed(4)} mV^2).`
-                  : `Both conditions draw from ${medExec.medDistA} noise with identical mean and variance, changing only the random seed (${medExec.seedA} vs ${medExec.seedB}).`,
+                  ? `Condition A adds ${medExec.medDistA} noise (spread σ = ${medExec.medNoiseStd.toFixed(2)} mV), while Condition B adds ${medExec.medDistA === 'gaussian' ? 'uniform' : 'gaussian'} noise with the exact same spread σ.`
+                  : `Both conditions use ${medExec.medDistA} noise with the same average and spread, changing only the random seed (${medExec.seedA} vs ${medExec.seedB}).`,
               whyItChanged:
                 medExec.medComparisonMode === 'dist'
-                  ? 'Gaussian noise allows unbounded tail spikes whereas Uniform noise caps amplitude strictly at +/- sqrt(3)*sigma.'
-                  : 'Each seed initializes an independent pseudorandom trajectory, producing an inter-realization RMS difference of ' +
-                    medicalData.interRunRms.toFixed(4) +
-                    ' mV even though both belong to the same stochastic process.',
+                  ? 'Even when average power (σ²) matches, Gaussian noise can jump into big rare spikes, whereas Uniform noise stays trapped inside ±√3·σ.'
+                  : `Different seeds generate different moment-by-moment random wiggle (difference = ${medicalData.interRunRms.toFixed(4)} mV), even though their overall histograms look alike.`,
               mathProperty:
-                'First and second moments (mu, sigma^2) alone do not uniquely specify waveform bounds or sample paths; the full probability density function f_X(x) and ensemble realization index govern instantaneous values.',
+                'Total error combines steady shift and random spread: RMSE = √(μ² + σ²). Knowing only mean and variance does not tell you the maximum spike size—you need the distribution shape too.',
               engineeringConclusion:
-                'Sensor uncertainty budgets must separate systematic DC bias (which shifts every sample equally and dominates RMSE when large) from random noise variance and distribution tail behavior.',
+                'Engineers must zero out steady calibration offsets (μ) before worrying about random jitter, and plan for rare large spikes whenever sensor noise is Gaussian.',
+              whatToInvestigateNext:
+                'Try turning on "Correlated Noise (AR1)" or raising DC Offset to +0.30 mV in the controls above to see how steady bias vs. smooth noise drift behaves.',
+              whatEngineerShouldDo:
+                medExec.medOffset !== 0
+                  ? 'Calibrate the sensor back to 0.0 mV offset first to remove steady bias from every sample.'
+                  : 'Compare Gaussian vs. Uniform peak bars above to decide if you need extra headroom against rare Gaussian spikes.',
             }
           : {
               whatChanged:
                 audioExec.audioComparisonMode === 'dist'
-                  ? `Condition A injects ${audioBundle.distA} temporal noise (mu = ${audioExec.audioNoiseMean.toFixed(2)}, sigma = ${audioExec.audioNoiseStd.toFixed(2)}) into "${audioBundle.sourceLabel}" while Condition B injects ${audioBundle.distB} noise with matched theoretical moments.`
+                  ? `Condition A adds ${audioBundle.distA} noise (shift = ${audioExec.audioNoiseMean.toFixed(2)}, spread = ${audioExec.audioNoiseStd.toFixed(2)}) to "${audioBundle.sourceLabel}", while Condition B adds ${audioBundle.distB} noise at the same strength.`
                   : audioExec.audioComparisonMode === 'realization'
-                    ? `Both conditions inject ${audioExec.audioNoiseChoice} noise into "${audioBundle.sourceLabel}" with identical target mean (${audioExec.audioNoiseMean.toFixed(2)}) and std (${audioExec.audioNoiseStd.toFixed(2)}), changing only the PRNG seed (${audioExec.seedA} vs ${audioExec.seedB}).`
-                    : `Condition A injects memoryless white ${audioBundle.distA} noise while Condition B injects temporally correlated AR(1) noise (a = ${audioExec.audioArCoef.toFixed(2)}) at matched marginal variance (${(audioExec.audioNoiseStd * audioExec.audioNoiseStd).toFixed(5)}).`,
+                    ? `Both tracks add ${audioExec.audioNoiseChoice} noise at equal strength (σ = ${audioExec.audioNoiseStd.toFixed(2)}), changing only the random seed (${audioExec.seedA} vs ${audioExec.seedB}).`
+                    : `Condition A adds hiss-like white ${audioBundle.distA} noise, while Condition B adds smooth AR(1) noise (a = ${audioExec.audioArCoef.toFixed(2)}) at the same overall loudness.`,
               whyItChanged:
                 audioExec.audioComparisonMode === 'dist'
-                  ? 'Gaussian noise spreads extreme amplitude spikes into unbounded tails, whereas Uniform noise confines every perturbation strictly to [mu - sqrt(3)*sigma, mu + sqrt(3)*sigma].'
+                  ? 'Gaussian noise produces occasional tall spikes past ±√3·σ, while Uniform noise keeps every sample inside strict bounds.'
                   : audioExec.audioComparisonMode === 'realization'
-                    ? 'Deterministic seeded draws guarantee reproducible results for each seed, while independent seeds yield distinct instantaneous noise waveforms around the same statistical distribution.'
-                    : 'AR(1) filtering concentrates noise energy across adjacent samples (measured lag-1 rho = ' +
-                      audioBundle.condB.lag1Correlation.toFixed(3) +
-                      ' vs white ' +
-                      audioBundle.condA.lag1Correlation.toFixed(3) +
-                      '), coloring its audible timbre and spectrogram floor.',
+                    ? 'A seed acts like a recipe ID: the same seed always plays back the exact same noise, while a new seed creates a fresh random wave with the same loudness.'
+                    : `AR(1) memory ties neighboring samples together (lag-1 link = ${audioBundle.condB.lag1Correlation.toFixed(3)} vs ${audioBundle.condA.lag1Correlation.toFixed(3)}), making the noise sound darker and heavier in low frequencies.`,
               mathProperty:
-                'Total expected additive noise power is E[n^2] = mu^2 + sigma^2, yielding Expected SNR = 10*log10(P_signal / (mu^2 + sigma^2)); finite-N sample mean and unbiased variance fluctuate around (mu, sigma^2) with error scaling as 1/sqrt(N).',
+                'Total added noise power equals μ² + σ², so SNR drops whenever either DC offset μ or noise spread σ grows.',
               engineeringConclusion:
-                'Auditory perception and spectrogram floors respond not only to SNR in dB, but also to temporal correlation and tail distribution: uniform quantization error is strictly bounded, while Gaussian and positive AR(1) noise reshape peak transients and low-frequency hiss.',
+                'Audio quality depends on both loudness (SNR in dB) and noise texture: white noise hisses softly, correlated noise masks bass, and big Gaussian spikes risk speaker clipping.',
+              whatToInvestigateNext:
+                'Switch Comparison Mode to "White vs AR(1) Memory" and listen to both tracks to hear how correlation changes sound color at identical SNR.',
+              whatEngineerShouldDo:
+                'Keep DC mean at 0.0 and lower noise spread σ so speech or musical tones stay cleanly above the background floor.',
             }
       }
       interpretationText={
         appMode === 'medical'
-          ? `With N = ${medExec.medSamples} samples and sigma = ${medExec.medNoiseStd.toFixed(2)} mV, Condition A measured noise variance = ${medicalData.condA.noiseStats.unbiasedVariance.toFixed(4)} mV^2 (RMSE = ${medicalData.condA.rmse.toFixed(4)} mV, SNR = ${medicalData.condA.snrDb.toFixed(2)} dB), while Condition B measured variance = ${medicalData.condB.noiseStats.unbiasedVariance.toFixed(4)} mV^2 (RMSE = ${medicalData.condB.rmse.toFixed(4)} mV). Notice that the observed peak noise deviation in Gaussian mode routinely exceeds the Uniform cap of +/- ${(Math.sqrt(3) * medExec.medNoiseStd).toFixed(3)} mV.`
-          : `Analyzing N = ${audioBundle.condA.cleanSamples.length.toLocaleString()} mono samples (${audioBundle.condA.sampleRate} Hz) of "${audioBundle.sourceLabel}": Condition A achieved sample noise mean = ${audioBundle.condA.noiseStats.sampleMean.toFixed(4)}, unbiased variance = ${audioBundle.condA.noiseStats.unbiasedVariance.toFixed(5)}, and measured SNR = ${formatSnrDb(audioBundle.condA.snrDb)} dB (expected ${formatSnrDb(audioBundle.condA.expectedSnrDb)} dB). Condition B achieved sample mean = ${audioBundle.condB.noiseStats.sampleMean.toFixed(4)}, variance = ${audioBundle.condB.noiseStats.unbiasedVariance.toFixed(5)}, and measured SNR = ${formatSnrDb(audioBundle.condB.snrDb)} dB.`
+          ? `Over ${medExec.medSamples} samples (σ = ${medExec.medNoiseStd.toFixed(2)} mV), Cond A had RMSE = ${medicalData.condA.rmse.toFixed(4)} mV (SNR ${medicalData.condA.snrDb.toFixed(1)} dB) and Cond B had RMSE = ${medicalData.condB.rmse.toFixed(4)} mV (SNR ${medicalData.condB.snrDb.toFixed(1)} dB). Notice how Gaussian noise can exceed the Uniform cap of ±${(Math.sqrt(3) * medExec.medNoiseStd).toFixed(3)} mV.`
+          : `Across ${audioBundle.condA.cleanSamples.length.toLocaleString()} samples of "${audioBundle.sourceLabel}", Cond A measured SNR = ${formatSnrDb(audioBundle.condA.snrDb)} dB and Cond B measured SNR = ${formatSnrDb(audioBundle.condB.snrDb)} dB.`
       }
-      directAnswerText={`Gaussian and uniform signals with matched mean (${thExec.thMean.toFixed(2)}) and variance (${thExec.thVariance.toFixed(2)}) differ in probability density shape and tail support: Gaussian noise concentrates near the mean with unbounded tails, while Uniform noise spreads density flatly over [mu - sqrt(3)*sigma, mu + sqrt(3)*sigma]. Two realizations from the same distribution produce distinct waveforms (measured sample-by-sample RMS difference = ${theoreticalData.realizationRmsDiff.toFixed(3)}) because a distribution specifies the ensemble probability law rather than a deterministic sample sequence.`}
+      directAnswerText={`Two random signals can share the exact same mean (${thExec.thMean.toFixed(2)}) and variance (${thExec.thVariance.toFixed(2)}) yet act very differently: Gaussian noise packs near the middle with occasional huge spikes, while Uniform noise stays strictly flat inside ±√3·σ. Running two different seeds creates two unique waveforms (RMS difference = ${theoreticalData.realizationRmsDiff.toFixed(3)}) that still follow the same overall rule.`}
     />
   );
 };

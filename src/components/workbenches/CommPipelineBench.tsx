@@ -1,6 +1,12 @@
 import React, { useState } from 'react';
 import { ArrowRight, CheckCircle2, Cpu, Radio, XCircle } from 'lucide-react';
 import { ModulationScheme, theoreticalBerAwgn, theoreticalSerAwgn } from '../../dsp';
+import { MathFormula } from '../engineering/MathFormula';
+import {
+  ChallengeAction,
+  ChallengeMetricSnapshot,
+  EngineeringChallengeCard,
+} from './EngineeringChallengeCard';
 
 interface CommPipelineBenchProps {
   mode: 'comm' | 'image' | 'video';
@@ -14,13 +20,12 @@ interface CommPipelineBenchProps {
   evmPctB: number;
   berSummaryA: string;
   berSummaryB: string;
-  // Sample bits for interactive stage inspection (comm mode)
   txBitsSample?: number[];
   rxBitsSampleA?: number[];
   rxBitsSampleB?: number[];
-  // Media PSNR info when in image/video mode
   mediaQualitySummaryA?: string;
   mediaQualitySummaryB?: string;
+  onApplyChallengePatch?: (patch: Record<string, unknown>) => void;
 }
 
 type LinkStage = 'source' | 'modulator' | 'channel' | 'demod' | 'recovery';
@@ -53,6 +58,7 @@ export const CommPipelineBench: React.FC<CommPipelineBenchProps> = ({
   rxBitsSampleB = [],
   mediaQualitySummaryA,
   mediaQualitySummaryB,
+  onApplyChallengePatch,
 }) => {
   const [activeStage, setActiveStage] = useState<LinkStage>('channel');
   const [inspectCond, setInspectCond] = useState<'A' | 'B'>('B');
@@ -67,8 +73,8 @@ export const CommPipelineBench: React.FC<CommPipelineBenchProps> = ({
     {
       id: 'source',
       num: '01',
-      title: mode === 'comm' ? 'Binary Source' : mode === 'image' ? 'RGB Pixel Bits' : 'Frame Bitstream',
-      subtitle: mode === 'comm' ? 'Seeded {0, 1}' : '24 bits / pixel',
+      title: mode === 'comm' ? '1s & 0s Source' : mode === 'image' ? 'Image Pixel Bits' : 'Video Bits',
+      subtitle: mode === 'comm' ? 'Random bits' : '24 bits / pixel',
     },
     {
       id: 'modulator',
@@ -79,27 +85,89 @@ export const CommPipelineBench: React.FC<CommPipelineBenchProps> = ({
     {
       id: 'channel',
       num: '03',
-      title: 'AWGN Channel',
+      title: 'Noisy Channel',
       subtitle: `${snrA.toFixed(1)} vs ${snrB.toFixed(1)} dB`,
     },
     {
       id: 'demod',
       num: '04',
-      title: 'ML Slicer',
+      title: 'Receiver Slicer',
       subtitle: `EVM ${evmPctA.toFixed(1)}% vs ${evmPctB.toFixed(1)}%`,
     },
     {
       id: 'recovery',
       num: '05',
-      title: mode === 'comm' ? 'Recovered Bits' : 'Reconstructed Media',
-      subtitle: mode === 'comm' ? 'XOR Error Audit' : 'MSE / PSNR Output',
+      title: mode === 'comm' ? 'Recovered Bits' : 'Rebuilt Picture',
+      subtitle: mode === 'comm' ? 'Check errors' : 'Clarity / PSNR',
     },
   ];
 
-  // Live BPSK vs Gray-QPSK comparative metrics at active SNR
   const thBerAtSnr = theoreticalBerAwgn(activeSnr);
   const bpskSer = theoreticalSerAwgn('bpsk', activeSnr);
   const qpskSer = theoreticalSerAwgn('qpsk', activeSnr);
+
+  const liveMetrics: ChallengeMetricSnapshot[] =
+    mode === 'comm'
+      ? [
+          { label: 'Cond A BER', value: berSummaryA },
+          { label: 'Cond B BER', value: berSummaryB },
+          { label: 'Cond B EVM', value: `${evmPctB.toFixed(1)}%` },
+        ]
+      : [
+          {
+            label: 'Cond A Output',
+            value: mediaQualitySummaryA ?? berSummaryA,
+          },
+          {
+            label: 'Cond B Output',
+            value: mediaQualitySummaryB ?? berSummaryB,
+          },
+          {
+            label: 'Cond B SNR',
+            value: `${snrB.toFixed(1)} dB`,
+          },
+        ];
+
+  const challengeSolutions: ChallengeAction[] =
+    mode === 'comm'
+      ? [
+          {
+            id: 'boost-snr',
+            label: '1. Raise Cond B SNR to 7.5 dB',
+            onApply: () => onApplyChallengePatch?.({ snrB: 7.5 }),
+            explanation:
+              'Raising signal strength per bit from 1.5 dB to 7.5 dB pushes noise far inside the decision boundary, cutting bit errors by more than 100×.',
+          },
+          {
+            id: 'compare-mod',
+            label: '2. Compare BPSK vs. Gray-QPSK at 7.5 dB',
+            onApply: () =>
+              onApplyChallengePatch?.({
+                modulationA: 'bpsk',
+                modulationB: 'qpsk',
+                snrA: 7.5,
+                snrB: 7.5,
+              }),
+            explanation:
+              'With Gray coding at matched Eb/N0, QPSK matches BPSK bit error rate while sending 2× as many bits per symbol!',
+          },
+        ]
+      : [
+          {
+            id: 'media-boost-snr',
+            label: '1. Raise Channel SNR to 8.5 dB',
+            onApply: () => onApplyChallengePatch?.({ snrB: 8.5 }),
+            explanation:
+              'Pushing SNR to 8.5 dB cuts bit error probability below 10⁻⁴, stopping random bright/dark RGB speckles caused by MSB bit flips.',
+          },
+          {
+            id: 'media-test-qpsk',
+            label: '2. Test Gray-QPSK at 8.5 dB',
+            onApply: () => onApplyChallengePatch?.({ modulationB: 'qpsk', snrB: 8.5 }),
+            explanation:
+              'Gray-QPSK doubles transmission speed (2 bits/symbol) and preserves nearly identical image PSNR at the same Eb/N0.',
+          },
+        ];
 
   return (
     <section
@@ -110,7 +178,7 @@ export const CommPipelineBench: React.FC<CommPipelineBenchProps> = ({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2 text-xs font-semibold text-sky-300">
           <Radio className="w-4 h-4 shrink-0" aria-hidden="true" />
-          <span>Interactive End-to-End Transceiver &amp; Error-Mechanism Inspector</span>
+          <span>C. Understand the System: End-to-End Digital Transmission Chain</span>
         </div>
 
         <div className="inline-flex items-center gap-1 p-0.5 bg-[#070B14] border border-slate-800 rounded-md">
@@ -123,7 +191,7 @@ export const CommPipelineBench: React.FC<CommPipelineBenchProps> = ({
                 : 'text-slate-400 hover:text-slate-200'
             }`}
           >
-            Inspect Cond A ({modulationA.toUpperCase()} {snrA.toFixed(1)} dB)
+            Inspect A ({modulationA.toUpperCase()} {snrA.toFixed(1)} dB)
           </button>
           <button
             type="button"
@@ -134,7 +202,7 @@ export const CommPipelineBench: React.FC<CommPipelineBenchProps> = ({
                 : 'text-slate-400 hover:text-slate-200'
             }`}
           >
-            Inspect Cond B ({modulationB.toUpperCase()} {snrB.toFixed(1)} dB)
+            Inspect B ({modulationB.toUpperCase()} {snrB.toFixed(1)} dB)
           </button>
         </div>
       </div>
@@ -155,7 +223,7 @@ export const CommPipelineBench: React.FC<CommPipelineBenchProps> = ({
                 }`}
               >
                 <div className="flex items-center justify-between text-[11px] font-mono text-sky-400">
-                  <span>Stage {st.num}</span>
+                  <span>Step {st.num}</span>
                   <Cpu className="w-3 h-3 text-slate-500" aria-hidden="true" />
                 </div>
                 <div className="text-xs font-semibold mt-0.5 truncate">{st.title}</div>
@@ -178,7 +246,10 @@ export const CommPipelineBench: React.FC<CommPipelineBenchProps> = ({
         {activeStage === 'source' && (
           <div className="space-y-2.5 text-xs">
             <div className="font-semibold text-slate-100">
-              Stage 01 · {mode === 'comm' ? 'Binary Bitstream Source (First 24 Bits)' : '24-bpp RGB MSB Bit-Plane Sensitivity'}
+              Step 01 ·{' '}
+              {mode === 'comm'
+                ? 'Bits Ready to Send (First 24 Bits)'
+                : 'Why High Bits (MSB) Matter Most in Pictures'}
             </div>
             {mode === 'comm' ? (
               <div className="flex flex-wrap gap-1.5 font-mono">
@@ -211,8 +282,8 @@ export const CommPipelineBench: React.FC<CommPipelineBenchProps> = ({
             )}
             <p className="text-slate-400">
               {mode === 'comm'
-                ? 'Deterministic seeded bits feed the baseband symbol mapper; custom bit prefixes appear at the start of the frame.'
-                : 'Uncoded 8-bit RGB channels obey E[MSE] = 21,845 · P_b: flipping b7 shifts pixel brightness by ±128 levels, dominating visible speckles.'}
+                ? 'We send known 1s and 0s so we can count every mistake the noisy channel makes at the end.'
+                : 'Flipping the top bit (b7) jumps pixel brightness by ±128 levels, making harsh colored speckles across the photo or video.'}
             </p>
           </div>
         )}
@@ -220,20 +291,22 @@ export const CommPipelineBench: React.FC<CommPipelineBenchProps> = ({
         {activeStage === 'modulator' && (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
             <div className="bg-[#070B14] border border-slate-800 rounded p-3 space-y-1">
-              <div className="font-semibold text-cyan-300">Active Mapping ({activeMod.toUpperCase()})</div>
+              <div className="font-semibold text-cyan-300">How Bits Become Symbols ({activeMod.toUpperCase()})</div>
               <p className="text-slate-300 leading-relaxed">
                 {activeMod === 'bpsk'
-                  ? 'BPSK maps 1 bit/symbol: 0 → −1, 1 → +1 along the real In-Phase (I) axis (E_s = E_b = 1).'
-                  : 'Gray-QPSK maps 2 bits/symbol onto (±1, ±1) so adjacent quadrants differ by exactly 1 bit: 00→(−1,−1), 01→(−1,+1), 11→(+1,+1), 10→(+1,−1) with E_s = 2·E_b.'}
+                  ? 'BPSK sends 1 bit per symbol: 0 becomes −1 and 1 becomes +1 on the horizontal line.'
+                  : 'Gray-QPSK sends 2 bits per symbol onto (±1, ±1). Adjacent corners differ by only 1 bit so a small noise push usually flips just 1 bit instead of 2.'}
               </p>
             </div>
             <div className="bg-[#070B14] border border-slate-800 rounded p-3 space-y-1 font-mono tabular-nums">
               <div className="font-sans font-semibold text-amber-300">
-                BPSK vs. Gray-QPSK at E_b/N₀ = {activeSnr.toFixed(1)} dB
+                Compare at <MathFormula tex={`E_b/N_0 = ${activeSnr.toFixed(1)}`} /> dB
               </div>
-              <div className="text-slate-200">Theoretical BER P_b (identical): {thBerAtSnr.toExponential(3)}</div>
+              <div className="text-slate-200">
+                Expected BER <MathFormula tex="P_b" /> (same for both): {thBerAtSnr.toExponential(3)}
+              </div>
               <div className="text-slate-300">
-                BPSK SER: {bpskSer.toExponential(3)} · QPSK SER: {qpskSer.toExponential(3)} (2 bits/sym)
+                BPSK symbol err: {bpskSer.toExponential(3)} · QPSK symbol err: {qpskSer.toExponential(3)}
               </div>
             </div>
           </div>
@@ -242,29 +315,35 @@ export const CommPipelineBench: React.FC<CommPipelineBenchProps> = ({
         {activeStage === 'channel' && (
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
             <div className="bg-[#070B14] border border-slate-800 rounded p-3 space-y-1">
-              <div className="text-slate-400">Condition {inspectCond} E_b/N₀</div>
+              <div className="text-slate-400">
+                Condition {inspectCond} <MathFormula tex="E_b/N_0" />
+              </div>
               <div className="text-lg font-mono font-bold tabular-nums text-sky-300">
                 {activeSnr.toFixed(1)} dB
               </div>
               <div className="text-[11px] font-mono text-slate-400">
-                Linear ratio = {Math.pow(10, activeSnr / 10).toFixed(2)}×
+                Power ratio = {Math.pow(10, activeSnr / 10).toFixed(2)}×
               </div>
             </div>
             <div className="bg-[#070B14] border border-slate-800 rounded p-3 space-y-1">
-              <div className="text-slate-400">Noise Variance σ² = N₀/2</div>
+              <div className="text-slate-400">
+                Noise Power <MathFormula tex="\sigma^2 = N_0/2" />
+              </div>
               <div className="text-lg font-mono font-bold tabular-nums text-amber-300">
                 {activeNoiseVar.toFixed(4)}
               </div>
               <div className="text-[11px] font-mono text-slate-400">
-                Std Dev σ = {Math.sqrt(activeNoiseVar).toFixed(4)}
+                Noise spread σ = {Math.sqrt(activeNoiseVar).toFixed(4)}
               </div>
             </div>
             <div className="bg-[#070B14] border border-slate-800 rounded p-3 space-y-1">
-              <div className="text-slate-400">Theoretical Q(√(2E_b/N₀))</div>
+              <div className="text-slate-400">
+                Expected BER <MathFormula tex="Q(\sqrt{2E_b/N_0})" />
+              </div>
               <div className="text-lg font-mono font-bold tabular-nums text-emerald-300">
                 {thBerAtSnr.toExponential(2)}
               </div>
-              <div className="text-[11px] text-slate-400">Uncoded memoryless AWGN</div>
+              <div className="text-[11px] text-slate-400">Uncoded link (no error-correction code)</div>
             </div>
           </div>
         )}
@@ -272,15 +351,15 @@ export const CommPipelineBench: React.FC<CommPipelineBenchProps> = ({
         {activeStage === 'demod' && (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
             <div className="bg-[#070B14] border border-slate-800 rounded p-3 space-y-1">
-              <div className="text-slate-300 font-semibold">Hard-Decision Maximum Likelihood Slicer</div>
+              <div className="text-slate-300 font-semibold">How the Receiver Guesses Bits</div>
               <p className="text-slate-400 leading-relaxed">
                 {activeMod === 'bpsk'
-                  ? 'Decides bit 1 if Re{r} ≥ 0, else 0. Any AWGN realization more negative than −1 flips a transmitted +1 across the I = 0 axis.'
-                  : 'Decides I-bit from sign(Re{r}) and Q-bit from sign(Im{r}) independently. Gray coding ensures a single boundary crossing flips only 1 of the 2 bits.'}
+                  ? 'If the received signal is above 0, it picks 1; below 0, it picks 0. If random noise pushes +1 past 0, a bit flips!'
+                  : 'It checks the sign of I and Q separately. Crossing one axis only flips 1 of the 2 bits thanks to Gray coding.'}
               </p>
             </div>
             <div className="bg-[#070B14] border border-slate-800 rounded p-3 space-y-1 font-mono tabular-nums">
-              <div className="font-sans font-semibold text-cyan-300">Constellation Distortion Readout</div>
+              <div className="font-sans font-semibold text-cyan-300">Constellation Blur (EVM)</div>
               <div className="text-base font-bold text-slate-100">
                 Cond {inspectCond} RMS EVM = {activeEvm.toFixed(2)}%
               </div>
@@ -297,10 +376,10 @@ export const CommPipelineBench: React.FC<CommPipelineBenchProps> = ({
               <>
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="font-semibold text-slate-100">
-                    Stage 05 · Transmitted vs. Recovered Bits (First 24 Bits · Cond {inspectCond})
+                    Step 05 · Sent vs. Received Bits (First 24 Bits · Cond {inspectCond})
                   </span>
                   <span className="font-mono text-slate-400">
-                    Green = match · Rose = AWGN bit error
+                    Green = correct · Red = bit flipped by noise
                   </span>
                 </div>
                 <div className="flex flex-wrap gap-1.5 font-mono">
@@ -310,7 +389,7 @@ export const CommPipelineBench: React.FC<CommPipelineBenchProps> = ({
                     return (
                       <div
                         key={idx}
-                        title={`Bit #${idx}: TX=${txBit}, RX=${rxBit}`}
+                        title={`Bit #${idx}: Sent=${txBit}, Got=${rxBit}`}
                         className={`px-1.5 py-1 rounded border text-center min-w-[30px] ${
                           err
                             ? 'bg-rose-950/40 border-rose-500/70 text-rose-200'
@@ -333,11 +412,11 @@ export const CommPipelineBench: React.FC<CommPipelineBenchProps> = ({
             ) : (
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 font-mono tabular-nums">
                 <div className="bg-[#070B14] border border-cyan-500/35 rounded p-3">
-                  <div className="font-sans font-semibold text-cyan-300">Condition A Reconstruction</div>
+                  <div className="font-sans font-semibold text-cyan-300">Condition A Result</div>
                   <div className="text-slate-100 mt-1">{mediaQualitySummaryA ?? berSummaryA}</div>
                 </div>
                 <div className="bg-[#070B14] border border-amber-500/35 rounded p-3">
-                  <div className="font-sans font-semibold text-amber-300">Condition B Reconstruction</div>
+                  <div className="font-sans font-semibold text-amber-300">Condition B Result</div>
                   <div className="text-slate-100 mt-1">{mediaQualitySummaryB ?? berSummaryB}</div>
                 </div>
               </div>
@@ -345,6 +424,50 @@ export const CommPipelineBench: React.FC<CommPipelineBenchProps> = ({
           </div>
         )}
       </div>
+
+      {/* Part F: Engineering Challenge */}
+      {onApplyChallengePatch && (
+        <EngineeringChallengeCard
+          testId="inv5-challenge-card"
+          accentColor="sky"
+          title={
+            mode === 'comm'
+              ? 'Fix a Failing QPSK Link Dropping Too Many Bits'
+              : mode === 'image'
+                ? 'Remove Harsh RGB Noise Speckles on an Image Link'
+                : 'Stabilize Flickering Video Frames Over a Weak Channel'
+          }
+          problemStory={
+            mode === 'comm'
+              ? 'Condition B runs Gray-QPSK at only 1.5 dB Eb/N0. Heavy noise blurs the four clusters together and causes dozens of bit errors.'
+              : 'At 2.0 dB SNR, uncoded channel errors flip high RGB pixel bits (b7/b6), filling the picture with distracting bright/dark sparkles.'
+          }
+          goalText={
+            mode === 'comm'
+              ? 'Drop BER below 10⁻³ and see how BPSK and Gray-QPSK compare at the same bit energy.'
+              : 'Raise SNR to recover crisp pixel colors (> 30 dB PSNR).'
+          }
+          onLoadProblem={() =>
+            onApplyChallengePatch(
+              mode === 'comm'
+                ? {
+                    modulationA: 'bpsk',
+                    modulationB: 'qpsk',
+                    snrA: 7.5,
+                    snrB: 1.5,
+                  }
+                : {
+                    modulationA: 'bpsk',
+                    modulationB: 'qpsk',
+                    snrA: 9.0,
+                    snrB: 2.0,
+                  },
+            )
+          }
+          solutions={challengeSolutions}
+          liveMetrics={liveMetrics}
+        />
+      )}
     </section>
   );
 };

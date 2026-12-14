@@ -2189,16 +2189,22 @@ export const Investigator05: React.FC<Props> = ({
         conditionBLabel: `Cond B (${commExec.modulationB.toUpperCase()} ${commExec.snrB.toFixed(1)} dB)`,
         numericalRows: rows,
         comparisonAnalysis: {
-          whatChanged: `Condition A operates ${commExec.modulationA.toUpperCase()} at Eb/N0 = ${commExec.snrA.toFixed(1)} dB (${a.bitErrors} bit errors, ${a.symbolErrors} symbol errors), while Condition B operates ${commExec.modulationB.toUpperCase()} at Eb/N0 = ${commExec.snrB.toFixed(1)} dB (${b.bitErrors} bit errors, ${b.symbolErrors} symbol errors).`,
+          whatChanged: `Condition A uses ${commExec.modulationA.toUpperCase()} at Eb/N0 = ${commExec.snrA.toFixed(1)} dB (${a.bitErrors} bit errors, ${a.symbolErrors} symbol errors), while Condition B uses ${commExec.modulationB.toUpperCase()} at Eb/N0 = ${commExec.snrB.toFixed(1)} dB (${b.bitErrors} bit errors, ${b.symbolErrors} symbol errors).`,
           whyItChanged:
-            'Lowering Eb/N0 increases Gaussian channel noise variance N0/2 relative to normalized bit energy Eb = 1, broadening constellation clusters across zero decision thresholds. Switching from BPSK to Gray-QPSK doubles symbol energy Es = 2·Eb and spectral efficiency (2 bits/symbol) while keeping per-bit noise tolerance identical at fixed Eb/N0.',
+            'Lowering Eb/N0 increases channel noise power N0/2 relative to bit strength, spreading constellation dots across zero decision lines so bits flip. Gray-QPSK sends 2 bits per symbol using double symbol energy Es = 2·Eb, keeping each bit equally safe at the same Eb/N0.',
           mathProperty:
-            'Both coherent BPSK and Gray-coded QPSK share bit error probability P_b = Q(sqrt(2·Eb/N0)); QPSK symbol error probability satisfies P_s = 1 - (1 - P_b)^2 ≈ 2·P_b because either the I or Q orthogonal axis can cross zero.',
+            'Both BPSK and Gray-QPSK share the bit-error formula P_b = Q(√(2·Eb/N0)). For QPSK, symbol errors occur roughly twice as often (P_s ≈ 2·P_b) because either the I or Q axis can cross zero.',
           engineeringConclusion:
-            'At fixed Eb/N0, Gray-coded QPSK doubles data throughput without sacrificing BER; meanwhile, maintaining target link reliability requires sizing SNR along the steep BER waterfall rather than assuming zero errors in short frames.',
+            'Gray-QPSK doubles data speed at the same bit energy without hurting BER. Engineers must keep enough SNR margin on the steep waterfall curve rather than trusting zero errors in a short test.',
+          whatToInvestigateNext:
+            'Set both Condition A (BPSK) and Condition B (QPSK) to the same SNR (such as 5.0 dB) to verify that bit error rates match while QPSK carries 2× bits per symbol.',
+          whatEngineerShouldDo:
+            b.bitErrors > 20
+              ? 'Raise channel SNR (above 7 dB for uncoded links) or add error-correction coding (FEC) in a real radio link to lower bit errors.'
+              : 'Use Gray-QPSK when bandwidth is tight since it doubles bit rate at identical Eb/N0.',
         },
-        interpretationText: `Across ${a.numBits.toLocaleString()} bits, Condition A (${commExec.modulationA.toUpperCase()}, ${commExec.snrA.toFixed(1)} dB) produced ${formatObservedBer(a.bitErrors, a.numBits, a.theoreticalBer)} and SER = ${a.empiricalSer.toExponential(2)}. Condition B (${commExec.modulationB.toUpperCase()}, ${commExec.snrB.toFixed(1)} dB) produced ${formatObservedBer(b.bitErrors, b.numBits, b.theoreticalBer)} and SER = ${b.empiricalSer.toExponential(2)}. Any zero-error observation represents an empirical upper bound (< 1/N), not zero true channel error probability.`,
-        directAnswerText: `Random AWGN noise degrades digital transmission exponentially as SNR decreases: moving between ${commExec.snrA.toFixed(1)} dB and ${commExec.snrB.toFixed(1)} dB changes per-dimension noise variance N0/2 from ${a.noiseVariancePerDim.toFixed(4)} to ${b.noiseVariancePerDim.toFixed(4)}, driving Constellation RMS EVM from ${a.constellationStats.rmsEvmPct.toFixed(1)}% to ${b.constellationStats.rmsEvmPct.toFixed(1)}% and bit errors from ${a.bitErrors} to ${b.bitErrors}. Gray-coded QPSK achieves the same BER curve as BPSK per bit while transmitting twice the bit rate per symbol.`,
+        interpretationText: `Over ${a.numBits.toLocaleString()} bits, Cond A (${commExec.modulationA.toUpperCase()}, ${commExec.snrA.toFixed(1)} dB) gave ${formatObservedBer(a.bitErrors, a.numBits, a.theoreticalBer)} and Cond B (${commExec.modulationB.toUpperCase()}, ${commExec.snrB.toFixed(1)} dB) gave ${formatObservedBer(b.bitErrors, b.numBits, b.theoreticalBer)}. Seeing zero errors in a short clip just means error rate is below 1/N, not literally zero.`,
+        directAnswerText: `Channel noise flips digital bits exponentially faster as SNR drops: moving from ${commExec.snrA.toFixed(1)} dB to ${commExec.snrB.toFixed(1)} dB changes noise power from ${a.noiseVariancePerDim.toFixed(4)} to ${b.noiseVariancePerDim.toFixed(4)}, constellation blur (EVM) from ${a.constellationStats.rmsEvmPct.toFixed(1)}% to ${b.constellationStats.rmsEvmPct.toFixed(1)}%, and bit errors from ${a.bitErrors} to ${b.bitErrors}. Gray-QPSK matches BPSK bit error rate while sending twice the bits per symbol.`,
         appBanner: commCtrl.isDirty ? (
           <PendingResultsBanner
             runNumber={commCtrl.runNumber}
@@ -2277,16 +2283,22 @@ export const Investigator05: React.FC<Props> = ({
         conditionBLabel: imageBundle.labelB,
         numericalRows: rows,
         comparisonAnalysis: {
-          whatChanged: `${imageBundle.labelA} transmitted ${a.comm.totalBits.toLocaleString()} RGB pixel bits with ${a.comm.bitErrors} bit errors (PSNR = ${formatPsnrDb(a.quality.psnrDb)} dB), whereas ${imageBundle.labelB} suffered ${b.comm.bitErrors} bit errors (PSNR = ${formatPsnrDb(b.quality.psnrDb)} dB).`,
+          whatChanged: `${imageBundle.labelA} sent ${a.comm.totalBits.toLocaleString()} RGB pixel bits with ${a.comm.bitErrors} bit errors (PSNR = ${formatPsnrDb(a.quality.psnrDb)} dB), while ${imageBundle.labelB} had ${b.comm.bitErrors} bit errors (PSNR = ${formatPsnrDb(b.quality.psnrDb)} dB).`,
           whyItChanged:
-            'Because pixel channels are encoded MSB-first (bit weights 128, 64, ..., 1), each bit error creates an impulsive jump whose severity depends on bit position. Even moderate BER (~1–3%) causes conspicuous salt-and-pepper RGB color speckles when MSBs flip.',
+            'Each color byte sends its biggest bit (worth 128 levels) first down to its smallest bit (worth 1). When noise flips high bits, bright and dark RGB dots speckle across the picture.',
           mathProperty:
-            'Unprotected raw PCM byte transmission maps uniform bit errors at BER P_b onto binary place values 2^7..2^0, yielding expected channel MSE ≈ P_b * sum(2^(2k)) = P_b * 21,845 — heavily amplified compared to smooth additive pixel noise.',
+            'Uncoded 8-bit color errors amplify MSE sharply by E[MSE] ≈ 21,845 · P_b, making bit flips far harsher visually than smooth analog grain at the same average energy.',
           engineeringConclusion:
-            'Real image links rely on source coding (entropy reduction) plus Forward Error Correction (FEC) on header and MSB bit-planes so channel BER below 10^-5 prevents severe impulsive pixel distortion.',
+            'Real wireless image links protect important header and MSB bits with Error-Correcting Codes (FEC) and keep BER below 10⁻⁵ so pictures arrive clean.',
+          whatToInvestigateNext:
+            'Turn on the 4× difference image view or change SNR between 3 dB and 9 dB to watch how quickly high-bit speckles vanish.',
+          whatEngineerShouldDo:
+            b.quality.psnrDb < 26
+              ? 'Raise channel SNR (≥ 8 dB for uncoded links) so MSB color speckles drop below visible annoyance.'
+              : 'Compare BPSK vs. Gray-QPSK at this SNR to see that QPSK sends the image twice as fast with nearly identical PSNR.',
         },
-        interpretationText: `On "${imageBundle.sourceLabel}" (${imageBundle.width}×${imageBundle.height} px), Condition A recorded ${a.corruptedPixels.toLocaleString()} corrupted pixels (MSE = ${a.quality.mse.toFixed(2)}, PSNR = ${formatPsnrDb(a.quality.psnrDb)} dB) and Condition B recorded ${b.corruptedPixels.toLocaleString()} corrupted pixels (MSE = ${b.quality.mse.toFixed(2)}, PSNR = ${formatPsnrDb(b.quality.psnrDb)} dB).`,
-        directAnswerText: `In uncoded digital image transmission over AWGN, lowering channel SNR from ${imageBundle.params.snrA.toFixed(1)} dB to ${imageBundle.params.snrB.toFixed(1)} dB increases bit flips across MSB pixel bits, dropping reconstructed PSNR from ${formatPsnrDb(a.quality.psnrDb)} dB to ${formatPsnrDb(b.quality.psnrDb)} dB and producing ${b.corruptedPixels.toLocaleString()} visually corrupted pixels in the difference map.`,
+        interpretationText: `On "${imageBundle.sourceLabel}" (${imageBundle.width}×${imageBundle.height} px), Cond A had ${a.corruptedPixels.toLocaleString()} corrupted pixels (PSNR = ${formatPsnrDb(a.quality.psnrDb)} dB) and Cond B had ${b.corruptedPixels.toLocaleString()} corrupted pixels (PSNR = ${formatPsnrDb(b.quality.psnrDb)} dB).`,
+        directAnswerText: `In uncoded digital image links, dropping SNR from ${imageBundle.params.snrA.toFixed(1)} dB to ${imageBundle.params.snrB.toFixed(1)} dB flips high pixel bits, dropping PSNR from ${formatPsnrDb(a.quality.psnrDb)} dB to ${formatPsnrDb(b.quality.psnrDb)} dB and creating ${b.corruptedPixels.toLocaleString()} speckled pixels.`,
         appBanner: imgCtrl.isDirty ? (
           <PendingResultsBanner
             runNumber={imgCtrl.runNumber}
@@ -2347,16 +2359,22 @@ export const Investigator05: React.FC<Props> = ({
       conditionBLabel: videoBundle.labelB,
       numericalRows: rows,
       comparisonAnalysis: {
-        whatChanged: `${videoBundle.labelA} delivered ${a.txFrames.length} video frames with ${a.totalBitErrors.toLocaleString()} bit errors (mean PSNR = ${formatPsnrDb(a.meanPsnrDb)} dB), whereas ${videoBundle.labelB} suffered ${b.totalBitErrors.toLocaleString()} bit errors (mean PSNR = ${formatPsnrDb(b.meanPsnrDb)} dB).`,
+        whatChanged: `${videoBundle.labelA} sent ${a.txFrames.length} frames with ${a.totalBitErrors.toLocaleString()} bit errors (avg PSNR = ${formatPsnrDb(a.meanPsnrDb)} dB), while ${videoBundle.labelB} had ${b.totalBitErrors.toLocaleString()} bit errors (avg PSNR = ${formatPsnrDb(b.meanPsnrDb)} dB).`,
         whyItChanged:
-          'Each video frame is serialized into MSB-first RGB pixel bitstreams and modulated independently through seeded AWGN (seed + frameIndex * 97), so temporal frame-to-frame quality fluctuates around the channel BER expectation.',
+          'Each video frame sends raw RGB pixel bits separately through random AWGN noise, so frame clarity wobbles slightly around the channel error rate from frame to frame.',
         mathProperty:
-          'Because frames are transmitted independently without inter-frame motion compensation, frame PSNR variance reflects random MSB bit-flip placement rather than temporal error propagation.',
+          'Sending each frame on its own keeps bit errors localized to single frames instead of freezing or smearing later video frames.',
         engineeringConclusion:
-          'Streaming compressed video (H.264/VP9) over wireless channels is even more fragile than raw frames because single bitstream header errors can corrupt entire groups of pictures unless protected by FEC and retransmission.',
+          'Compressed video streams (like H.264) need strong FEC and packet recovery because even one corrupted frame header can break many frames in a row.',
+        whatToInvestigateNext:
+          'Step through the video frames or compare Min vs. Max frame PSNR to see how random noise bursts vary over time.',
+        whatEngineerShouldDo:
+          b.meanPsnrDb < 28
+            ? 'Increase Cond B SNR to ≥ 8 dB so frame-to-frame RGB sparkles disappear across playback.'
+            : 'Notice how Gray-QPSK doubles video throughput at the same Eb/N0 once SNR clears ~8 dB.',
       },
-      interpretationText: `Across ${a.txFrames.length} frames (${a.totalBits.toLocaleString()} bits total) of "${videoBundle.sourceLabel}", Condition A achieved aggregate BER = ${formatObservedBer(a.totalBitErrors, a.totalBits, a.theoreticalBer)} and mean PSNR = ${formatPsnrDb(a.meanPsnrDb)} dB, while Condition B experienced ${formatObservedBer(b.totalBitErrors, b.totalBits, b.theoreticalBer)} and mean PSNR = ${formatPsnrDb(b.meanPsnrDb)} dB.`,
-      directAnswerText: `Under simulated AWGN, reducing SNR across a multi-frame video sequence increases per-frame BER and depresses frame PSNR across the entire playback timeline: Condition A maintained ${formatPsnrDb(a.meanPsnrDb)} dB mean PSNR while Condition B dropped to ${formatPsnrDb(b.meanPsnrDb)} dB with visible transient RGB speckle artifacts across frames.`,
+      interpretationText: `Across ${a.txFrames.length} frames of "${videoBundle.sourceLabel}", Cond A averaged ${formatPsnrDb(a.meanPsnrDb)} dB PSNR and Cond B averaged ${formatPsnrDb(b.meanPsnrDb)} dB PSNR.`,
+      directAnswerText: `Lowering SNR across a video stream raises bit errors on every frame: Cond A held ${formatPsnrDb(a.meanPsnrDb)} dB average PSNR while Cond B dropped to ${formatPsnrDb(b.meanPsnrDb)} dB with flashing RGB pixel speckles.`,
       appBanner: vidCtrl.isDirty ? (
         <PendingResultsBanner
           runNumber={vidCtrl.runNumber}
@@ -2432,6 +2450,7 @@ export const Investigator05: React.FC<Props> = ({
   const handleApplyAdjustment = useCallback(
     (adj: ProposedAdjustment) => {
       if (appMode === 'comm') {
+        pendingCommScenarioRef.current = true;
         commCtrl.updateDraft({ presetId: 'custom', ...(adj.patch as Partial<Inv5CommParams>) });
         return;
       }
@@ -2448,20 +2467,40 @@ export const Investigator05: React.FC<Props> = ({
     [appMode, commCtrl, imgDraft, imgCtrl, executeImageLab, vidDraft, vidCtrl, executeVideoLab],
   );
 
+  const handleApplyChallengePatch = useCallback(
+    (patch: Record<string, unknown>) => {
+      if (appMode === 'comm') {
+        pendingCommScenarioRef.current = true;
+        commCtrl.updateDraft({ presetId: 'custom', ...(patch as Partial<Inv5CommParams>) });
+        return;
+      }
+      if (appMode === 'image') {
+        const next = { ...imgDraft, presetId: 'custom', ...(patch as Partial<Inv5ImageParams>) };
+        imgCtrl.updateDraft(next);
+        void executeImageLab(next);
+        return;
+      }
+      const next = { ...vidDraft, presetId: 'custom', ...(patch as Partial<Inv5VideoParams>) };
+      vidCtrl.updateDraft(next);
+      void executeVideoLab(next);
+    },
+    [appMode, commCtrl, imgDraft, imgCtrl, executeImageLab, vidDraft, vidCtrl, executeVideoLab],
+  );
+
   const liveEquationBindings: LiveEquationBinding[] = useMemo(() => {
     if (appMode === 'comm') {
       return [
         {
           equationId: 'awgn-noise-cal',
-          liveSummary: `Cond A (${commExec.snrA.toFixed(1)} dB): N0/2=${commSim.condA.noiseVariancePerDim.toFixed(5)} | Cond B (${commExec.snrB.toFixed(1)} dB): N0/2=${commSim.condB.noiseVariancePerDim.toFixed(5)}`,
+          liveSummary: `Cond A (${commExec.snrA.toFixed(1)} dB): noise power N₀/2 = ${commSim.condA.noiseVariancePerDim.toFixed(5)} | Cond B (${commExec.snrB.toFixed(1)} dB): N₀/2 = ${commSim.condB.noiseVariancePerDim.toFixed(5)}.`,
         },
         {
           equationId: 'theoretical-ber',
-          liveSummary: `Cond A: P_b=${commSim.condA.theoreticalBer.toExponential(2)} (${commSim.condA.bitErrors} err) | Cond B: P_b=${commSim.condB.theoreticalBer.toExponential(2)} (${commSim.condB.bitErrors} err)`,
+          liveSummary: `Cond A expected BER = ${commSim.condA.theoreticalBer.toExponential(2)} (${commSim.condA.bitErrors} err) | Cond B = ${commSim.condB.theoreticalBer.toExponential(2)} (${commSim.condB.bitErrors} err).`,
         },
         {
           equationId: 'pcm-image-mse',
-          liveSummary: `Switch to Image/Video tabs to inspect 21,845 * P_b MSB pixel MSE scaling on live payloads.`,
+          liveSummary: `Open the Image or Video tabs to watch E[MSE] ≈ 21,845 · P_b turn flipped MSBs into colored pixel speckles.`,
         },
       ];
     }
@@ -2469,30 +2508,30 @@ export const Investigator05: React.FC<Props> = ({
       return [
         {
           equationId: 'awgn-noise-cal',
-          liveSummary: `Image Cond A (${imageBundle.params.snrA.toFixed(1)} dB, ${imageBundle.params.modulationA.toUpperCase()}) vs Cond B (${imageBundle.params.snrB.toFixed(1)} dB, ${imageBundle.params.modulationB.toUpperCase()})`,
+          liveSummary: `Image Cond A (${imageBundle.params.snrA.toFixed(1)} dB, ${imageBundle.params.modulationA.toUpperCase()}) vs Cond B (${imageBundle.params.snrB.toFixed(1)} dB, ${imageBundle.params.modulationB.toUpperCase()}).`,
         },
         {
           equationId: 'theoretical-ber',
-          liveSummary: `Cond A BER=${formatObservedBer(imageBundle.resA.comm.bitErrors, imageBundle.resA.comm.totalBits, imageBundle.resA.comm.theoreticalBer)} | Cond B BER=${formatObservedBer(imageBundle.resB.comm.bitErrors, imageBundle.resB.comm.totalBits, imageBundle.resB.comm.theoreticalBer)}`,
+          liveSummary: `Cond A BER = ${formatObservedBer(imageBundle.resA.comm.bitErrors, imageBundle.resA.comm.totalBits, imageBundle.resA.comm.theoreticalBer)} | Cond B BER = ${formatObservedBer(imageBundle.resB.comm.bitErrors, imageBundle.resB.comm.totalBits, imageBundle.resB.comm.theoreticalBer)}.`,
         },
         {
           equationId: 'pcm-image-mse',
-          liveSummary: `Cond A MSE=${imageBundle.resA.quality.mse.toFixed(1)} (PSNR=${formatPsnrDb(imageBundle.resA.quality.psnrDb)} dB) | Cond B MSE=${imageBundle.resB.quality.mse.toFixed(1)} (PSNR=${formatPsnrDb(imageBundle.resB.quality.psnrDb)} dB)`,
+          liveSummary: `Cond A MSE = ${imageBundle.resA.quality.mse.toFixed(1)} (PSNR ${formatPsnrDb(imageBundle.resA.quality.psnrDb)} dB) | Cond B MSE = ${imageBundle.resB.quality.mse.toFixed(1)} (PSNR ${formatPsnrDb(imageBundle.resB.quality.psnrDb)} dB).`,
         },
       ];
     }
     return [
       {
         equationId: 'awgn-noise-cal',
-        liveSummary: `Video Cond A (${videoBundle.params.snrA.toFixed(1)} dB) vs Cond B (${videoBundle.params.snrB.toFixed(1)} dB) across ${videoBundle.resA.txFrames.length} frames`,
+        liveSummary: `Video Cond A (${videoBundle.params.snrA.toFixed(1)} dB) vs Cond B (${videoBundle.params.snrB.toFixed(1)} dB) over ${videoBundle.resA.txFrames.length} frames.`,
       },
       {
         equationId: 'theoretical-ber',
-        liveSummary: `Cond A BER=${formatObservedBer(videoBundle.resA.totalBitErrors, videoBundle.resA.totalBits, videoBundle.resA.theoreticalBer)} | Cond B BER=${formatObservedBer(videoBundle.resB.totalBitErrors, videoBundle.resB.totalBits, videoBundle.resB.theoreticalBer)}`,
+        liveSummary: `Cond A BER = ${formatObservedBer(videoBundle.resA.totalBitErrors, videoBundle.resA.totalBits, videoBundle.resA.theoreticalBer)} | Cond B BER = ${formatObservedBer(videoBundle.resB.totalBitErrors, videoBundle.resB.totalBits, videoBundle.resB.theoreticalBer)}.`,
       },
       {
         equationId: 'pcm-image-mse',
-        liveSummary: `Mean Frame PSNR: Cond A=${formatPsnrDb(videoBundle.resA.meanPsnrDb)} dB vs Cond B=${formatPsnrDb(videoBundle.resB.meanPsnrDb)} dB`,
+        liveSummary: `Average Frame PSNR: Cond A = ${formatPsnrDb(videoBundle.resA.meanPsnrDb)} dB vs Cond B = ${formatPsnrDb(videoBundle.resB.meanPsnrDb)} dB.`,
       },
     ];
   }, [appMode, commExec, commSim, imageBundle, videoBundle]);
@@ -2501,30 +2540,30 @@ export const Investigator05: React.FC<Props> = ({
     if (appMode === 'comm') {
       const aWins = commSim.condA.bitErrors <= commSim.condB.bitErrors;
       return {
-        objective: 'Minimize bit error rate while weighing spectral efficiency (1 vs 2 bits/symbol)',
-        winnerLabel: `${aWins ? 'Condition A' : 'Condition B'} achieved equal or lower bit errors (${Math.min(commSim.condA.bitErrors, commSim.condB.bitErrors)} vs ${Math.max(commSim.condA.bitErrors, commSim.condB.bitErrors)} err); note Gray-QPSK transmits 2x bits/symbol at equal Eb/N0 BER.`,
-        supportingMetrics: `Cond A (${commExec.modulationA.toUpperCase()} ${commExec.snrA.toFixed(1)} dB): EVM=${commSim.condA.constellationStats.rmsEvmPct.toFixed(1)}% | Cond B (${commExec.modulationB.toUpperCase()} ${commExec.snrB.toFixed(1)} dB): EVM=${commSim.condB.constellationStats.rmsEvmPct.toFixed(1)}%`,
-        limitations: 'Uncoded baseband simulation assumes ideal phase sync and no FEC coding gain; zero observed errors at high SNR remain bounded by < 1/N.',
-        sensitivityToChange: 'Because Q-function tails decay steeply, even a 2–3 dB SNR drop multiplies BER by an order of magnitude.',
+        objective: 'Keep bit errors rare while getting high speed (1 vs 2 bits per symbol)',
+        winnerLabel: `${aWins ? 'Condition A' : 'Condition B'} had fewer bit errors (${Math.min(commSim.condA.bitErrors, commSim.condB.bitErrors)} vs ${Math.max(commSim.condA.bitErrors, commSim.condB.bitErrors)}); remember Gray-QPSK sends 2× bits per symbol at the same Eb/N0 BER.`,
+        supportingMetrics: `Cond A (${commExec.modulationA.toUpperCase()} ${commExec.snrA.toFixed(1)} dB): blur EVM = ${commSim.condA.constellationStats.rmsEvmPct.toFixed(1)}% | Cond B (${commExec.modulationB.toUpperCase()} ${commExec.snrB.toFixed(1)} dB): EVM = ${commSim.condB.constellationStats.rmsEvmPct.toFixed(1)}%`,
+        limitations: 'Uncoded link test with ideal sync and no error-correction coding (FEC); zero observed errors at high SNR just means < 1/N.',
+        sensitivityToChange: 'Because the BER curve drops steeply, even a 2–3 dB SNR drop multiplies bit errors by 10× or more.',
       };
     }
     if (appMode === 'image') {
       const aWins = imageBundle.resA.quality.psnrDb >= imageBundle.resB.quality.psnrDb;
       return {
-        objective: 'Preserve reconstructed RGB image PSNR across uncoded AWGN bit transmission',
-        winnerLabel: `${aWins ? imageBundle.labelA : imageBundle.labelB} preserved higher perceptual quality (PSNR = ${formatPsnrDb(Math.max(imageBundle.resA.quality.psnrDb, imageBundle.resB.quality.psnrDb))} dB vs ${formatPsnrDb(Math.min(imageBundle.resA.quality.psnrDb, imageBundle.resB.quality.psnrDb))} dB).`,
-        supportingMetrics: `Cond A corrupted=${imageBundle.resA.corruptedPixels} px | Cond B corrupted=${imageBundle.resB.corruptedPixels} px`,
-        limitations: 'Uncoded 24-bpp pixels show isolated RGB speckles rather than catastrophic compressed-stream header failure.',
-        sensitivityToChange: 'MSB bit errors dominate MSE; lowering BER below 10^-4 restores virtually clean RGB reconstruction.',
+        objective: 'Keep reconstructed RGB photos crisp without colored speckles',
+        winnerLabel: `${aWins ? imageBundle.labelA : imageBundle.labelB} kept higher photo clarity (PSNR = ${formatPsnrDb(Math.max(imageBundle.resA.quality.psnrDb, imageBundle.resB.quality.psnrDb))} dB vs ${formatPsnrDb(Math.min(imageBundle.resA.quality.psnrDb, imageBundle.resB.quality.psnrDb))} dB).`,
+        supportingMetrics: `Cond A speckled pixels = ${imageBundle.resA.corruptedPixels} | Cond B speckled pixels = ${imageBundle.resB.corruptedPixels}`,
+        limitations: 'Raw 24-bit pixels show isolated colored specks; compressed JPEG/PNG files would scramble or fail to open if headers broke.',
+        sensitivityToChange: 'High-bit (MSB) flips drive almost all visible speckles; pushing BER below 10⁻⁴ makes the image look clean again.',
       };
     }
     const aWins = videoBundle.resA.meanPsnrDb >= videoBundle.resB.meanPsnrDb;
     return {
-      objective: 'Maintain consistent frame-by-frame video PSNR over AWGN',
-      winnerLabel: `${aWins ? videoBundle.labelA : videoBundle.labelB} sustained higher mean video PSNR (${formatPsnrDb(Math.max(videoBundle.resA.meanPsnrDb, videoBundle.resB.meanPsnrDb))} dB vs ${formatPsnrDb(Math.min(videoBundle.resA.meanPsnrDb, videoBundle.resB.meanPsnrDb))} dB).`,
-      supportingMetrics: `Cond A range=${formatPsnrDb(videoBundle.resA.minPsnrDb)}..${formatPsnrDb(videoBundle.resA.maxPsnrDb)} dB | Cond B range=${formatPsnrDb(videoBundle.resB.minPsnrDb)}..${formatPsnrDb(videoBundle.resB.maxPsnrDb)} dB`,
-      limitations: 'Independent frame transmission isolates channel BER without H.264/VP9 inter-frame error propagation.',
-      sensitivityToChange: 'Moderate SNR drops affect every frame continuously with transient RGB speckles.',
+      objective: 'Keep every video frame steady and clear across the link',
+      winnerLabel: `${aWins ? videoBundle.labelA : videoBundle.labelB} kept higher average video clarity (${formatPsnrDb(Math.max(videoBundle.resA.meanPsnrDb, videoBundle.resB.meanPsnrDb))} dB vs ${formatPsnrDb(Math.min(videoBundle.resA.meanPsnrDb, videoBundle.resB.meanPsnrDb))} dB).`,
+      supportingMetrics: `Cond A range = ${formatPsnrDb(videoBundle.resA.minPsnrDb)}..${formatPsnrDb(videoBundle.resA.maxPsnrDb)} dB | Cond B range = ${formatPsnrDb(videoBundle.resB.minPsnrDb)}..${formatPsnrDb(videoBundle.resB.maxPsnrDb)} dB`,
+      limitations: 'Frames are sent independently without MP4 inter-frame prediction so you can see direct channel BER clearly.',
+      sensitivityToChange: 'Even a moderate SNR drop adds constant flashing speckles across every frame.',
     };
   }, [appMode, commExec, commSim, imageBundle, videoBundle]);
 
@@ -2631,18 +2670,19 @@ export const Investigator05: React.FC<Props> = ({
           rxBitsSampleB={appMode === 'comm' ? commSim.condB.rxBits : undefined}
           mediaQualitySummaryA={
             appMode === 'image'
-              ? `MSE=${imageBundle.resA.quality.mse.toFixed(1)} · PSNR=${formatPsnrDb(imageBundle.resA.quality.psnrDb)} dB · ${imageBundle.resA.corruptedPixels} px err`
+              ? `MSE = ${imageBundle.resA.quality.mse.toFixed(1)} · PSNR = ${formatPsnrDb(imageBundle.resA.quality.psnrDb)} dB`
               : appMode === 'video'
-                ? `Mean PSNR=${formatPsnrDb(videoBundle.resA.meanPsnrDb)} dB (${videoBundle.resA.txFrames.length} frames)`
+                ? `Mean PSNR = ${formatPsnrDb(videoBundle.resA.meanPsnrDb)} dB`
                 : undefined
           }
           mediaQualitySummaryB={
             appMode === 'image'
-              ? `MSE=${imageBundle.resB.quality.mse.toFixed(1)} · PSNR=${formatPsnrDb(imageBundle.resB.quality.psnrDb)} dB · ${imageBundle.resB.corruptedPixels} px err`
+              ? `MSE = ${imageBundle.resB.quality.mse.toFixed(1)} · PSNR = ${formatPsnrDb(imageBundle.resB.quality.psnrDb)} dB`
               : appMode === 'video'
-                ? `Mean PSNR=${formatPsnrDb(videoBundle.resB.meanPsnrDb)} dB (${videoBundle.resB.txFrames.length} frames)`
+                ? `Mean PSNR = ${formatPsnrDb(videoBundle.resB.meanPsnrDb)} dB`
                 : undefined
           }
+          onApplyChallengePatch={handleApplyChallengePatch}
         />
       }
       applicationPlots={
@@ -2658,7 +2698,7 @@ export const Investigator05: React.FC<Props> = ({
       comparisonAnalysis={activeMeta.comparisonAnalysis}
       interpretationText={activeMeta.interpretationText}
       directAnswerText={activeMeta.directAnswerText}
-      disclaimer="This digital communication, image, and video simulator uses normalized baseband BPSK/Gray-QPSK symbols over seeded memoryless AWGN without FEC, equalization, or MP4 re-encoding."
+      disclaimer="This simulator models uncoded BPSK and Gray-QPSK links over Gaussian channel noise without error-correction coding (FEC) or video compression."
     />
   );
 };

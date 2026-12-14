@@ -60,38 +60,38 @@ export function evaluateInv1Alerts(input: Inv1AlertInput): EngineeringAlert[] {
     alerts.push({
       id: 'inv1-invalid-theory',
       severity: 'invalid',
-      title: 'Invalid Theoretical Signal Parameters',
-      parametersInvolved: 'Variance (sigma^2), Length (N)',
-      selectedValue: `sigma^2 = ${input.thVariance.toFixed(3)}, N = ${input.thLength}`,
-      documentedThreshold: 'sigma^2 > 0 and N >= 20 samples',
+      title: 'Invalid Theoretical Settings (Need Positive Variance and ≥ 20 Samples)',
+      parametersInvolved: 'Variance (σ²), Sample Length (N)',
+      selectedValue: `σ² = ${input.thVariance.toFixed(3)}, N = ${input.thLength}`,
+      documentedThreshold: 'Requires σ² > 0 and N ≥ 20 samples',
       whyProblematic:
-        'Zero/negative variance eliminates random fluctuations, while fewer than 20 samples produces sparse histograms with unreliable PDF estimation.',
-      observedEvidence: `Theoretical realization currently spans N = ${input.thLength} samples with variance = ${input.thVariance.toFixed(3)}.`,
+        'If variance is zero or negative, no random noise is generated. With fewer than 20 points, the histogram has too few counts to show the bell curve.',
+      observedEvidence: `Current run has N = ${input.thLength} points and σ² = ${input.thVariance.toFixed(3)}.`,
       proposedAdjustment: {
-        label: 'Test Valid Theoretical Defaults (sigma^2=1.0, N=400)',
+        label: 'Fix Theoretical Settings (σ² = 1.0, N = 400)',
         scope: 'theory',
         patch: { thVariance: 1.0, thLength: 400 },
-        whyItHelps: 'Restores positive dispersion and provides enough samples for stable histogram density bins.',
-        tradeOffs: 'Slightly higher compute time for longer sample arrays.',
+        whyItHelps: 'Restores random spread and gives enough points for a clean histogram.',
+        tradeOffs: 'Slightly more data points plotted.',
       },
     });
   } else if (input.thLength < 200) {
     alerts.push({
       id: 'inv1-small-n-theory',
       severity: 'caution',
-      title: 'Small Theoretical Sample Size Increases Realization Variance',
-      parametersInvolved: 'Theoretical Length (N)',
+      title: 'Very Short Signal Makes Histogram Bars Look Choppy',
+      parametersInvolved: 'Sample Length (N)',
       selectedValue: `N = ${input.thLength} samples`,
-      documentedThreshold: 'Model guideline: N >= 200 for stable histogram PDF alignment',
+      documentedThreshold: 'Recommended N ≥ 200 for a smooth histogram',
       whyProblematic:
-        'Sample mean uncertainty scales as sigma / sqrt(N). Below 200 samples, single realizations show wide histogram bin jitter relative to the analytical PDF.',
-      observedEvidence: `With N = ${input.thLength}, relative standard error is ${(100 / Math.sqrt(input.thLength)).toFixed(1)}% of sigma per realization.`,
+        'With fewer than 200 samples, chance alone makes the histogram bars uneven and shifts the measured mean away from your target.',
+      observedEvidence: `With N = ${input.thLength}, average error uncertainty is ±${(100 / Math.sqrt(input.thLength)).toFixed(1)}% of σ.`,
       proposedAdjustment: {
-        label: 'Increase Theoretical Length to N = 600',
+        label: 'Increase Length to N = 600',
         scope: 'theory',
         patch: { thLength: 600 },
-        whyItHelps: 'Shrinks sample-mean standard error by sqrt(600 / N) and smooths normalized density bins.',
-        tradeOffs: 'Individual sample spikes become denser on full time-series traces.',
+        whyItHelps: 'Makes histogram bars line up much closer to the true theory curve.',
+        tradeOffs: 'More points squeezed onto the time waveform.',
       },
     });
   }
@@ -108,19 +108,19 @@ export function evaluateInv1Alerts(input: Inv1AlertInput): EngineeringAlert[] {
       alerts.push({
         id: 'inv1-med-high-noise',
         severity: 'warning',
-        title: 'High Sensor Noise Floor Degrades Waveform Fidelity',
-        parametersInvolved: 'Noise Std (sigma), Measured SNR',
-        selectedValue: `sigma = ${std.toFixed(2)} mV (SNR = ${snrDb.toFixed(2)} dB)`,
-        documentedThreshold: 'Model clarity threshold: sigma < 0.35 mV and SNR >= 6.0 dB',
+        title: 'Strong Random Noise Is Hiding the Sensor Signal',
+        parametersInvolved: 'Noise Strength (σ), Signal-to-Noise Ratio (SNR)',
+        selectedValue: `σ = ${std.toFixed(2)} mV (SNR = ${snrDb.toFixed(2)} dB)`,
+        documentedThreshold: 'Clear waveform check: σ < 0.35 mV and SNR ≥ 6.0 dB',
         whyProblematic:
-          'Noise amplitude approaches or exceeds synthetic reference signal peaks, masking fine waveform structure in single realizations.',
-        observedEvidence: `Measured Condition A RMSE reached ${rmse.toFixed(4)} mV at SNR = ${snrDb.toFixed(2)} dB.`,
+          'Random spikes are nearly as large as the clean test waveform itself, making single readings hard to trust.',
+        observedEvidence: `Measured error RMSE = ${rmse.toFixed(4)} mV with SNR = ${snrDb.toFixed(2)} dB.`,
         proposedAdjustment: {
-          label: 'Test Low-Noise Sensor Setting (sigma = 0.15 mV)',
+          label: 'Test Quieter Sensor (σ = 0.15 mV)',
           scope: 'app',
           patch: { medNoiseStd: 0.15 },
-          whyItHelps: 'Lowers random dispersion relative to the synthetic reference signal, boosting SNR cleanly.',
-          tradeOffs: 'Real hardware cannot dial down thermal noise without filtering, averaging, or quieter front-end amplification.',
+          whyItHelps: 'Cuts random jitter sharply so the waveform shape becomes clear again.',
+          tradeOffs: 'Real sensors need filtering or better shielding to lower noise this much.',
         },
       });
     }
@@ -129,19 +129,19 @@ export function evaluateInv1Alerts(input: Inv1AlertInput): EngineeringAlert[] {
       alerts.push({
         id: 'inv1-med-bias',
         severity: 'caution',
-        title: 'Systematic DC Offset Bias Dominates Random Error',
+        title: 'Steady Offset Shift Is Pushing Total Error (RMSE) Up',
         parametersInvolved: 'Calibration Offset (b_offset)',
         selectedValue: `${offset >= 0 ? '+' : ''}${offset.toFixed(2)} mV`,
-        documentedThreshold: 'Zero-bias calibration guideline: |b_offset| < 0.15 mV',
+        documentedThreshold: 'Calibrated zero goal: |offset| < 0.15 mV',
         whyProblematic:
-          'Unlike zero-mean random noise, a DC offset shifts every sample systematically, preventing multi-sample averaging from removing total RMSE (RMSE^2 ≈ b_offset^2 + sigma^2).',
-        observedEvidence: `Bias squared contributes ${(offset * offset).toFixed(4)} mV^2 out of total MSE ≈ ${rmse * rmse > 0 ? (rmse * rmse).toFixed(4) : '—'} mV^2.`,
+          'Unlike random noise that bounces up and down around zero, a steady offset shifts every sample in one direction. Taking more samples will NOT average it out.',
+        observedEvidence: `Steady offset adds ${(offset * offset).toFixed(4)} mV² out of ${(rmse * rmse).toFixed(4)} mV² total mean squared error.`,
         proposedAdjustment: {
-          label: 'Zero Calibration Offset (b_offset = 0.0 mV)',
+          label: 'Remove DC Offset (Set to 0.0 mV)',
           scope: 'app',
           patch: { medOffset: 0.0 },
-          whyItHelps: 'Eliminates systematic baseline drift so remaining RMSE reflects pure zero-mean stochastic variance.',
-          tradeOffs: 'Assumes baseline calibration can be measured and subtracted accurately in practice.',
+          whyItHelps: 'Simulates calibrating the sensor back to zero so RMSE drops immediately.',
+          tradeOffs: 'Requires measuring a known zero reference first in a real lab.',
         },
       });
     }
@@ -152,19 +152,19 @@ export function evaluateInv1Alerts(input: Inv1AlertInput): EngineeringAlert[] {
       alerts.push({
         id: 'inv1-med-correlated',
         severity: 'info',
-        title: 'Temporally Correlated Noise Reduces Effective Independent Samples',
-        parametersInvolved: 'AR(1) Sensor Correlation Toggle (a = 0.85)',
-        selectedValue: `Correlated ON (N = ${n} -> N_eff ≈ ${nEff})`,
-        documentedThreshold: 'i.i.d. assumption requires lag-1 correlation a = 0',
+        title: 'Slow Drifting Noise Reduces Independent Measurements',
+        parametersInvolved: 'AR(1) Correlated Noise Toggle (a = 0.85)',
+        selectedValue: `On (${n} samples act like ~${nEff} independent ones)`,
+        documentedThreshold: 'Pure independent noise has a = 0',
         whyProblematic:
-          'Positive sample-to-sample correlation causes slow baseline wander and inflates uncertainty of the sample mean because consecutive samples carry redundant noise.',
-        observedEvidence: `With N = ${n} samples at a = 0.85, effective independent sample count drops by ~12.3x to N_eff ≈ ${nEff}.`,
+          'When each sample copies 85% of the previous noise value, slow waves appear. Because nearby samples repeat each other, averaging does not shrink error as fast.',
+        observedEvidence: `Effective independent sample count drops from ${n} down to about ${nEff}.`,
         proposedAdjustment: {
-          label: 'Compare Against Memoryless White Noise',
+          label: 'Compare With Pure Uncorrelated Noise',
           scope: 'app',
           patch: { medCorrelated: false },
-          whyItHelps: 'Restores independent sample-by-sample draws matching standard i.i.d. confidence formulas.',
-          tradeOffs: 'Real analog front-ends with low-pass bandwidth limits often exhibit residual correlation.',
+          whyItHelps: 'Turns off sample-to-sample memory so you can see pure fast random jitter.',
+          tradeOffs: 'Real analog electronics with low-pass filters often show some slow correlation.',
         },
       });
     }
@@ -179,19 +179,19 @@ export function evaluateInv1Alerts(input: Inv1AlertInput): EngineeringAlert[] {
       alerts.push({
         id: 'inv1-audio-low-snr',
         severity: 'warning',
-        title: 'Heavy Additive Audio Noise Risks Clipping and Intelligibility Loss',
-        parametersInvolved: 'Noise Std (sigma), Measured Audio SNR',
-        selectedValue: `sigma = ${std.toFixed(2)} FS (min SNR = ${minSnr.toFixed(1)} dB)`,
-        documentedThreshold: 'Audible clarity reference: SNR >= 6.0 dB, sigma < 0.25 FS',
+        title: 'Heavy Noise Masks the Audio and Risks Speaker Clipping',
+        parametersInvolved: 'Noise Strength (σ), Measured Audio SNR',
+        selectedValue: `σ = ${std.toFixed(2)} FS (lowest SNR = ${minSnr.toFixed(1)} dB)`,
+        documentedThreshold: 'Clean listening range: SNR ≥ 6.0 dB, σ < 0.25 FS',
         whyProblematic:
-          'Large noise std drives combined audio excursions close to +/- 1.0 FS full-scale bounds and masks harmonic/formant content in the spectrogram.',
+          'Loud noise pushes the combined waveform toward the ±1.0 full-scale ceiling and hides speech or musical tones.',
         observedEvidence: `Condition A SNR = ${snrA.toFixed(1)} dB, Condition B SNR = ${snrB.toFixed(1)} dB.`,
         proposedAdjustment: {
-          label: 'Test Moderate Audio Noise (sigma = 0.10 FS)',
+          label: 'Lower Audio Noise (σ = 0.10 FS)',
           scope: 'app',
-          patch: { audioNoiseStd: 0.10 },
-          whyItHelps: 'Raises audio SNR by ~6+ dB and keeps playback amplitude comfortably inside full scale.',
-          tradeOffs: 'Subtle differences between Gaussian and Uniform tails become quieter to hear.',
+          patch: { audioNoiseStd: 0.1 },
+          whyItHelps: 'Boosts audio SNR by over 6 dB so the original sound stands out cleanly.',
+          tradeOffs: 'Makes subtle differences between Gaussian and Uniform noise quieter to hear.',
         },
       });
     }
@@ -200,19 +200,19 @@ export function evaluateInv1Alerts(input: Inv1AlertInput): EngineeringAlert[] {
       alerts.push({
         id: 'inv1-audio-dc-bias',
         severity: 'caution',
-        title: 'Non-Zero Audio Noise Mean Introduces Audible DC Offset',
-        parametersInvolved: 'Audio Noise Mean (mu)',
-        selectedValue: `mu = ${mean.toFixed(2)} FS`,
-        documentedThreshold: 'Zero-mean audio norm: |mu| < 0.08 FS',
+        title: 'Non-Zero Noise Mean Shifts the Audio Center (DC Offset)',
+        parametersInvolved: 'Audio Noise Mean (μ)',
+        selectedValue: `μ = ${mean.toFixed(2)} FS`,
+        documentedThreshold: 'Centered audio target: |μ| < 0.08 FS',
         whyProblematic:
-          'A DC bias shifts the waveform asymmetrically toward +/- 1.0 FS, wastes headroom, and adds a strong 0 Hz spike in the spectrogram.',
-        observedEvidence: `Expected noise power E[n^2] = mu^2 + sigma^2 includes ${(mean * mean).toFixed(4)} FS^2 pure DC energy.`,
+          'A steady offset pushes the sound wave toward +1.0 or −1.0, wasting headroom and adding a fake 0 Hz spike in the spectrum.',
+        observedEvidence: `Offset adds ${(mean * mean).toFixed(4)} FS² of steady DC energy.`,
         proposedAdjustment: {
-          label: 'Center Audio Noise Mean at 0.0 FS',
+          label: 'Center Noise Mean Back to 0.0 FS',
           scope: 'app',
           patch: { audioNoiseMean: 0.0 },
-          whyItHelps: 'Removes DC offset energy and restores symmetric waveform headroom.',
-          tradeOffs: 'None for standard zero-mean noise modeling.',
+          whyItHelps: 'Removes DC shift and restores equal headroom on top and bottom.',
+          tradeOffs: 'None for normal zero-mean noise tests.',
         },
       });
     }
@@ -251,19 +251,19 @@ export function evaluateInv2Alerts(input: Inv2AlertInput): EngineeringAlert[] {
     alerts.push({
       id: 'inv2-small-n',
       severity: 'caution',
-      title: 'Small Theoretical Sample Count Raises Estimator Uncertainty',
+      title: 'Small Sample Count Keeps Average Error High',
       parametersInvolved: 'Sample Count (N)',
       selectedValue: `N = ${input.thN}`,
-      documentedThreshold: 'Empirical PDF alignment guideline: N >= 250 (prefer N >= 1,000)',
+      documentedThreshold: 'Stable histogram check: N ≥ 250 (1,000+ is much smoother)',
       whyProblematic:
-        'At small N, standard error sigma / sqrt(N) remains broad and histogram bin counts exhibit strong Poisson fluctuation relative to the analytical PDF.',
-      observedEvidence: `Theoretical SE(x_bar) = ${Math.sqrt(input.thVariance / Math.max(1, input.thN)).toFixed(4)} at N = ${input.thN}.`,
+        'Because average error drops slowly as 1/√N, fewer than 250 samples leaves noisy bars and noticeable error in x̄.',
+      observedEvidence: `Expected standard error is ${Math.sqrt(input.thVariance / Math.max(1, input.thN)).toFixed(4)} at N = ${input.thN}.`,
       proposedAdjustment: {
-        label: 'Increase Sample Size to N = 1,000',
+        label: 'Increase Sample Count to N = 1,000',
         scope: 'theory',
         patch: { thN: 1000 },
-        whyItHelps: 'Reduces mean standard error and histogram bin noise cleanly according to 1 / sqrt(N).',
-        tradeOffs: 'Requires collecting more stationary samples before issuing an estimate.',
+        whyItHelps: 'Shrinks average uncertainty cleanly according to the 1/√N rule.',
+        tradeOffs: 'Needs 4×–10× more measurements.',
       },
     });
   }
@@ -279,19 +279,19 @@ export function evaluateInv2Alerts(input: Inv2AlertInput): EngineeringAlert[] {
       alerts.push({
         id: 'inv2-temp-nonstationary',
         severity: 'warning',
-        title: 'Non-Stationary Thermal Regime Violates Global Stationary Variance',
+        title: 'Changing Temperature Makes One Global Average Misleading',
         parametersInvolved: 'Regime A / Regime B',
         selectedValue: `A = ${regA}, B = ${regB}`,
-        documentedThreshold: 'Stationary PDF model requires constant mean & variance across window',
+        documentedThreshold: 'Single-average rule assumes temperature stays steady',
         whyProblematic:
-          'When drift, step shifts, or unstable cycling occur, pooling all N samples merges deterministic temperature trajectories into s^2 and creates skewed or bimodal histograms.',
-        observedEvidence: `Condition B (${regB}) invalidates single-window i.i.d. stationary averaging over N = ${longN} samples.`,
+          'When heat drifts or jumps mid-run, combining all N points blurs cool and hot temperatures together—making variance s² look huge and creating a double-humped histogram.',
+        observedEvidence: `Condition B (${regB}) changes over time across N = ${longN} samples, so one average hides the fault.`,
         proposedAdjustment: {
-          label: 'Compare Shorter Sliding Window vs Long Window',
+          label: 'Compare Short vs. Long Window Lengths',
           scope: 'app',
           patch: { compareMode: 'window', shortWindowN: 100, longWindowN: 1000 },
-          whyItHelps: 'Inspects how window duration governs 1/sqrt(N) averaging under the selected regime.',
-          tradeOffs: 'Shorter windows catch step faults sooner but suffer higher random noise variance.',
+          whyItHelps: 'Lets you see how window size trades fast fault reaction against noise smoothing.',
+          tradeOffs: 'Short windows react fast but wobble more from random noise.',
         },
       });
     }
@@ -300,19 +300,19 @@ export function evaluateInv2Alerts(input: Inv2AlertInput): EngineeringAlert[] {
       alerts.push({
         id: 'inv2-temp-short-window',
         severity: 'caution',
-        title: 'Very Short Monitoring Window Increases False Alarm Risk',
-        parametersInvolved: 'Short Window N',
+        title: 'Very Short Window (N < 80) Can Cause False Alarms',
+        parametersInvolved: 'Short Window Size (N_short)',
         selectedValue: `N_short = ${shortN}`,
-        documentedThreshold: 'Window stability threshold: N_short >= 80 samples',
+        documentedThreshold: 'Stability check: N_short ≥ 80 samples',
         whyProblematic:
-          'With too few samples, random sensor fluctuations cause wide swings in sample mean and variance, making normal noise look like a process shift.',
+          'With very few readings, normal sensor jitter swings the average widely and can look like a real temperature problem.',
         observedEvidence: `Standard error at N = ${shortN} is ${(std / Math.sqrt(shortN)).toFixed(4)} °C.`,
         proposedAdjustment: {
           label: 'Raise Short Window to N = 150',
           scope: 'app',
           patch: { shortWindowN: 150 },
-          whyItHelps: 'Reduces random sample-mean noise while retaining responsiveness.',
-          tradeOffs: 'Delays detection of sudden step changes by extra sample intervals.',
+          whyItHelps: 'Calms down random noise bounces while still catching step jumps reasonably fast.',
+          tradeOffs: 'Takes slightly longer to spot a sudden heat spike.',
         },
       });
     }
@@ -327,19 +327,19 @@ export function evaluateInv2Alerts(input: Inv2AlertInput): EngineeringAlert[] {
       alerts.push({
         id: 'inv2-img-clipping',
         severity: 'warning',
-        title: '8-Bit [0, 255] Boundary Clipping Biases Realized Pixel Noise Variance',
-        parametersInvolved: 'Image Noise Std (sigma_A, sigma_B)',
-        selectedValue: `Max clipping = ${maxClipPct.toFixed(1)}% of RGB channels (min PSNR = ${Number.isFinite(minPsnr) ? minPsnr.toFixed(1) : 'Inf'} dB)`,
-        documentedThreshold: 'Unbiased additive pixel model threshold: < 2.0% clipped RGB channels',
+        title: 'Pixels Hitting 0 and 255 Limits (8-Bit Clipping)',
+        parametersInvolved: 'Image Noise Strength (σ_A, σ_B)',
+        selectedValue: `Up to ${maxClipPct.toFixed(1)}% channels clipped (lowest PSNR = ${Number.isFinite(minPsnr) ? minPsnr.toFixed(1) : 'Inf'} dB)`,
+        documentedThreshold: 'Clean pixel model: keep clipped RGB channels < 2.0%',
         whyProblematic:
-          'Clamping dark/bright pixels at 0 and 255 truncates additive noise tails, causing measured noise variance and MSE to fall below theoretical sigma^2 while distorting the luminance histogram.',
-        observedEvidence: `Condition A clipped ${clipPctA.toFixed(1)}% channels; Condition B clipped ${clipPctB.toFixed(1)}% channels.`,
+          '8-bit pixels cannot go below 0 or above 255. Strong noise gets squashed against those walls, hiding bright/dark detail and making measured variance smaller than σ².',
+        observedEvidence: `Condition A clipped ${clipPctA.toFixed(1)}% of channels; Condition B clipped ${clipPctB.toFixed(1)}%.`,
         proposedAdjustment: {
-          label: 'Reduce Pixel Noise Std to (sigma_A=12, sigma_B=24)',
+          label: 'Lower Pixel Noise to (σ_A = 12, σ_B = 24)',
           scope: 'app',
           patch: { imgNoiseStdA: 12, imgNoiseStdB: 24 },
-          whyItHelps: 'Preserves interior pixel dynamic range so realized spatial variance matches sigma^2 cleanly.',
-          tradeOffs: 'Subtle high-noise speckle contrast becomes less pronounced visually.',
+          whyItHelps: 'Keeps pixel colors inside [0, 255] so the noise matches theory cleanly.',
+          tradeOffs: 'Image looks cleaner with less extreme white/black grain.',
         },
       });
     }
@@ -375,19 +375,19 @@ export function evaluateInv3Alerts(input: Inv3AlertInput): EngineeringAlert[] {
     alerts.push({
       id: 'inv3-near-unit-root',
       severity: 'warning',
-      title: 'Near-Unit-Root AR(1) Parameter Approaches Non-Stationary Random Walk',
+      title: 'Memory Parameter (a) Is Too Close to 1.0 (Signal Nearly Wanders Away)',
       parametersInvolved: 'AR(1) Coefficient (a)',
       selectedValue: `a = ${input.corrA.toFixed(2)}`,
-      documentedThreshold: 'Stationary AR(1) margin: |a| <= 0.95 (strict stationarity requires |a| < 1)',
+      documentedThreshold: 'Safe steady range: |a| ≤ 0.95 (must stay strictly < 1)',
       whyProblematic:
-        'As |a| approaches 1, stationary variance sigma_w^2/(1-a^2) explodes and sample ACF decay becomes nearly flat across finite windows, inflating variance estimates.',
-      observedEvidence: `Theoretical variance amplification 1/(1-a^2) = ${(1 / Math.max(1e-6, 1 - input.corrA * input.corrA)).toFixed(1)}x at a = ${input.corrA.toFixed(2)}.`,
+        'When |a| approaches 1, signal energy 1/(1 − a²) blows up and the wave wanders slowly like a random walk instead of decaying nicely.',
+      observedEvidence: `Variance grows by 1/(1 − a²) = ${(1 / Math.max(1e-6, 1 - input.corrA * input.corrA)).toFixed(1)}× at a = ${input.corrA.toFixed(2)}.`,
       proposedAdjustment: {
-        label: 'Test Strongly Correlated Stationary Value (a = 0.80)',
+        label: 'Set Strongly Correlated Steady Value (a = 0.80)',
         scope: 'theory',
         patch: { corrA: 0.8 },
-        whyItHelps: 'Demonstrates clear exponential ACF decay a^|k| within a 35-lag observation window.',
-        tradeOffs: 'Shorter memory tail than a >= 0.95.',
+        whyItHelps: 'Keeps clear sample memory while showing clean exponential decay ρ[k] = a^|k|.',
+        tradeOffs: 'Memory tail fades faster than at a = 0.95.',
       },
     });
   }
@@ -396,19 +396,19 @@ export function evaluateInv3Alerts(input: Inv3AlertInput): EngineeringAlert[] {
     alerts.push({
       id: 'inv3-unbiased-tail-variance',
       severity: 'caution',
-      title: 'Large Max Lag with Unbiased Estimator Amplifies Tail Variance',
+      title: 'Unbiased Estimator Gets Noisy at Large Lags',
       parametersInvolved: 'Max Lag (K), Estimator Type',
       selectedValue: `Unbiased at K = ${input.maxLag} (${((input.maxLag / Math.max(1, input.thN)) * 100).toFixed(0)}% of N=${input.thN})`,
-      documentedThreshold: 'Standard DSP guideline: K <= N / 4 when using Unbiased (N - k) scaling',
+      documentedThreshold: 'Rule of thumb: keep Max Lag ≤ N / 4 when using Unbiased mode',
       whyProblematic:
-        'Dividing by smaller overlap count (N - k) eliminates expectation bias but causes large random tail oscillations and can break ACF positive-semidefiniteness.',
-      observedEvidence: `Tail lag k = ${input.maxLag} averages only ${input.thN - input.maxLag} sample pairs.`,
+        'Unbiased scaling divides by (N − k). At large delays k, very few pairs overlap, so dividing by a tiny number turns small random errors into giant spikes.',
+      observedEvidence: `At lag k = ${input.maxLag}, only ${input.thN - input.maxLag} sample pairs are averaged.`,
       proposedAdjustment: {
-        label: 'Switch to Biased ACF Estimator (1/N)',
+        label: 'Switch to Biased Estimator (÷ N)',
         scope: 'theory',
         patch: { normMode: 'biased' },
-        whyItHelps: 'Damps high-lag variance smoothly and preserves valid Fourier PSD transforms.',
-        tradeOffs: 'Introduces gentle triangular attenuation (1 - |k|/N) at large lags.',
+        whyItHelps: 'Tames wild edge spikes smoothly and keeps results valid for frequency analysis.',
+        tradeOffs: 'Gently shrinks tall peaks slightly toward the far right lag.',
       },
     });
   }
@@ -420,13 +420,13 @@ export function evaluateInv3Alerts(input: Inv3AlertInput): EngineeringAlert[] {
       alerts.push({
         id: 'inv3-vib-scope-reminder',
         severity: 'info',
-        title: 'Simulation Periodicity Indicator — Not Standalone Mechanical Fault Diagnosis',
+        title: 'Engineering Note: Autocorrelation Finds Repeating Motion, Not Specific Broken Parts',
         parametersInvolved: 'Vibration Mode B, Shaft Speed (RPM)',
-        selectedValue: `${vibB} at ${rpm} RPM (f0 = ${(rpm / 60).toFixed(1)} Hz)`,
-        documentedThreshold: 'Engineering scope: ACF confirms repeating period T = fs / f0',
+        selectedValue: `${vibB} at ${rpm} RPM (f₀ = ${(rpm / 60).toFixed(1)} Hz)`,
+        documentedThreshold: 'Scope: confirms repeat period T = fs / f₀ in simulated data',
         whyProblematic:
-          'Repeating ACF peaks verify temporal periodicity in synthetic acceleration traces, but real rotating machinery requires spectral harmonic analysis and physical inspection to isolate imbalance, misalignment, or bearing defects.',
-        observedEvidence: `Expected shaft period corresponds to f0 = ${(rpm / 60).toFixed(1)} Hz in Condition B.`,
+          'Seeing repeating peaks confirms a periodic cycle exists in the signal, but in real factories engineers must also check frequency harmonics and inspect hardware before replacing bearings or rotors.',
+        observedEvidence: `Simulated shaft repeats at f₀ = ${(rpm / 60).toFixed(1)} Hz in Condition B.`,
       });
     }
   } else {
@@ -438,32 +438,32 @@ export function evaluateInv3Alerts(input: Inv3AlertInput): EngineeringAlert[] {
       alerts.push({
         id: 'inv3-audio-pitch-masked',
         severity: 'warning',
-        title: 'Additive Noise Masked Periodic Pitch Peak in Condition B',
-        parametersInvolved: 'Audio Noise Std / Correlation, Source Signal',
-        selectedValue: `Noisy SNR = ${Number.isFinite(snrB) ? snrB.toFixed(1) : '—'} dB (pitch withheld)`,
-        documentedThreshold: 'Pitch detector requires clear non-zero-lag ACF peak above 0.25 & 95% bound',
+        title: 'Noise Is Hiding the Audio Pitch Peak in Condition B',
+        parametersInvolved: 'Audio Noise Strength, Audio Source',
+        selectedValue: `Noisy SNR = ${Number.isFinite(snrB) ? snrB.toFixed(1) : '—'} dB (no reliable pitch found)`,
+        documentedThreshold: 'Pitch detector needs a clear repeating peak ρ ≥ 0.25 above random noise',
         whyProblematic:
-          'Strong noise boosts zero-lag variance R[0] and pushes normalized periodic lobes rho[k_p] below the confidence detector threshold.',
-        observedEvidence: `Condition B (${src}) did not exceed stationary pitch reliability criteria.`,
+          'Loud noise boosts zero-lag energy R[0] and pushes repeating pitch peaks down below the detection threshold.',
+        observedEvidence: `Condition B (${src}) fell below the pitch confidence gate.`,
         proposedAdjustment: {
-          label: 'Lower Audio Noise Std to 0.08 FS',
+          label: 'Lower Audio Noise to 0.08 FS',
           scope: 'app',
           patch: { noiseStd: 0.08 },
-          whyItHelps: 'Restores periodic lobe prominence above 0.25 normalized ACF for clear fundamental period tracking.',
-          tradeOffs: 'Cleaner test case shows less noise contamination.',
+          whyItHelps: 'Raises repeating pitch peaks back above 0.25 so f₀ can be measured cleanly.',
+          tradeOffs: 'Uses a cleaner noise setting.',
         },
       });
     } else if (src === 'chirp' || src === 'white_noise') {
       alerts.push({
         id: 'inv3-audio-nonperiodic-source',
         severity: 'info',
-        title: 'Non-Stationary or Broadband Source Limits Global ACF Pitch Extraction',
-        parametersInvolved: 'Audio Source Preset',
-        selectedValue: src === 'chirp' ? 'Chirp (180–1800 Hz sweep)' : 'Broadband White Noise',
-        documentedThreshold: 'Global ACF assumes stationary fixed-period waveform',
+        title: 'Why Global Autocorrelation Cannot Track Sweeps (Chirps) or White Noise',
+        parametersInvolved: 'Audio Source',
+        selectedValue: src === 'chirp' ? 'Linear Chirp (180–1800 Hz sweep)' : 'Random Noise Burst',
+        documentedThreshold: 'Global ACF assumes one steady pitch across the clip',
         whyProblematic:
-          'A sweeping chirp changes period continuously across the window (smearing global ACF peaks), while broadband white noise lacks periodic structure altogether.',
-        observedEvidence: 'Time-varying or broadband sources should be inspected with STFT spectrograms (Inv 04) alongside ACF.',
+          'A chirp changes pitch continuously, so one global delay peak gets smeared away. Pure noise has no repeating cycle at all.',
+        observedEvidence: 'Open Investigator 04 STFT Spectrogram to watch a chirp climb in frequency over time.',
       });
     }
   }
@@ -506,19 +506,19 @@ export function evaluateInv4Alerts(input: Inv4AlertInput): EngineeringAlert[] {
     alerts.push({
       id: 'inv4-th-coarse-df',
       severity: 'caution',
-      title: 'Coarse Theoretical Spectral Resolution (df)',
-      parametersInvolved: 'Theoretical fs, Welch Segment Length (nperseg)',
-      selectedValue: `df = ${thDf.toFixed(2)} Hz (nperseg = ${input.thNperseg}, fs = ${input.thFs} Hz)`,
-      documentedThreshold: 'Spectral roll-off clarity guideline: df <= 12.0 Hz (nperseg >= 128 at fs=1000)',
+      title: 'Frequency Bins Are Too Wide (Blurry Spectrum)',
+      parametersInvolved: 'Sampling Rate (fs), Chunk Length (nperseg)',
+      selectedValue: `Δf = ${thDf.toFixed(2)} Hz per bin (nperseg = ${input.thNperseg}, fs = ${input.thFs} Hz)`,
+      documentedThreshold: 'Clear slope goal: Δf ≤ 12.0 Hz (nperseg ≥ 128 at fs = 1000 Hz)',
       whyProblematic:
-        'Short Welch segments average many periodograms (low variance) at the cost of coarse frequency bins that smear steep AR(1) low-pass spectral slopes near DC.',
-      observedEvidence: `Each frequency bin spans ${thDf.toFixed(2)} Hz at nperseg = ${input.thNperseg}.`,
+        'Short chunks give wide blurry frequency steps that smear steep curves near 0 Hz.',
+      observedEvidence: `Each FFT bin is ${thDf.toFixed(2)} Hz wide.`,
       proposedAdjustment: {
-        label: 'Increase Theoretical Segment Length to 256',
+        label: 'Set Segment Length to 256',
         scope: 'theory',
         patch: { nperseg: 256 },
-        whyItHelps: 'Refines frequency spacing df while keeping multiple averaged segments for smooth PSD.',
-        tradeOffs: 'Slightly higher periodogram ripple than shorter segments.',
+        whyItHelps: 'Makes frequency steps narrower so curves look sharp while still averaging multiple chunks.',
+        tradeOffs: 'Slightly more random wiggle on the floor.',
       },
     });
   }
@@ -538,19 +538,19 @@ export function evaluateInv4Alerts(input: Inv4AlertInput): EngineeringAlert[] {
       alerts.push({
         id: 'inv4-rx-nyquist',
         severity: 'invalid',
-        title: 'Interference Frequency Exceeds Nyquist Limit (fs / 2)',
-        parametersInvolved: 'Interference Tone Frequency, Receiver fs',
-        selectedValue: `f1=${f1} Hz, f2=${f2} Hz (Nyquist=${nyquist} Hz)`,
-        documentedThreshold: 'Strict sampling criterion: f_tone < fs / 2',
+        title: 'Interferer Frequency Is Above the Nyquist Limit (fs / 2)',
+        parametersInvolved: 'Interferer Frequency, Sampling Rate (fs)',
+        selectedValue: `f₁ = ${f1} Hz, f₂ = ${f2} Hz (Max clean limit = ${nyquist} Hz)`,
+        documentedThreshold: 'Sampling rule: signal frequencies must stay below fs / 2',
         whyProblematic:
-          'Frequencies at or above fs / 2 alias back into lower bands, misrepresenting the true interferer location.',
-        observedEvidence: `Receiver sampling rate fs = ${fs} Hz limits unaliased observation to < ${nyquist} Hz.`,
+          'When a tone sits at or above fs / 2, sampling folds it backward ("aliasing") to the wrong lower frequency.',
+        observedEvidence: `Sampling at ${fs} Hz only captures frequencies cleanly up to ${nyquist} Hz.`,
         proposedAdjustment: {
-          label: 'Bring Interferers Inside Nyquist Band',
+          label: 'Move Interferers Below Nyquist (fs / 2)',
           scope: 'app',
           patch: { freq1Hz: Math.round(nyquist * 0.25), freq2Hz: Math.round(nyquist * 0.65) },
-          whyItHelps: 'Places both narrowband interferers safely below fs / 2.',
-          tradeOffs: 'Changes interferer frequency placement.',
+          whyItHelps: 'Puts both interferers inside the true observable band.',
+          tradeOffs: 'Changes the interferer test frequencies.',
         },
       });
     }
@@ -559,19 +559,19 @@ export function evaluateInv4Alerts(input: Inv4AlertInput): EngineeringAlert[] {
       alerts.push({
         id: 'inv4-rx-rect-leakage',
         severity: 'caution',
-        title: 'Rectangular Window Causes Strong Spectral Leakage Across Adjacent Bins',
-        parametersInvolved: 'Welch Window Type',
-        selectedValue: 'Rectangular (highest sidelobe = -13 dB)',
-        documentedThreshold: 'High dynamic-range interference guideline: prefer Hann (<-31 dB sidelobes)',
+        title: 'Rectangular Window Causes Power to Leak Sideways Across the Spectrum',
+        parametersInvolved: 'Window Type',
+        selectedValue: 'Rectangular (tall -13 dB side skirts)',
+        documentedThreshold: 'Use Hann window (sidelobes < -31 dB) to prevent masking weak signals',
         whyProblematic:
-          'When a narrowband interferer is not centered on an exact FFT bin, Rectangular window sidelobes spill tone power across wide frequency regions, potentially masking weak signals.',
-        observedEvidence: `Current receiver Welch resolution df = ${df.toFixed(2)} Hz uses un-tapered Rectangular edges.`,
+          'Hard Rectangular edges smear a loud interferer sideways across hundreds of Hz, hiding smaller nearby signals.',
+        observedEvidence: `Receiver bin step Δf = ${df.toFixed(2)} Hz currently has un-tapered Rectangular edges.`,
         proposedAdjustment: {
-          label: 'Switch Receiver Window to Hann',
+          label: 'Switch Window to Hann',
           scope: 'app',
           patch: { rxWindow: 'hann' },
-          whyItHelps: 'Suppresses spectral leakage skirts by >18 dB so narrowband interferer peaks stand sharply out.',
-          tradeOffs: 'Widens main lobe ENBW from 1.00·df to 1.50·df.',
+          whyItHelps: 'Drops side-skirt leakage by more than 18 dB so weak signals become visible again.',
+          tradeOffs: 'Main peaks widen slightly (1.5× vs 1.0× bin width).',
         },
       });
     }
@@ -580,19 +580,19 @@ export function evaluateInv4Alerts(input: Inv4AlertInput): EngineeringAlert[] {
       alerts.push({
         id: 'inv4-rx-low-k',
         severity: 'caution',
-        title: 'Few Welch Segments Increase Noise-Floor Estimation Variance',
-        parametersInvolved: 'Welch Segment Length (nperseg)',
-        selectedValue: `K = ${kSeg} averaged segments (nperseg = ${nperseg})`,
-        documentedThreshold: 'Welch variance reduction guideline: K >= 4 segments',
+        title: 'Too Few Averaged Chunks (K < 4) Leaves Noise Floor Bumpy',
+        parametersInvolved: 'Segment Length (nperseg)',
+        selectedValue: `Only K = ${kSeg} chunks averaged (nperseg = ${nperseg})`,
+        documentedThreshold: 'Recommended K ≥ 4 chunks for smooth noise floor',
         whyProblematic:
-          'Averaging fewer than 4 segments leaves high chi-squared variance on the continuous noise floor, making real weak signals harder to separate from random ripple.',
-        observedEvidence: `Only K = ${kSeg} periodograms averaged at overlap = 50%.`,
+          'With fewer than 4 chunks, random bumps in the floor can look like fake tones or hide weak desired signals.',
+        observedEvidence: `Welch currently averages only ${kSeg} overlapping chunks.`,
         proposedAdjustment: {
-          label: 'Test Balanced Segment Length (nperseg = 256)',
+          label: 'Use Balanced Chunk Size (nperseg = 256)',
           scope: 'app',
           patch: { rxNperseg: 256 },
-          whyItHelps: 'Increases segment count K for smoother PSD floor estimation.',
-          tradeOffs: 'Coarsens bin spacing df = fs / nperseg.',
+          whyItHelps: 'Gives more chunks K to smooth out the broadband noise floor.',
+          tradeOffs: 'Slightly wider frequency bin spacing Δf.',
         },
       });
     }
@@ -601,13 +601,13 @@ export function evaluateInv4Alerts(input: Inv4AlertInput): EngineeringAlert[] {
       alerts.push({
         id: 'inv4-rx-low-sinr',
         severity: 'warning',
-        title: 'Severe Interference Degrades Receiver SINR Below 2 dB',
-        parametersInvolved: 'Desired Signal Power, Interference Amplitude, Noise Floor',
+        title: 'Strong Interference Drops Receiver SINR Below 2 dB',
+        parametersInvolved: 'Desired Signal, Interferer Amplitude, Noise Level',
         selectedValue: `Condition B SINR = ${sinr.toFixed(2)} dB`,
-        documentedThreshold: 'Link margin caution threshold: SINR >= 2.0 dB',
+        documentedThreshold: 'Healthy receiver margin: SINR ≥ 2.0 dB',
         whyProblematic:
-          'Combined narrowband jamming and broadband noise overpower the modulated desired carrier within the band.',
-        observedEvidence: `Welch PSD confirms strong spectral interferer dominance (SINR = ${sinr.toFixed(2)} dB).`,
+          'The unwanted jammer and background noise carry almost as much—or more—power than the wanted signal.',
+        observedEvidence: `Power budget confirms heavy interference dominance (SINR = ${sinr.toFixed(2)} dB).`,
       });
     }
   } else {
@@ -620,13 +620,13 @@ export function evaluateInv4Alerts(input: Inv4AlertInput): EngineeringAlert[] {
       alerts.push({
         id: 'inv4-audio-rect-window',
         severity: 'info',
-        title: 'Rectangular Window Active — Inspect Spectral Leakage vs Main-Lobe Width',
-        parametersInvolved: 'Audio Window Type (A/B)',
+        title: 'Rectangular Window Active — Watch Side-Skirt Leakage Around Tones',
+        parametersInvolved: 'Audio Window Type',
         selectedValue: `Cond A = ${winA}, Cond B = ${winB}`,
-        documentedThreshold: 'Leakage comparison reference: Hann (-31 dB sidelobe) vs Rectangular (-13 dB)',
+        documentedThreshold: 'Hann (-31 dB skirts) vs. Rectangular (-13 dB skirts)',
         whyProblematic:
-          'Rectangular windowing minimizes main-lobe ENBW (1.0·df) for close tone separation, but injects heavy spectral leakage skirts across neighboring frequency bins.',
-        observedEvidence: `Compare the skirt height around harmonic peaks between ${winA} and ${winB}.`,
+          'Rectangular gives tight narrow peaks, but spills energy sideways across nearby bins when tones do not fall cleanly on one bin center.',
+        observedEvidence: `Look at how much wider the base of each peak is between ${winA} and ${winB}.`,
       });
     }
 
@@ -634,19 +634,19 @@ export function evaluateInv4Alerts(input: Inv4AlertInput): EngineeringAlert[] {
       alerts.push({
         id: 'inv4-audio-segment-tradeoff',
         severity: 'caution',
-        title: 'Extreme Audio Welch Segment Size Skews Resolution vs Variance Trade-Off',
+        title: 'Audio Segment Size Is Either Too Blurry or Too Bumpy',
         parametersInvolved: 'Cond B Segment Length (nperseg)',
-        selectedValue: `nperseg = ${input.audioNpersegB} (df = ${dfB.toFixed(1)} Hz, K = ${kB})`,
-        documentedThreshold: 'Balanced audio speech/harmonic window: df <= 80 Hz and K >= 4',
+        selectedValue: `nperseg = ${input.audioNpersegB} (Δf = ${dfB.toFixed(1)} Hz, K = ${kB} chunks)`,
+        documentedThreshold: 'Balanced audio setting: Δf ≤ 80 Hz and K ≥ 4 chunks',
         whyProblematic:
-          'Very short segments blur nearby harmonics (>130 Hz bins), while oversized segments leave too few averages K < 4 for a smooth noise floor.',
-        observedEvidence: `Condition B currently produces df = ${dfB.toFixed(1)} Hz across K = ${kB} segments.`,
+          'Tiny chunks merge nearby musical harmonics together, while huge chunks leave fewer than 4 averages so noise looks jagged.',
+        observedEvidence: `Condition B currently uses Δf = ${dfB.toFixed(1)} Hz across K = ${kB} chunks.`,
         proposedAdjustment: {
-          label: 'Set Balanced Audio Window (nperseg = 512, overlap = 50%)',
+          label: 'Use Balanced Audio Window (512 samples, 50% overlap)',
           scope: 'app',
           patch: { npersegB: 512, fftSizeB: 512, overlapB: 0.5 },
-          whyItHelps: 'Balances ~31 Hz resolution against plenty of Welch averages across 1.5 s audio.',
-          tradeOffs: 'Less extreme than pure ultra-fine or ultra-smooth edge cases.',
+          whyItHelps: 'Gives ~31 Hz spacing with plenty of chunks for a smooth noise floor.',
+          tradeOffs: 'Less extreme than ultra-long or ultra-short settings.',
         },
       });
     }
@@ -687,24 +687,24 @@ export function evaluateInv5Alerts(input: Inv5AlertInput): EngineeringAlert[] {
     alerts.push({
       id: 'inv5-low-snr',
       severity: 'warning',
-      title: `Low Channel SNR in ${lowSide} Causes Heavy Bit Corruption`,
-      parametersInvolved: `${lowSide} Eb/N0`,
-      selectedValue: `min(Eb/N0) = ${minSnr.toFixed(1)} dB`,
-      documentedThreshold: 'Uncoded link threshold: Eb/N0 >= 4.0 dB (BER < 1.3%)',
+      title: `Low Signal-to-Noise Ratio (${lowSide}) Flips Many Bits`,
+      parametersInvolved: `${lowSide} SNR (Eb/N0)`,
+      selectedValue: `Lowest Eb/N0 = ${minSnr.toFixed(1)} dB`,
+      documentedThreshold: 'Uncoded clarity guideline: Eb/N0 ≥ 4.0 dB (BER < 1.3%)',
       whyProblematic:
-        'At <= 3 dB without Forward Error Correction (FEC), Gaussian channel noise frequently drives constellation symbols across zero decision axes, corrupting bits and image/video MSB pixel planes.',
+        'At 3 dB or lower without Error Correction (FEC), random noise frequently knocks symbols across the 0 line—flipping bits and creating bright speckles in images/video.',
       observedEvidence:
         input.mode === 'comm'
-          ? `Condition A bit errors = ${input.bitErrorsA ?? 0}, Condition B bit errors = ${input.bitErrorsB ?? 0}.`
+          ? `Cond A bit errors = ${input.bitErrorsA ?? 0}, Cond B bit errors = ${input.bitErrorsB ?? 0}.`
           : input.mode === 'image'
             ? `Reconstructed image PSNR drops to ${Number.isFinite(input.imgPsnrB ?? 99) ? (input.imgPsnrB ?? 0).toFixed(1) : 'Inf'} dB in Condition B.`
             : `Video mean PSNR drops to ${Number.isFinite(input.vidMeanPsnrB ?? 99) ? (input.vidMeanPsnrB ?? 0).toFixed(1) : 'Inf'} dB in Condition B.`,
       proposedAdjustment: {
-        label: `Raise ${lowSide} Eb/N0 to 7.0 dB`,
+        label: `Boost ${lowSide} Eb/N0 to 7.0 dB`,
         scope: 'app',
         patch: input.snrB <= input.snrA ? { snrB: 7.0 } : { snrA: 7.0 },
-        whyItHelps: 'Reduces theoretical AWGN BER from ~2.3–3.8% down to ~0.077% (more than 30x error reduction).',
-        tradeOffs: 'Requires +4 dB extra transmit power or directional antenna gain.',
+        whyItHelps: 'Cuts bit errors more than 30× (from ~2.3–3.8% down to ~0.077%).',
+        tradeOffs: 'Needs stronger transmit power or a closer receiver.',
       },
     });
   }
@@ -720,19 +720,19 @@ export function evaluateInv5Alerts(input: Inv5AlertInput): EngineeringAlert[] {
       alerts.push({
         id: 'inv5-small-bit-frame',
         severity: 'caution',
-        title: 'Short Bit Frame Reduces Empirical BER Precision',
-        parametersInvolved: 'Transmitted Bit Count (N)',
+        title: 'Short Bit Message Cannot Measure Low Error Rates Accurately',
+        parametersInvolved: 'Bit Count (N)',
         selectedValue: `N = ${bitsA} bits`,
-        documentedThreshold: 'Monte Carlo reliability guideline: N >= 1,000 bits',
+        documentedThreshold: 'Simulation rule: send N ≥ 1,000 bits for reliable BER',
         whyProblematic:
-          'When total bits N is small, discrete error counts step coarsely by 1/N and rare error rates cannot be resolved accurately.',
-        observedEvidence: `Minimum nonzero resolvable empirical BER is ${(1 / Math.max(1, bitsA)).toExponential(2)}.`,
+          'When you send very few bits, a single accidental error changes BER in big steps of 1/N.',
+        observedEvidence: `Smallest measurable nonzero BER with ${bitsA} bits is ${(1 / Math.max(1, bitsA)).toExponential(2)}.`,
         proposedAdjustment: {
-          label: 'Increase Frame Length to 4,000 Bits',
+          label: 'Send 4,000 Bits',
           scope: 'app',
           patch: { numBits: 4000 },
-          whyItHelps: 'Tightens empirical BER alignment against the analytical Q(sqrt(2*Eb/N0)) curve.',
-          tradeOffs: 'Slightly larger constellation scatter plot point count.',
+          whyItHelps: 'Brings observed BER much closer to the smooth green theory curve.',
+          tradeOffs: 'Draws more dots on the constellation plot.',
         },
       });
     }
@@ -740,26 +740,27 @@ export function evaluateInv5Alerts(input: Inv5AlertInput): EngineeringAlert[] {
     const zeroErrorCondA = errA === 0 && theoA > 0;
     const zeroErrorCondB = errB === 0 && theoB > 0;
     if (zeroErrorCondA || zeroErrorCondB) {
-      const sideText = zeroErrorCondA && zeroErrorCondB ? 'Condition A & B' : zeroErrorCondA ? 'Condition A' : 'Condition B';
+      const sideText =
+        zeroErrorCondA && zeroErrorCondB ? 'Condition A & B' : zeroErrorCondA ? 'Condition A' : 'Condition B';
       const activeTheo = zeroErrorCondA ? theoA : theoB;
       alerts.push({
         id: 'inv5-zero-error-bound',
         severity: 'info',
-        title: `Zero Observed Errors in ${sideText} Indicates Empirical Upper Bound (< 1/N)`,
+        title: `0 Observed Errors in ${sideText} Does NOT Mean True BER = 0`,
         parametersInvolved: 'Bit Count (N), High Eb/N0',
-        selectedValue: `0 observed errors in ${bitsA.toLocaleString()} bits (theoretical P_b = ${activeTheo.toExponential(2)})`,
-        documentedThreshold: 'Monte Carlo rule of thumb: expect N >= 10 / P_b bits to observe ~10 errors',
+        selectedValue: `0 errors in ${bitsA.toLocaleString()} bits (theory P_b = ${activeTheo.toExponential(2)})`,
+        documentedThreshold: 'Expect to test N ≥ 10 / P_b bits to see ~10 errors',
         whyProblematic:
-          'Observing 0 errors in a finite simulation does NOT mean true BER = 0; Gaussian channel noise is unbounded, so rare errors simply occur below 1/N.',
-        observedEvidence: `Expected errors in ${bitsA.toLocaleString()} bits ≈ ${(bitsA * activeTheo).toFixed(2)}; empirical bound is < ${(1 / Math.max(1, bitsA)).toExponential(2)}.`,
+          'Gaussian noise can still cause rare bit errors (e.g., 1 in 250,000 bits), so a short test just shows an upper limit (< 1/N).',
+        observedEvidence: `Expected errors in ${bitsA.toLocaleString()} bits is ${(bitsA * activeTheo).toFixed(2)}; observed limit is < ${(1 / Math.max(1, bitsA)).toExponential(2)}.`,
         proposedAdjustment:
           bitsA < 10000
             ? {
-                label: 'Increase Frame to 10,000 Bits to Probe Rare Errors',
+                label: 'Send 10,000 Bits to Catch Rare Errors',
                 scope: 'app',
                 patch: { numBits: 10000 },
-                whyItHelps: 'Lowers the empirical resolution floor 1/N down to 1.0e-4.',
-                tradeOffs: 'Longer bit-sequence simulation window.',
+                whyItHelps: 'Extends error detection sensitivity down to 1 in 10,000 bits.',
+                tradeOffs: 'Slightly longer bit simulation.',
               }
             : undefined,
       });
@@ -768,16 +769,16 @@ export function evaluateInv5Alerts(input: Inv5AlertInput): EngineeringAlert[] {
     alerts.push({
       id: 'inv5-uncoded-pcm-caution',
       severity: 'info',
-      title: 'Uncoded MSB-First Pixel Transmission Amplifies Impulsive Artifacts',
-      parametersInvolved: 'Channel Coding (None / Raw PCM)',
-      selectedValue: `${input.mode === 'image' ? '24-bpp RGB Image' : 'Multi-frame RGB Video'} over raw AWGN`,
-      documentedThreshold: 'Production multimedia links apply source compression + FEC below 10^-5 BER',
+      title: 'Uncoded Pixel Bytes Show Bright Speckles When Top Bits Flip',
+      parametersInvolved: 'Channel Protection (Raw Uncoded Bytes)',
+      selectedValue: `${input.mode === 'image' ? 'RGB Image' : 'RGB Video'} sent without Error Correction`,
+      documentedThreshold: 'Real wireless media links use compression + FEC to keep BER < 10⁻⁵',
       whyProblematic:
-        'Because raw pixel bytes map bit weights 128, 64, ..., 1 directly onto channel bits, a single bit flip in bit 7 shifts pixel intensity by 128 levels.',
+        'Each color value uses 8 bits with weights 128 down to 1. Flipping the top bit jumps brightness by 128 levels in one pixel.',
       observedEvidence:
         input.mode === 'image'
-          ? `Cond A PSNR = ${Number.isFinite(input.imgPsnrA ?? 99) ? (input.imgPsnrA ?? 0).toFixed(1) : 'Inf'} dB vs Cond B PSNR = ${Number.isFinite(input.imgPsnrB ?? 99) ? (input.imgPsnrB ?? 0).toFixed(1) : 'Inf'} dB.`
-          : `Cond A mean PSNR = ${Number.isFinite(input.vidMeanPsnrA ?? 99) ? (input.vidMeanPsnrA ?? 0).toFixed(1) : 'Inf'} dB vs Cond B mean PSNR = ${Number.isFinite(input.vidMeanPsnrB ?? 99) ? (input.vidMeanPsnrB ?? 0).toFixed(1) : 'Inf'} dB.`,
+          ? `Cond A PSNR = ${Number.isFinite(input.imgPsnrA ?? 99) ? (input.imgPsnrA ?? 0).toFixed(1) : 'Inf'} dB vs. Cond B PSNR = ${Number.isFinite(input.imgPsnrB ?? 99) ? (input.imgPsnrB ?? 0).toFixed(1) : 'Inf'} dB.`
+          : `Cond A mean PSNR = ${Number.isFinite(input.vidMeanPsnrA ?? 99) ? (input.vidMeanPsnrA ?? 0).toFixed(1) : 'Inf'} dB vs. Cond B mean PSNR = ${Number.isFinite(input.vidMeanPsnrB ?? 99) ? (input.vidMeanPsnrB ?? 0).toFixed(1) : 'Inf'} dB.`,
     });
   }
 

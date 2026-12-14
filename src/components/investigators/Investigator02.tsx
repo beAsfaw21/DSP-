@@ -165,6 +165,21 @@ export const Investigator02: React.FC<Props> = ({
   const tempExec = tempCtrl.executed;
   const imgDraft = imgCtrl.draft;
 
+  const pendingThRunRef = useRef(false);
+  const pendingTempRunRef = useRef(false);
+  useEffect(() => {
+    if (pendingThRunRef.current) {
+      pendingThRunRef.current = false;
+      thCtrl.runExperiment();
+    }
+  }, [thCtrl, thDraft]);
+  useEffect(() => {
+    if (pendingTempRunRef.current) {
+      pendingTempRunRef.current = false;
+      tempCtrl.runExperiment();
+    }
+  }, [tempCtrl, tempDraft]);
+
   // Image upload state
   const [uploadedMeta, setUploadedMeta] = useState<UploadedImageMeta | null>(null);
   const [imgUploadLoading, setImgUploadLoading] = useState(false);
@@ -1512,10 +1527,12 @@ export const Investigator02: React.FC<Props> = ({
   const handleApplyAdjustment = useCallback(
     (adj: ProposedAdjustment) => {
       if (adj.scope === 'theory') {
+        pendingThRunRef.current = true;
         thCtrl.updateDraft(adj.patch as Partial<Inv2TheoryParams>);
         return;
       }
       if (appMode === 'temperature') {
+        pendingTempRunRef.current = true;
         tempCtrl.updateDraft(adj.patch as Partial<Inv2TempParams>);
       } else {
         const next = { ...imgDraft, ...(adj.patch as Partial<Inv2ImgParams>) };
@@ -1526,50 +1543,65 @@ export const Investigator02: React.FC<Props> = ({
     [appMode, thCtrl, tempCtrl, imgDraft, imgCtrl, executeImageSimulation],
   );
 
+  const handleApplyChallengePatch = useCallback(
+    (patch: Record<string, unknown>) => {
+      if (appMode === 'temperature') {
+        pendingTempRunRef.current = true;
+        tempCtrl.updateDraft(patch as Partial<Inv2TempParams>);
+      } else {
+        const next = { ...imgDraft, ...(patch as Partial<Inv2ImgParams>) };
+        imgCtrl.updateDraft(patch as Partial<Inv2ImgParams>);
+        void executeImageSimulation(next);
+      }
+    },
+    [appMode, tempCtrl, imgDraft, imgCtrl, executeImageSimulation],
+  );
+
   const liveEquationBindings: LiveEquationBinding[] = useMemo(() => {
     const conv100 = theoretical.convergence[0];
     const conv10k = theoretical.convergence[2];
     return [
       {
         equationId: 'sample-mean-se',
-        liveSummary: `Theory N=${thExec.thN}: x_bar=${theoretical.stats.sampleMean.toFixed(3)} (target ${thExec.thMean.toFixed(1)}), SE drops ${conv100.theoreticalSE.toFixed(4)} (N=100) -> ${conv10k.theoreticalSE.toFixed(4)} (N=10k)`,
+        liveSummary: `At N = ${thExec.thN}: measured average = ${theoretical.stats.sampleMean.toFixed(3)} (target ${thExec.thMean.toFixed(1)}). Standard error drops from ${conv100.theoreticalSE.toFixed(4)} (N=100) to ${conv10k.theoreticalSE.toFixed(4)} (N=10,000).`,
       },
       {
         equationId: 'bessel-variance',
         liveSummary:
           appMode === 'temperature'
-            ? `Temp Cond A s^2=${tempData.condA.stats.unbiasedVariance.toFixed(3)} °C^2 vs Cond B s^2=${tempData.condB.stats.unbiasedVariance.toFixed(3)} °C^2 (target sigma^2=${(tempExec.noiseStd * tempExec.noiseStd).toFixed(3)})`
-            : `Theory N=${thExec.thN}: unbiased s^2=${theoretical.stats.unbiasedVariance.toFixed(4)} (target ${thExec.thVariance.toFixed(2)})`,
+            ? `Temp Cond A s² = ${tempData.condA.stats.unbiasedVariance.toFixed(3)} °C² vs Cond B s² = ${tempData.condB.stats.unbiasedVariance.toFixed(3)} °C² (noise target σ² = ${(tempExec.noiseStd * tempExec.noiseStd).toFixed(3)}).`
+            : `Theory N = ${thExec.thN}: unbiased variance s² = ${theoretical.stats.unbiasedVariance.toFixed(4)} (target ${thExec.thVariance.toFixed(2)}).`,
       },
       {
         equationId: 'image-psnr-luma',
-        liveSummary: `Image Cond A: MSE=${imgBundle.condA.quality.mse.toFixed(2)}, PSNR=${formatPsnrDb(imgBundle.condA.quality.psnrDb)} dB | Cond B: MSE=${imgBundle.condB.quality.mse.toFixed(2)}, PSNR=${formatPsnrDb(imgBundle.condB.quality.psnrDb)} dB`,
+        liveSummary: `Image Cond A: MSE = ${imgBundle.condA.quality.mse.toFixed(2)}, PSNR = ${formatPsnrDb(imgBundle.condA.quality.psnrDb)} dB | Cond B: MSE = ${imgBundle.condB.quality.mse.toFixed(2)}, PSNR = ${formatPsnrDb(imgBundle.condB.quality.psnrDb)} dB.`,
       },
     ];
   }, [theoretical, thExec, appMode, tempData, tempExec, imgBundle]);
 
   const comparativeDecision: ComparativeDecision = useMemo(() => {
     if (appMode === 'temperature') {
-      const aBetter = tempData.condA.stats.unbiasedVariance <= tempData.condB.stats.unbiasedVariance &&
+      const aBetter =
+        tempData.condA.stats.unbiasedVariance <= tempData.condB.stats.unbiasedVariance &&
         tempData.condA.exceedanceCount <= tempData.condB.exceedanceCount;
       return {
-        objective: 'Maintain stationary thermal stability and accurate sample-mean confidence',
+        objective: 'Keep random measurement jitter small without missing real temperature faults',
         winnerLabel:
           tempExec.compareMode === 'window'
-            ? `${tempData.labelB} (N=${tempExec.longWindowN}) reduced mean SE to ${tempData.condB.stats.standardErrorOfMean.toFixed(4)} °C vs ${tempData.condA.stats.standardErrorOfMean.toFixed(4)} °C in ${tempData.labelA}.`
-            : `${aBetter ? tempData.labelA : tempData.labelB} exhibited tighter process control (s^2=${(aBetter ? tempData.condA : tempData.condB).stats.unbiasedVariance.toFixed(3)} °C^2, ${(aBetter ? tempData.condA : tempData.condB).exceedanceCount} alarm exceedances).`,
-        supportingMetrics: `Cond A mean=${tempData.condA.stats.sampleMean.toFixed(2)} °C, s^2=${tempData.condA.stats.unbiasedVariance.toFixed(3)} | Cond B mean=${tempData.condB.stats.sampleMean.toFixed(2)} °C, s^2=${tempData.condB.stats.unbiasedVariance.toFixed(3)}`,
-        limitations: 'Long stationary windows cut random SE by 1/sqrt(N) but react slowly when sudden step faults appear.',
-        sensitivityToChange: 'Any non-stationary drift or step shift inflates global variance rapidly regardless of window length.',
+            ? `${tempData.labelB} (N = ${tempExec.longWindowN}) cut mean wobble (SE) down to ${tempData.condB.stats.standardErrorOfMean.toFixed(4)} °C vs ${tempData.condA.stats.standardErrorOfMean.toFixed(4)} °C in ${tempData.labelA}.`
+            : `${aBetter ? tempData.labelA : tempData.labelB} stayed closer to the safe target (spread s² = ${(aBetter ? tempData.condA : tempData.condB).stats.unbiasedVariance.toFixed(3)} °C², ${(aBetter ? tempData.condA : tempData.condB).exceedanceCount} alarms).`,
+        supportingMetrics: `Cond A mean = ${tempData.condA.stats.sampleMean.toFixed(2)} °C, s² = ${tempData.condA.stats.unbiasedVariance.toFixed(3)} | Cond B mean = ${tempData.condB.stats.sampleMean.toFixed(2)} °C, s² = ${tempData.condB.stats.unbiasedVariance.toFixed(3)}`,
+        limitations: 'Very long averaging windows calm random noise well, but react slowly when the machine suddenly overheats.',
+        sensitivityToChange: 'Any slow drift or sudden jump pushes total variance up fast no matter how big N is.',
       };
     }
     const aHigherPsnr = imgBundle.condA.quality.psnrDb >= imgBundle.condB.quality.psnrDb;
     return {
-      objective: 'Maximize perceptual PSNR while avoiding [0, 255] dynamic-range clipping',
-      winnerLabel: `${aHigherPsnr ? imgBundle.labelA : imgBundle.labelB} retained superior image fidelity (PSNR = ${formatPsnrDb(Math.max(imgBundle.condA.quality.psnrDb, imgBundle.condB.quality.psnrDb))} dB vs ${formatPsnrDb(Math.min(imgBundle.condA.quality.psnrDb, imgBundle.condB.quality.psnrDb))} dB).`,
-      supportingMetrics: `Cond A MSE=${imgBundle.condA.quality.mse.toFixed(2)}, clipped=${imgBundle.condA.clippedChannelCount} ch | Cond B MSE=${imgBundle.condB.quality.mse.toFixed(2)}, clipped=${imgBundle.condB.clippedChannelCount} ch`,
-      limitations: 'PSNR measures average pixel MSE uniformly and ignores localized spatial edge masking.',
-      sensitivityToChange: 'Doubling spatial noise sigma quadruples MSE and lowers PSNR by ~6.02 dB until [0, 255] clamping flattens variance.',
+      objective: 'Keep image clarity (PSNR) high and avoid bright/dark pixel clipping',
+      winnerLabel: `${aHigherPsnr ? imgBundle.labelA : imgBundle.labelB} kept a cleaner image (PSNR = ${formatPsnrDb(Math.max(imgBundle.condA.quality.psnrDb, imgBundle.condB.quality.psnrDb))} dB vs ${formatPsnrDb(Math.min(imgBundle.condA.quality.psnrDb, imgBundle.condB.quality.psnrDb))} dB).`,
+      supportingMetrics: `Cond A MSE = ${imgBundle.condA.quality.mse.toFixed(2)}, clipped = ${imgBundle.condA.clippedChannelCount} ch | Cond B MSE = ${imgBundle.condB.quality.mse.toFixed(2)}, clipped = ${imgBundle.condB.clippedChannelCount} ch`,
+      limitations: 'PSNR averages error over the whole photo equally and does not know whether noise sits in flat skies or busy edges.',
+      sensitivityToChange: 'Doubling pixel noise σ makes MSE 4× worse and drops PSNR by about 6 dB until [0, 255] limits clip the pixels.',
     };
   }, [appMode, tempData, tempExec, imgBundle]);
 
@@ -1587,8 +1619,8 @@ export const Investigator02: React.FC<Props> = ({
       comparativeDecision={comparativeDecision}
       disclaimer={
         appMode === 'temperature'
-          ? 'Simulated industrial sensor logs (including the abnormal unstable cycling/overheat regime) are synthetic mathematical models for stochastic process evaluation—never live factory SCADA telemetry.'
-          : '2D spatial RGB image noise is applied independently per RGB channel [0..255] without altering the immutable source image buffer. Spatial pixel noise differs fundamentally from 1D temporal audio noise.'
+          ? 'These temperature logs (including overheating examples) are synthetic simulations made for learning—never live factory data.'
+          : 'Image noise here is added across 2D RGB pixels [0..255] without altering your original picture. 2D pixel noise acts differently from 1D sound waves.'
       }
       applicationTitleOverride={
         appMode === 'temperature' ? spec.applicationTitle : 'Image Noise Laboratory'
@@ -1629,6 +1661,7 @@ export const Investigator02: React.FC<Props> = ({
           totalChannels={imgBundle.condA.totalChannels}
           psnrA={formatPsnrDb(imgBundle.condA.quality.psnrDb)}
           psnrB={formatPsnrDb(imgBundle.condB.quality.psnrDb)}
+          onApplyChallengePatch={handleApplyChallengePatch}
         />
       }
       applicationPlots={appMode === 'temperature' ? tempApplicationPlots : imageApplicationPlots}
@@ -1640,43 +1673,54 @@ export const Investigator02: React.FC<Props> = ({
           ? {
               whatChanged:
                 tempExec.compareMode === 'window'
-                  ? `Observation length increased from N = ${tempExec.shortWindowN} (Condition A) to N = ${tempExec.longWindowN} (Condition B) under the ${tempExec.regimeA.replace('_', ' ')} regime.`
-                  : `Operating regime changed from ${tempExec.regimeA.replace('_', ' ')} to ${tempExec.regimeB.replace('_', ' ')} at N = ${tempExec.longWindowN} samples.`,
+                  ? `We kept the same ${tempExec.regimeA.replace('_', ' ')} temperature behavior and increased the sample count from N = ${tempExec.shortWindowN} (Cond A) to N = ${tempExec.longWindowN} (Cond B).`
+                  : `We compared ${tempExec.regimeA.replace('_', ' ')} (Cond A) against ${tempExec.regimeB.replace('_', ' ')} (Cond B) using N = ${tempExec.longWindowN} readings each.`,
               whyItChanged:
                 tempExec.compareMode === 'window'
-                  ? 'Longer observation windows average out zero-mean random noise, tightening the standard error of the sample mean by sqrt(N_B / N_A).'
-                  : 'Non-stationary thermal drift, step shifts, or unstable thermal cycling inject deterministic trend/oscillation variance on top of random sensor noise, inflating s^2 and creating skewed or multi-modal histograms.',
+                  ? 'More readings average out random plus-and-minus fluctuations, making the average steady and accurate.'
+                  : 'Real overheating, drift, or cycling pulls the actual temperature away from the target, so spread and alarms jump far above normal random noise.',
               mathProperty:
-                'Law of Large Numbers & Standard Error SE(x_bar) = sigma / sqrt(N); under non-stationarity, total sample variance decomposes into random noise variance plus deterministic trend variance.',
+                'The error of the sample average shrinks as SE = σ / √N (4× more readings cuts error in half). Dividing variance by N − 1 prevents short windows from looking artificially small.',
               engineeringConclusion:
-                'Industrial plants should use large stationary windows to calibrate sensor uncertainty, but must track sliding short windows or trend residuals to detect abnormal overheating or control instability promptly.',
+                'Use larger sample averages to measure steady background noise accurately, and use short moving checks to catch sudden overheating quickly.',
+              whatToInvestigateNext:
+                'Switch between "Compare Window Lengths" and "Compare Machine Regimes" to see how N helps calm noise but cannot erase a real temperature jump.',
+              whatEngineerShouldDo:
+                tempData.condB.exceedanceCount > 0
+                  ? 'Inspect the rising trend in Condition B—the alarms reflect a real shift above the limit, not just random sensor jitter.'
+                  : 'Keep enough readings (N ≥ 200) for calm steady monitoring, and watch the alarm line for upward drift.',
             }
           : {
               whatChanged:
                 imgExec.imgCompareMode === 'dist'
-                  ? `Condition A applies 2D ${imgBundle.distA} spatial noise (mu=${imgExec.imgNoiseMean}, sigma=${imgBundle.stdA}) across RGB pixels while Condition B applies ${imgBundle.distB} noise at identical moments.`
+                  ? `Condition A adds ${imgBundle.distA} pixel noise (σ = ${imgBundle.stdA}) while Condition B adds ${imgBundle.distB} pixel noise at the same brightness shift (${imgExec.imgNoiseMean}).`
                   : imgExec.imgCompareMode === 'seed'
-                    ? `Both conditions apply 2D ${imgBundle.distA} spatial noise (sigma=${imgBundle.stdA}) using distinct PRNG seeds (${imgBundle.seedA} vs ${imgBundle.seedB}).`
-                    : `Condition A applies sigma_A=${imgBundle.stdA} spatial noise while Condition B increases/changes spatial noise intensity to sigma_B=${imgBundle.stdB} (${imgBundle.distA}).`,
+                    ? `Both photos have ${imgBundle.distA} noise (σ = ${imgBundle.stdA}) with different random seeds (${imgBundle.seedA} vs ${imgBundle.seedB}).`
+                    : `Condition A uses σ = ${imgBundle.stdA} pixel noise while Condition B uses σ = ${imgBundle.stdB} (${imgBundle.distA}).`,
               whyItChanged:
                 imgExec.imgCompareMode === 'dist'
-                  ? 'Gaussian pixel noise creates occasional high-magnitude outlier speckles beyond +/- sqrt(3)*sigma, whereas Uniform noise caps additive error strictly within +/- sqrt(3)*sigma before [0, 255] quantization.'
+                  ? 'Gaussian pixel noise produces a few harsher salt-and-pepper specks past ±√3·σ, while Uniform noise keeps pixel errors bounded before clamping to [0, 255].'
                   : imgExec.imgCompareMode === 'seed'
-                    ? 'Independent spatial PRNG seeds place random pixel fluctuations at uncorrelated (x, y) coordinates while preserving nearly identical global MSE, PSNR, and luminance variance across N = ' +
-                      `${imgBundle.width * imgBundle.height} pixels.`
-                    : 'Doubling spatial noise std sigma quadruples MSE (~sigma^2) and lowers PSNR by ~6.02 dB (10*log10(4)), visibly smoothing luminance histogram sharp edges into broader Gaussian peaks.',
+                    ? `Changing seeds moves grainy specks to new pixels, while global PSNR and MSE stay nearly identical across all ${imgBundle.width * imgBundle.height} pixels.`
+                    : 'Stronger noise σ increases MSE quadratically (σ²), blurring smooth brightness steps and clipping bright/dark pixels at 0 and 255.',
               mathProperty:
-                'MSE = (1 / 3WH) sum (I_noisy - I_orig)^2, RMSE = sqrt(MSE), PSNR = 10*log10(255^2 / MSE), SNR = 10*log10(P_signal / MSE), with BT.601 luminance Y = 0.299R + 0.587G + 0.114B; clamping pixels to [0, 255] attenuates realized variance near black/white extremes.',
+                'MSE averages squared pixel differences across all R, G, and B values, and PSNR = 10·log₁₀(255² / MSE) turns that error into an easy-to-compare decibel clarity score.',
               engineeringConclusion:
-                'Image sensors and transmission pipelines must balance spatial noise variance against dynamic range headroom: large sample counts (W×H pixels) yield tight noise statistics, while boundary clipping biases realized noise variance downward in high-contrast regions.',
+                'Cutting camera or channel noise σ and avoiding brightness shifts prevents highlight/shadow clipping and restores crisp picture contrast.',
+              whatToInvestigateNext:
+                'Try switching Compare Mode to "Noise Strength" and raising Brightness Shift to +25 to watch the clipped pixel count jump.',
+              whatEngineerShouldDo:
+                imgBundle.condB.clippedChannelCount > 0
+                  ? 'Lower noise strength σ or remove positive brightness bias so highlights and shadows stop clipping at 0 and 255.'
+                  : 'Compare PSNR against the difference image to see how random pixel grain distributes across flat vs. detailed regions.',
             }
       }
       interpretationText={
         appMode === 'temperature'
-          ? `In the theoretical convergence experiment, moving from N = 100 to N = 10,000 reduced the theoretical standard error from ${theoretical.convergence[0].theoreticalSE.toFixed(4)} to ${theoretical.convergence[2].theoreticalSE.toFixed(4)} (a 10x reduction). In the industrial simulator, ${tempData.labelA} measured mean = ${tempData.condA.stats.sampleMean.toFixed(3)} °C and s^2 = ${tempData.condA.stats.unbiasedVariance.toFixed(4)} °C^2, whereas ${tempData.labelB} measured mean = ${tempData.condB.stats.sampleMean.toFixed(3)} °C and s^2 = ${tempData.condB.stats.unbiasedVariance.toFixed(4)} °C^2 with ${tempData.condB.exceedanceCount} alarm threshold exceedances.`
-          : `Processing "${imgBundle.sourceLabel}" (${imgBundle.width}×${imgBundle.height} px, ${imgBundle.condA.totalChannels.toLocaleString()} RGB channels): Original mean luminance = ${imgBundle.condA.originalLumaStats.sampleMean.toFixed(2)} (std = ${imgBundle.condA.originalLumaStats.sampleStd.toFixed(2)}). ${imgBundle.labelA} measured MSE = ${imgBundle.condA.quality.mse.toFixed(2)} (RMSE = ${imgBundle.condA.quality.rmse.toFixed(2)}, PSNR = ${formatPsnrDb(imgBundle.condA.quality.psnrDb)} dB, clipped = ${imgBundle.condA.clippedChannelCount.toLocaleString()} ch), whereas ${imgBundle.labelB} measured MSE = ${imgBundle.condB.quality.mse.toFixed(2)} (PSNR = ${formatPsnrDb(imgBundle.condB.quality.psnrDb)} dB, clipped = ${imgBundle.condB.clippedChannelCount.toLocaleString()} ch).`
+          ? `In the Theory test, jumping from N = 100 to N = 10,000 cut expected average error from ${theoretical.convergence[0].theoreticalSE.toFixed(4)} to ${theoretical.convergence[2].theoreticalSE.toFixed(4)} (10× smaller). In the Temperature app, ${tempData.labelA} averaged ${tempData.condA.stats.sampleMean.toFixed(2)} °C (${tempData.condA.exceedanceCount} alarms) and ${tempData.labelB} averaged ${tempData.condB.stats.sampleMean.toFixed(2)} °C (${tempData.condB.exceedanceCount} alarms).`
+          : `On "${imgBundle.sourceLabel}" (${imgBundle.width}×${imgBundle.height} px): ${imgBundle.labelA} measured PSNR = ${formatPsnrDb(imgBundle.condA.quality.psnrDb)} dB (${imgBundle.condA.clippedChannelCount.toLocaleString()} clipped), while ${imgBundle.labelB} measured PSNR = ${formatPsnrDb(imgBundle.condB.quality.psnrDb)} dB (${imgBundle.condB.clippedChannelCount.toLocaleString()} clipped).`
       }
-      directAnswerText={`Increasing the number of samples N improves estimation accuracy predictably: sample mean standard error decays as sigma / sqrt(N) (falling from ${theoretical.convergence[0].theoreticalSE.toFixed(4)} at N=100 to ${theoretical.convergence[2].theoreticalSE.toFixed(4)} at N=10,000), unbiased sample variance s^2 converges smoothly toward sigma^2 (${thExec.thVariance.toFixed(2)}), and normalized histograms align closely with the true analytical PDF as bin count fluctuations vanish.`}
+      directAnswerText={`Taking more samples N makes our averages and histograms steadily more accurate: average error shrinks at 1/√N (from ${theoretical.convergence[0].theoreticalSE.toFixed(4)} at N = 100 down to ${theoretical.convergence[2].theoreticalSE.toFixed(4)} at N = 10,000), sample variance s² settles near ${thExec.thVariance.toFixed(2)}, and noisy histograms smooth out toward the true bell or flat curve.`}
     />
   );
 };

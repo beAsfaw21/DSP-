@@ -71,6 +71,27 @@ input[type="range"] {
   accent-color: #06b6d4;
 }
 
+/* KaTeX dark-laboratory presentation & highlighted variable tokens */
+.katex-lab {
+  color: #f8fafc;
+}
+
+.katex-lab .katex {
+  font-size: 1.06em;
+}
+
+.katex-lab-display .katex-display {
+  margin: 0.25rem 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding-bottom: 0.25rem;
+}
+
+.math-var-active {
+  color: #22d3ee !important;
+  text-shadow: 0 0 12px rgba(34, 211, 238, 0.35);
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.01ms !important;

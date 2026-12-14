@@ -1,10 +1,15 @@
 import React, { useState } from 'react';
-import { Activity, Cog, Compass } from 'lucide-react';
+import { Activity, ArrowRight, Cog, Compass } from 'lucide-react';
 import { AcfEstimatorComparison } from '../../dsp';
+import { MathFormula } from '../engineering/MathFormula';
+import {
+  ChallengeAction,
+  ChallengeMetricSnapshot,
+  EngineeringChallengeCard,
+} from './EngineeringChallengeCard';
 
 interface MachineVibrationRigProps {
   mode: 'vibration' | 'audio';
-  // Vibration parameters & executed outputs
   rpm: number;
   vibModeA: 'normal' | 'periodic';
   vibModeB: 'normal' | 'periodic';
@@ -16,7 +21,6 @@ interface MachineVibrationRigProps {
   expectedPeriodSamples: number;
   fs: number;
   acfComparison: AcfEstimatorComparison;
-  // Audio fields when in audio pitch mode
   audioSourceLabel?: string;
   audioReliableA?: boolean;
   audioFreqA?: number | null;
@@ -24,7 +28,10 @@ interface MachineVibrationRigProps {
   audioReliableB?: boolean;
   audioFreqB?: number | null;
   audioLagB?: number | null;
+  onApplyChallengePatch?: (patch: Record<string, unknown>) => void;
 }
+
+type RigStage = 'source' | 'sensor' | 'acf' | 'check';
 
 export const MachineVibrationRig: React.FC<MachineVibrationRigProps> = ({
   mode,
@@ -46,8 +53,10 @@ export const MachineVibrationRig: React.FC<MachineVibrationRigProps> = ({
   audioReliableB,
   audioFreqB,
   audioLagB,
+  onApplyChallengePatch,
 }) => {
   const [inspectTarget, setInspectTarget] = useState<'A' | 'B'>('B');
+  const [activeStage, setActiveStage] = useState<RigStage>('acf');
   const [probeLag, setProbeLag] = useState<number>(() =>
     Math.max(1, Math.min(acfComparison.biased.lags.length - 1, Math.round(expectedPeriodSamples))),
   );
@@ -58,13 +67,111 @@ export const MachineVibrationRig: React.FC<MachineVibrationRigProps> = ({
   const probeMs = (clampedProbeLag / Math.max(1, fs)) * 1000;
   const probeHz = fs / clampedProbeLag;
 
-  // Angular rotation period scaled cleanly from executed RPM (visual proxy: 360deg every 60/rpm scaled for readability)
   const rotorPeriodSec = Math.max(0.35, Math.min(4.0, 2400 / Math.max(300, rpm)));
   const activeMode = inspectTarget === 'A' ? vibModeA : vibModeB;
   const activeRms = inspectTarget === 'A' ? rmsA : rmsB;
   const activeToneClass = inspectTarget === 'A' ? 'text-cyan-300' : 'text-amber-300';
   const activeStroke = inspectTarget === 'A' ? '#22d3ee' : '#f59e0b';
   const fundamentalHz = rpm / 60;
+
+  const stages: { id: RigStage; step: string; title: string; summary: string }[] = [
+    {
+      id: 'source',
+      step: '01',
+      title: mode === 'vibration' ? 'Spinning Shaft' : 'Sound Source',
+      summary: mode === 'vibration' ? `${rpm} RPM (${fundamentalHz.toFixed(1)} Hz)` : (audioSourceLabel ?? 'Audio clip'),
+    },
+    {
+      id: 'sensor',
+      step: '02',
+      title: mode === 'vibration' ? 'Vibration Sensor' : 'Add Noise / Memory',
+      summary: mode === 'vibration' ? `fs = ${fs} Hz` : `ρ[1] = ${acfComparison.biased.normalized[1]?.toFixed(2) ?? '0.00'}`,
+    },
+    {
+      id: 'acf',
+      step: '03',
+      title: 'Compare Delayed Copies',
+      summary: `Lag k = ${clampedProbeLag} (${probeHz.toFixed(1)} Hz)`,
+    },
+    {
+      id: 'check',
+      step: '04',
+      title: mode === 'vibration' ? 'Pattern Check' : 'Pitch Estimate',
+      summary:
+        mode === 'vibration'
+          ? activeMode === 'periodic'
+            ? `Repeat every ~${expectedPeriodSamples.toFixed(1)} samp`
+            : 'Random decay'
+          : audioReliableB && audioFreqB
+            ? `${audioFreqB.toFixed(1)} Hz`
+            : 'No clear pitch',
+    },
+  ];
+
+  const liveMetrics: ChallengeMetricSnapshot[] =
+    mode === 'vibration'
+      ? [
+          { label: 'Cond A RMS', value: `${rmsA.toFixed(3)} mm/s` },
+          { label: 'Cond B RMS', value: `${rmsB.toFixed(3)} mm/s` },
+          {
+            label: 'Repeat Period',
+            value: `${expectedPeriodSamples.toFixed(1)} samp (${fundamentalHz.toFixed(1)} Hz)`,
+          },
+        ]
+      : [
+          {
+            label: 'Cond A Pitch',
+            value: audioReliableA && audioFreqA ? `${audioFreqA.toFixed(1)} Hz` : 'Hidden',
+          },
+          {
+            label: 'Cond B Pitch',
+            value: audioReliableB && audioFreqB ? `${audioFreqB.toFixed(1)} Hz` : 'Hidden',
+          },
+          {
+            label: 'Tail Ripple Ratio',
+            value: `${acfComparison.tailAmplificationFactor.toFixed(2)}×`,
+          },
+        ];
+
+  const challengeSolutions: ChallengeAction[] =
+    mode === 'vibration'
+      ? [
+          {
+            id: 'reduce-bg-noise',
+            label: '1. Lower Background Static (σ = 0.45)',
+            onApply: () => onApplyChallengePatch?.({ bgNoiseStd: 0.45, periodicAmp: 1.1 }),
+            explanation:
+              'When background random shake drops and repeating bounce is clear, the autocorrelation peak at T ≈ 20 samples pops right out—showing a real repeating beat.',
+          },
+          {
+            id: 'check-speed-shift',
+            label: '2. Test Faster Shaft (2,400 RPM)',
+            onApply: () => onApplyChallengePatch?.({ rpm: 2400 }),
+            explanation:
+              'If the repeating bump belongs to shaft rotation, raising speed from 1,800 to 2,400 RPM shrinks the repeat lag from 20 to 15 samples (40 Hz). Periodicity proves timing, not the exact broken part.',
+          },
+        ]
+      : [
+          {
+            id: 'lower-audio-noise',
+            label: '1. Reduce Audio Static (σ = 0.12)',
+            onApply: () =>
+              onApplyChallengePatch?.({
+                compareMode: 'clean_vs_noisy',
+                noiseStd: 0.12,
+                noiseChoice: 'gaussian',
+              }),
+            explanation:
+              'Cutting broadband hiss lets the repeating pitch peak rise above the 95% random threshold so lag-to-pitch finds the true frequency.',
+          },
+          {
+            id: 'compare-biased',
+            label: '2. Use Biased 1/N Scale',
+            onApply: () => onApplyChallengePatch?.({ normMode: 'biased' }),
+            explanation:
+              'Biased 1/N shrinks tail ripples at large lags so fake tail spikes do not get mistaken for a low-pitch note.',
+          },
+        ];
 
   return (
     <section
@@ -76,9 +183,10 @@ export const MachineVibrationRig: React.FC<MachineVibrationRigProps> = ({
         <div className="flex items-center gap-2 text-xs font-semibold text-teal-300">
           <Cog className="w-4 h-4 shrink-0" aria-hidden="true" />
           <span>
+            C. Understand the System:{' '}
             {mode === 'vibration'
-              ? 'Coupled Rotating Shaft & Accelerometer Diagnostic Rig'
-              : 'Audio Lag-to-Period & Biased vs. Unbiased Estimator Bench'}
+              ? 'How Autocorrelation Finds Repeating Vibration'
+              : 'How Autocorrelation Finds Musical Pitch Through Noise'}
           </span>
         </div>
 
@@ -93,7 +201,7 @@ export const MachineVibrationRig: React.FC<MachineVibrationRigProps> = ({
                   : 'text-slate-400 hover:text-slate-200'
               }`}
             >
-              Inspect Scenario A ({vibModeA})
+              View A ({vibModeA})
             </button>
             <button
               type="button"
@@ -104,9 +212,74 @@ export const MachineVibrationRig: React.FC<MachineVibrationRigProps> = ({
                   : 'text-slate-400 hover:text-slate-200'
               }`}
             >
-              Inspect Scenario B ({vibModeB})
+              View B ({vibModeB})
             </button>
           </div>
+        )}
+      </div>
+
+      {/* Clickable 4-Step Flow */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-2">
+        {stages.map((st, idx) => {
+          const active = activeStage === st.id;
+          return (
+            <div key={st.id} className="flex items-stretch gap-1.5 min-w-0">
+              <button
+                type="button"
+                onClick={() => setActiveStage(st.id)}
+                className={`flex-1 min-w-0 text-left rounded-md border px-3 py-2 transition-colors ${
+                  active
+                    ? 'bg-teal-500/15 border-teal-400/70 text-slate-50'
+                    : 'bg-[#070B14] border-slate-800 text-slate-300 hover:border-slate-600'
+                }`}
+              >
+                <div className="text-[11px] font-mono text-teal-400">Step {st.step}</div>
+                <div className="text-xs font-semibold mt-0.5 truncate">{st.title}</div>
+                <div className="text-[11px] font-mono tabular-nums text-slate-400 mt-0.5 truncate">
+                  {st.summary}
+                </div>
+              </button>
+              {idx < stages.length - 1 && (
+                <div className="hidden xl:flex items-center text-slate-600 shrink-0">
+                  <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </div>
+
+      <div className="bg-[#070B14] border border-slate-800 rounded-md px-4 py-2.5 text-xs text-slate-300 leading-relaxed">
+        {activeStage === 'source' && (
+          <span>
+            <strong className="text-slate-100">Step 01: </strong>
+            {mode === 'vibration'
+              ? `A shaft spinning at ${rpm} RPM completes ${fundamentalHz.toFixed(1)} turns per second. Any uneven weight creates a repeating bump every ${expectedPeriodSamples.toFixed(1)} samples.`
+              : `A musical sound repeats steadily every pitch period, while broadband hiss does not repeat.`}
+          </span>
+        )}
+        {activeStage === 'sensor' && (
+          <span>
+            <strong className="text-slate-100">Step 02: </strong>
+            {mode === 'vibration'
+              ? `The vibration sensor records ${fs} samples/sec. Normal machine rumble has smooth AR(1) memory (a = ${vibCorrA.toFixed(2)}) so nearby samples stay loosely connected.`
+              : `Positive AR(1) noise connects neighboring samples smoothly, creating a tall hump near lag 0 before fading away.`}
+          </span>
+        )}
+        {activeStage === 'acf' && (
+          <span>
+            <strong className="text-slate-100">Step 03: </strong>
+            We slide the signal past a copy of itself by lag <MathFormula tex="k" /> and check similarity:{' '}
+            <MathFormula tex="\rho[k] = R_{xx}[k]/R_{xx}[0]" />. Random static averages near 0, while repeating waves line up every full cycle!
+          </span>
+        )}
+        {activeStage === 'check' && (
+          <span>
+            <strong className="text-slate-100">Step 04: </strong>
+            {mode === 'vibration'
+              ? 'Autocorrelation finds the repeat rate (f₀ = fs / k_p), which warns engineers of repeating motion—though physical inspection is still needed to identify the exact worn part.'
+              : 'Converting peak lag k_p to frequency f₀ = fs / k_p gives the musical pitch when the signal is steady and louder than the random threshold.'}
+          </span>
         )}
       </div>
 
@@ -117,7 +290,8 @@ export const MachineVibrationRig: React.FC<MachineVibrationRigProps> = ({
             <>
               <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                 <span className={`font-semibold ${activeToneClass}`}>
-                  Scenario {inspectTarget} · {activeMode === 'periodic' ? 'Periodic Rotor Imbalance Active' : 'Normal Random Vibration'}
+                  Scenario {inspectTarget} ·{' '}
+                  {activeMode === 'periodic' ? 'Repeating Vibration Active' : 'Normal Random Rumble'}
                 </span>
                 <span className="font-mono tabular-nums text-slate-300">
                   {rpm} RPM ({fundamentalHz.toFixed(1)} Hz)
@@ -131,56 +305,18 @@ export const MachineVibrationRig: React.FC<MachineVibrationRigProps> = ({
                   role="img"
                   aria-label={`Rotating shaft schematic at ${rpm} RPM in ${activeMode} mode with RMS ${activeRms.toFixed(3)} mm/s`}
                 >
-                  {/* Bearing pedestal & accelerometer housing */}
-                  <rect
-                    x="18"
-                    y="116"
-                    width="284"
-                    height="16"
-                    rx="2"
-                    fill="#0F172A"
-                    stroke="#334155"
-                    strokeWidth="1"
-                  />
-                  <rect
-                    x="56"
-                    y="44"
-                    width="88"
-                    height="72"
-                    rx="4"
-                    fill="#0B111E"
-                    stroke="#334155"
-                    strokeWidth="1.2"
-                  />
-                  {/* Accelerometer sensor block mounted on top of bearing */}
-                  <rect
-                    x="86"
-                    y="24"
-                    width="28"
-                    height="20"
-                    rx="2"
-                    fill="#111827"
-                    stroke={activeStroke}
-                    strokeWidth="1.5"
-                  />
+                  <rect x="18" y="116" width="284" height="16" rx="2" fill="#0F172A" stroke="#334155" strokeWidth="1" />
+                  <rect x="56" y="44" width="88" height="72" rx="4" fill="#0B111E" stroke="#334155" strokeWidth="1.2" />
+                  <rect x="86" y="24" width="28" height="20" rx="2" fill="#111827" stroke={activeStroke} strokeWidth="1.5" />
                   <line x1="100" y1="24" x2="100" y2="12" stroke={activeStroke} strokeWidth="1.5" />
                   <text x="122" y="20" fill="#94A3B8" fontSize="9" fontFamily="monospace">
-                    Accel fs={fs} Hz
+                    Sensor fs={fs} Hz
                   </text>
-
-                  {/* Rotating Rotor Assembly driven by executed RPM */}
                   <g
                     className="animate-rotor"
                     style={{ '--rotor-period': `${rotorPeriodSec}s` } as React.CSSProperties}
                   >
-                    <circle
-                      cx="100"
-                      cy="80"
-                      r="26"
-                      fill="#070B14"
-                      stroke={activeStroke}
-                      strokeWidth="2"
-                    />
+                    <circle cx="100" cy="80" r="26" fill="#070B14" stroke={activeStroke} strokeWidth="2" />
                     <line x1="78" y1="80" x2="122" y2="80" stroke="#475569" strokeWidth="2" />
                     <line x1="100" y1="58" x2="100" y2="102" stroke="#475569" strokeWidth="2" />
                     <circle cx="100" cy="80" r="5" fill="#E2E8F0" />
@@ -188,36 +324,12 @@ export const MachineVibrationRig: React.FC<MachineVibrationRigProps> = ({
                       <circle cx="100" cy="58" r="5.5" fill="#F59E0B" stroke="#FEF3C7" strokeWidth="1" />
                     )}
                   </g>
-
-                  {/* Signal Lead to RMS Gauge */}
-                  <path
-                    d="M 114 34 L 185 34 L 185 52"
-                    fill="none"
-                    stroke={activeStroke}
-                    strokeWidth="1.2"
-                    strokeDasharray="3 3"
-                  />
-                  <rect
-                    x="166"
-                    y="52"
-                    width="132"
-                    height="52"
-                    rx="4"
-                    fill="#070B14"
-                    stroke="#1E293B"
-                    strokeWidth="1"
-                  />
+                  <path d="M 114 34 L 185 34 L 185 52" fill="none" stroke={activeStroke} strokeWidth="1.2" strokeDasharray="3 3" />
+                  <rect x="166" y="52" width="132" height="52" rx="4" fill="#070B14" stroke="#1E293B" strokeWidth="1" />
                   <text x="176" y="69" fill="#94A3B8" fontSize="9" fontFamily="sans-serif">
-                    RMS Vibration
+                    Total Vibration (RMS)
                   </text>
-                  <text
-                    x="176"
-                    y="89"
-                    fill={activeStroke}
-                    fontSize="15"
-                    fontWeight="bold"
-                    fontFamily="monospace"
-                  >
+                  <text x="176" y="89" fill={activeStroke} fontSize="15" fontWeight="bold" fontFamily="monospace">
                     {activeRms.toFixed(3)} mm/s
                   </text>
                   <text x="176" y="100" fill="#64748B" fontSize="8.5" fontFamily="monospace">
@@ -228,17 +340,17 @@ export const MachineVibrationRig: React.FC<MachineVibrationRigProps> = ({
 
               <div className="grid grid-cols-3 gap-2 text-[11px] font-mono tabular-nums">
                 <div className="bg-[#070B14] border border-slate-800 rounded px-2.5 py-1.5">
-                  <div className="text-slate-400">AR(1) a</div>
+                  <div className="text-slate-400">Memory a</div>
                   <div className="text-slate-100">{vibCorrA.toFixed(2)}</div>
                 </div>
                 <div className="bg-[#070B14] border border-slate-800 rounded px-2.5 py-1.5">
-                  <div className="text-slate-400">Bg Noise σ</div>
+                  <div className="text-slate-400">Bg Static σ</div>
                   <div className="text-slate-100">{bgNoiseStd.toFixed(2)}</div>
                 </div>
                 <div className="bg-[#070B14] border border-slate-800 rounded px-2.5 py-1.5">
-                  <div className="text-slate-400">Periodic Amp</div>
+                  <div className="text-slate-400">Repeat Bump</div>
                   <div className="text-slate-100">
-                    {activeMode === 'periodic' ? `${periodicAmp.toFixed(2)} mm/s` : '0.00 (off)'}
+                    {activeMode === 'periodic' ? `${periodicAmp.toFixed(2)} mm/s` : 'Off'}
                   </div>
                 </div>
               </div>
@@ -247,7 +359,7 @@ export const MachineVibrationRig: React.FC<MachineVibrationRigProps> = ({
             <div className="space-y-3">
               <div className="flex items-center gap-2 text-xs font-semibold text-slate-200">
                 <Activity className="w-4 h-4 text-teal-300" aria-hidden="true" />
-                <span>Audio Pitch Periodicity Summary ({audioSourceLabel})</span>
+                <span>Detected Musical Pitch ({audioSourceLabel})</span>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
                 <div className="bg-[#070B14] border border-slate-800 rounded p-3 space-y-1">
@@ -256,16 +368,16 @@ export const MachineVibrationRig: React.FC<MachineVibrationRigProps> = ({
                     {audioReliableA && audioFreqA ? `${audioFreqA.toFixed(1)} Hz` : 'No Pitch'}
                   </div>
                   <div className="text-[11px] font-mono text-slate-400">
-                    {audioLagA ? `Peak lag k_p = ${audioLagA}` : 'Below periodicity gate'}
+                    {audioLagA ? `Peak lag k_p = ${audioLagA}` : 'Too noisy or non-repeating'}
                   </div>
                 </div>
                 <div className="bg-[#070B14] border border-slate-800 rounded p-3 space-y-1">
                   <div className="text-amber-300 font-medium">Condition B Pitch</div>
                   <div className="text-lg font-mono font-bold tabular-nums text-slate-100">
-                    {audioReliableB && audioFreqB ? `${audioFreqB.toFixed(1)} Hz` : 'Masked / None'}
+                    {audioReliableB && audioFreqB ? `${audioFreqB.toFixed(1)} Hz` : 'Hidden / None'}
                   </div>
                   <div className="text-[11px] font-mono text-slate-400">
-                    {audioLagB ? `Peak lag k_p = ${audioLagB}` : 'Masked by noise or sweep'}
+                    {audioLagB ? `Peak lag k_p = ${audioLagB}` : 'Hidden by static or sweep'}
                   </div>
                 </div>
               </div>
@@ -273,13 +385,13 @@ export const MachineVibrationRig: React.FC<MachineVibrationRigProps> = ({
           )}
         </div>
 
-        {/* Right: Interactive Lag-to-Period Probe + Live Biased vs Unbiased Estimator Comparator */}
+        {/* Right: Interactive Lag-to-Period Probe + Biased vs Unbiased Check */}
         <div className="lg:col-span-6 bg-[#070B14] border border-slate-800 rounded-md p-4 flex flex-col justify-between gap-4">
           <div className="space-y-2">
             <div className="flex items-center justify-between gap-2 text-xs">
               <span className="inline-flex items-center gap-1.5 font-semibold text-slate-200">
                 <Compass className="w-3.5 h-3.5 text-teal-400" aria-hidden="true" />
-                Interactive Lag-to-Period Probe (k → τ → f₀)
+                Lag-to-Frequency Slider (<MathFormula tex="f_0 = f_s / k_p" />)
               </span>
               <span className="font-mono tabular-nums text-teal-300">
                 k = {clampedProbeLag} samples
@@ -299,39 +411,80 @@ export const MachineVibrationRig: React.FC<MachineVibrationRigProps> = ({
 
             <div className="grid grid-cols-3 gap-2 text-xs font-mono tabular-nums">
               <div className="bg-[#0B1220] border border-slate-800 rounded p-2">
-                <div className="text-slate-400 text-[11px]">Lag Time τ</div>
+                <div className="text-slate-400 text-[11px]">Delay Time τ</div>
                 <div className="text-slate-100 font-semibold">{probeMs.toFixed(2)} ms</div>
               </div>
               <div className="bg-[#0B1220] border border-slate-800 rounded p-2">
-                <div className="text-slate-400 text-[11px]">Period Freq</div>
+                <div className="text-slate-400 text-[11px]">Repeat Freq</div>
                 <div className="text-cyan-300 font-semibold">{probeHz.toFixed(1)} Hz</div>
               </div>
               <div className="bg-[#0B1220] border border-slate-800 rounded p-2">
-                <div className="text-slate-400 text-[11px]">Biased ρ[k]</div>
+                <div className="text-slate-400 text-[11px]">Similarity ρ[k]</div>
                 <div className="text-amber-300 font-semibold">{probeRhoBiased.toFixed(3)}</div>
               </div>
             </div>
           </div>
 
-          {/* Live Computational Method Comparison: Biased vs Unbiased ACF on exact same signal */}
           <div className="pt-3 border-t border-slate-800 space-y-2 text-xs">
             <div className="flex flex-wrap items-center justify-between gap-1">
               <span className="font-semibold text-slate-200">
-                Live Estimator Check: Biased (1/N) vs. Unbiased (1/(N−k))
+                G. Method Check: Biased (<MathFormula tex="1/N" />) vs. Unbiased (<MathFormula tex="1/(N-k)" />)
               </span>
               <span className="font-mono tabular-nums text-slate-400">
                 at k = {clampedProbeLag}: {probeRhoBiased.toFixed(3)} vs {probeRhoUnbiased.toFixed(3)}
               </span>
             </div>
             <p className="text-slate-400 leading-relaxed">
-              Computed live on the exact active signal: tail RMS (lags {Math.floor(acfComparison.tailLag * 0.65)}–{acfComparison.tailLag}) is{' '}
+              Far-lag wobble (lags {Math.floor(acfComparison.tailLag * 0.65)}–{acfComparison.tailLag}):{' '}
               <span className="font-mono text-emerald-300">{acfComparison.biasedTailRms.toFixed(4)}</span> (Biased) vs{' '}
-              <span className="font-mono text-amber-300">{acfComparison.unbiasedTailRms.toFixed(4)}</span> (Unbiased,{' '}
-              <span className="font-mono">{acfComparison.tailAmplificationFactor.toFixed(2)}×</span> tail ripple).
+              <span className="font-mono text-amber-300">{acfComparison.unbiasedTailRms.toFixed(4)}</span> (Unbiased —{' '}
+              <span className="font-mono">{acfComparison.tailAmplificationFactor.toFixed(2)}×</span> noisier at long delays).
             </p>
           </div>
         </div>
       </div>
+
+      {/* Part F: Engineering Challenge */}
+      {onApplyChallengePatch && (
+        <EngineeringChallengeCard
+          testId="inv3-challenge-card"
+          accentColor="teal"
+          title={
+            mode === 'vibration'
+              ? 'Find a Hidden Repeating Bump Buried in Machine Static'
+              : 'Recover a Masked Musical Note Buried in Noise'
+          }
+          problemStory={
+            mode === 'vibration'
+              ? 'Loud random floor shake (σ = 1.35) is hiding a weak repeating shaft bump (0.45 mm/s) at 1,800 RPM so the raw time trace just looks messy.'
+              : 'Heavy noise (σ = 0.55) hides the 220 Hz note so the pitch detector gives up.'
+          }
+          goalText={
+            mode === 'vibration'
+              ? 'Reveal the repeating peak near 20 samples (30.0 Hz), then verify whether the repeat rate shifts with RPM.'
+              : 'Lower noise or switch ACF scaling to bring back the 220 Hz pitch estimate cleanly.'
+          }
+          onLoadProblem={() =>
+            onApplyChallengePatch(
+              mode === 'vibration'
+                ? {
+                    vibModeA: 'normal',
+                    vibModeB: 'periodic',
+                    rpm: 1800,
+                    periodicAmp: 0.45,
+                    bgNoiseStd: 1.35,
+                  }
+                : {
+                    compareMode: 'clean_vs_noisy',
+                    noiseChoice: 'gaussian',
+                    noiseStd: 0.55,
+                  },
+            )
+          }
+          solutions={challengeSolutions}
+          liveMetrics={liveMetrics}
+        />
+      )}
     </section>
   );
 };

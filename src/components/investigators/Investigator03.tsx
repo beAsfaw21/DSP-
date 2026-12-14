@@ -186,6 +186,21 @@ export const Investigator03: React.FC<Props> = ({
   const vibExec = vibCtrl.executed;
   const audioDraft = audioCtrl.draft;
 
+  const pendingThRunRef = useRef(false);
+  const pendingVibRunRef = useRef(false);
+  useEffect(() => {
+    if (pendingThRunRef.current) {
+      pendingThRunRef.current = false;
+      thCtrl.runExperiment();
+    }
+  }, [thCtrl, thDraft]);
+  useEffect(() => {
+    if (pendingVibRunRef.current) {
+      pendingVibRunRef.current = false;
+      vibCtrl.runExperiment();
+    }
+  }, [vibCtrl, vibDraft]);
+
   // Audio upload & interactive inspection view controls
   const [uploadedAudio, setUploadedAudio] = useState<AudioBufferData | null>(null);
   const [uploadLoading, setUploadLoading] = useState(false);
@@ -1870,14 +1885,35 @@ export const Investigator03: React.FC<Props> = ({
   const handleApplyAdjustment = useCallback(
     (adj: ProposedAdjustment) => {
       if (adj.scope === 'theory') {
+        pendingThRunRef.current = true;
         thCtrl.updateDraft(adj.patch as Partial<Inv3TheoryParams>);
         return;
       }
       if (appMode === 'vibration') {
+        pendingVibRunRef.current = true;
         vibCtrl.updateDraft(adj.patch as Partial<Inv3VibParams>);
       } else {
         const next = { ...audioDraft, ...(adj.patch as Partial<Inv3AudioParams>) };
         audioCtrl.updateDraft(adj.patch as Partial<Inv3AudioParams>);
+        void executeAudioAcfSimulation(next);
+      }
+    },
+    [appMode, thCtrl, vibCtrl, audioDraft, audioCtrl, executeAudioAcfSimulation],
+  );
+
+  const handleApplyChallengePatch = useCallback(
+    (patch: Record<string, unknown>) => {
+      if ('normMode' in patch && appMode === 'vibration') {
+        pendingThRunRef.current = true;
+        thCtrl.updateDraft(patch as Partial<Inv3TheoryParams>);
+        return;
+      }
+      if (appMode === 'vibration') {
+        pendingVibRunRef.current = true;
+        vibCtrl.updateDraft(patch as Partial<Inv3VibParams>);
+      } else {
+        const next = { ...audioDraft, ...(patch as Partial<Inv3AudioParams>) };
+        audioCtrl.updateDraft(patch as Partial<Inv3AudioParams>);
         void executeAudioAcfSimulation(next);
       }
     },
@@ -1889,23 +1925,23 @@ export const Investigator03: React.FC<Props> = ({
     return [
       {
         equationId: 'ar1-model',
-        liveSummary: `Theory a=${thExec.corrA.toFixed(2)} -> variance amplification 1/(1-a^2)=${varAmp.toFixed(2)}x; white rho[1]=${theoretical.whiteAcf.lag1Correlation.toFixed(3)} vs AR(1) rho[1]=${theoretical.corrAcf.lag1Correlation.toFixed(3)}`,
+        liveSummary: `At memory a = ${thExec.corrA.toFixed(2)}, variance grows by 1/(1 - a²) = ${varAmp.toFixed(2)}×. Lag-1 similarity is ${theoretical.corrAcf.lag1Correlation.toFixed(3)} vs white noise ${theoretical.whiteAcf.lag1Correlation.toFixed(3)}.`,
       },
       {
         equationId: 'sample-acf',
         liveSummary:
           appMode === 'vibration'
-            ? `Vibration (${thExec.normMode}): Cond A rho[1]=${vibData.condA.acf.lag1Correlation.toFixed(3)}, Cond B rho[1]=${vibData.condB.acf.lag1Correlation.toFixed(3)}, 95% bound +/- ${vibData.condA.acf.confidenceBound95.toFixed(4)}`
-            : `Audio (${audioExec.normMode}): Cond A rho[1]=${audioBundle.acfA.acf.lag1Correlation.toFixed(3)}, Cond B rho[1]=${audioBundle.acfB.acf.lag1Correlation.toFixed(3)}`,
+            ? `Vibration (${thExec.normMode}): Cond A ρ[1] = ${vibData.condA.acf.lag1Correlation.toFixed(3)}, Cond B ρ[1] = ${vibData.condB.acf.lag1Correlation.toFixed(3)} (noise band ±${vibData.condA.acf.confidenceBound95.toFixed(4)}).`
+            : `Audio (${audioExec.normMode}): Cond A ρ[1] = ${audioBundle.acfA.acf.lag1Correlation.toFixed(3)}, Cond B ρ[1] = ${audioBundle.acfB.acf.lag1Correlation.toFixed(3)}.`,
       },
       {
         equationId: 'pitch-lag-map',
         liveSummary:
           appMode === 'vibration'
-            ? `Shaft ${vibExec.rpm} RPM -> f0=${(vibExec.rpm / 60).toFixed(1)} Hz, expected period=${vibData.condB.expectedPeriodSamples.toFixed(1)} samples`
+            ? `At ${vibExec.rpm} RPM (${(vibExec.rpm / 60).toFixed(1)} Hz), one rotation takes ${vibData.condB.expectedPeriodSamples.toFixed(1)} samples.`
             : audioBundle.acfB.pitch.reliable
-              ? `Cond B pitch lag k_p=${audioBundle.acfB.pitch.fundamentalLag} -> tau=${audioBundle.acfB.pitch.fundamentalPeriodMs!.toFixed(2)} ms (${audioBundle.acfB.pitch.estimatedFreqHz!.toFixed(1)} Hz)`
-              : `Cond B pitch estimate withheld (SNR=${formatSnrDb(audioBundle.condB.snrDb)} dB or non-stationary source)`,
+              ? `Cond B pitch peak at lag k_p = ${audioBundle.acfB.pitch.fundamentalLag} → period ${audioBundle.acfB.pitch.fundamentalPeriodMs!.toFixed(2)} ms (${audioBundle.acfB.pitch.estimatedFreqHz!.toFixed(1)} Hz).`
+              : `Cond B pitch was hidden or non-repeating (SNR = ${formatSnrDb(audioBundle.condB.snrDb)} dB).`,
       },
     ];
   }, [thExec, theoretical, appMode, vibData, vibExec, audioExec, audioBundle]);
@@ -1914,21 +1950,21 @@ export const Investigator03: React.FC<Props> = ({
     if (appMode === 'vibration') {
       const hasPeriodicB = vibExec.vibModeB === 'periodic';
       return {
-        objective: 'Separate random correlated background vibration from repeating shaft periodicity',
+        objective: 'Spot hidden repeating shaft motion inside random vibration',
         winnerLabel: hasPeriodicB
-          ? `Scenario B (${vibExec.vibModeB}, RMS=${vibData.condB.rmsVibration.toFixed(3)} mm/s) surfaced recurring periodic peaks near ${vibData.condB.expectedPeriodSamples.toFixed(1)} samples (${(vibExec.rpm / 60).toFixed(1)} Hz), whereas Scenario A (${vibExec.vibModeA}) decayed toward zero.`
-          : `Scenario A (${vibExec.vibModeA}) vs Scenario B (${vibExec.vibModeB}) show comparable background temporal decay.`,
-        supportingMetrics: `Cond A rho[1]=${vibData.condA.acf.lag1Correlation.toFixed(3)}, RMS=${vibData.condA.rmsVibration.toFixed(3)} | Cond B rho[1]=${vibData.condB.acf.lag1Correlation.toFixed(3)}, RMS=${vibData.condB.rmsVibration.toFixed(3)}`,
-        limitations: 'ACF detects repetition period only and cannot diagnose exact physical bearing or gear defects without harmonic spectral verification.',
-        sensitivityToChange: 'Increasing background noise std shrinks periodic ACF lobe height relative to R[0]; large maxLag under unbiased mode inflates tail ripple.',
+          ? `Scenario B (${vibExec.vibModeB}, RMS = ${vibData.condB.rmsVibration.toFixed(3)} mm/s) showed clear repeating peaks every ~${vibData.condB.expectedPeriodSamples.toFixed(1)} samples (${(vibExec.rpm / 60).toFixed(1)} Hz), while Scenario A (${vibExec.vibModeA}) faded smoothly toward zero.`
+          : `Scenario A (${vibExec.vibModeA}) and Scenario B (${vibExec.vibModeB}) both faded out over lag.`,
+        supportingMetrics: `Cond A ρ[1] = ${vibData.condA.acf.lag1Correlation.toFixed(3)}, RMS = ${vibData.condA.rmsVibration.toFixed(3)} | Cond B ρ[1] = ${vibData.condB.acf.lag1Correlation.toFixed(3)}, RMS = ${vibData.condB.rmsVibration.toFixed(3)}`,
+        limitations: 'Autocorrelation finds how often motion repeats, not which specific gear or bearing is worn—physical or frequency checks come next.',
+        sensitivityToChange: 'Stronger background noise shrinks the repeating peaks; unbiased 1/(N-k) mode gets noisy at very large lags.',
       };
     }
     return {
-      objective: 'Preserve periodic pitch structure while separating white vs AR(1) audio noise',
-      winnerLabel: `${audioBundle.labelA} preserved cleaner periodic structure (${audioBundle.acfA.pitch.reliable ? `${audioBundle.acfA.pitch.estimatedFreqHz!.toFixed(1)} Hz, rho=${audioBundle.acfA.pitch.peakNormalizedAcf!.toFixed(3)}` : 'no pitch'}) vs ${audioBundle.labelB} (${audioBundle.acfB.pitch.reliable ? `${audioBundle.acfB.pitch.estimatedFreqHz!.toFixed(1)} Hz, rho=${audioBundle.acfB.pitch.peakNormalizedAcf!.toFixed(3)}` : 'masked'}).`,
-      supportingMetrics: `Cond A rho[1]=${audioBundle.acfA.acf.lag1Correlation.toFixed(3)} | Cond B rho[1]=${audioBundle.acfB.acf.lag1Correlation.toFixed(3)} | White ref=${audioBundle.whiteNoiseAcf.lag1Correlation.toFixed(3)} vs AR(1) ref=${audioBundle.ar1NoiseAcf.lag1Correlation.toFixed(3)}`,
-      limitations: 'Global ACF assumes fixed fundamental frequency over the entire buffer and cannot track rapid chirps.',
-      sensitivityToChange: 'Positive AR(1) noise elevates short-lag rho[1..5] rapidly; broadband noise depresses periodic peaks uniformly.',
+      objective: 'Find musical pitch clearly and separate hiss from smooth AR(1) rumble',
+      winnerLabel: `${audioBundle.labelA} kept clearer pitch (${audioBundle.acfA.pitch.reliable ? `${audioBundle.acfA.pitch.estimatedFreqHz!.toFixed(1)} Hz, ρ = ${audioBundle.acfA.pitch.peakNormalizedAcf!.toFixed(3)}` : 'none'}) than ${audioBundle.labelB} (${audioBundle.acfB.pitch.reliable ? `${audioBundle.acfB.pitch.estimatedFreqHz!.toFixed(1)} Hz, ρ = ${audioBundle.acfB.pitch.peakNormalizedAcf!.toFixed(3)}` : 'hidden'}).`,
+      supportingMetrics: `Cond A ρ[1] = ${audioBundle.acfA.acf.lag1Correlation.toFixed(3)} | Cond B ρ[1] = ${audioBundle.acfB.acf.lag1Correlation.toFixed(3)} | White ref = ${audioBundle.whiteNoiseAcf.lag1Correlation.toFixed(3)} vs AR(1) ref = ${audioBundle.ar1NoiseAcf.lag1Correlation.toFixed(3)}`,
+      limitations: 'Global autocorrelation assumes a single steady pitch and smears sliding chirps.',
+      sensitivityToChange: 'Positive AR(1) noise builds a tall hump at small lags (1–5), while broadband hiss lowers repeating peaks everywhere.',
     };
   }, [appMode, vibExec, vibData, audioBundle]);
 
@@ -1952,8 +1988,8 @@ export const Investigator03: React.FC<Props> = ({
       applicationHeaderSlot={switcherHeader}
       disclaimer={
         appMode === 'vibration'
-          ? 'Autocorrelation reveals temporal dependence and periodic repetition periods in vibration signals, but autocorrelation alone does not diagnose specific mechanical faults without spectral and physical inspection.'
-          : 'Autocorrelation reveals self-similarity across lag tau = k / fs, not inter-signal cross-correlation or fault cause. Pitch estimates are withheld whenever periodicity is weak, broadband, or non-stationary, and finite-sample white-noise lags fluctuate within +/- 1.96/sqrt(N) rather than vanishing identically.'
+          ? 'Autocorrelation reveals repeating motion and lag memory, but cannot identify an exact broken bearing or part on its own without frequency plots and physical inspection.'
+          : 'Autocorrelation compares a clip against delayed copies of itself. Pitch numbers are hidden if the sound is too noisy or changes pitch rapidly (like a chirp).'
       }
       theoreticalControls={theoreticalControls}
       theoreticalBanner={
@@ -1993,6 +2029,7 @@ export const Investigator03: React.FC<Props> = ({
           audioReliableB={audioBundle.acfB.pitch.reliable}
           audioFreqB={audioBundle.acfB.pitch.estimatedFreqHz}
           audioLagB={audioBundle.acfB.pitch.fundamentalLag}
+          onApplyChallengePatch={handleApplyChallengePatch}
         />
       }
       applicationPlots={appMode === 'vibration' ? vibApplicationPlots : audioApplicationPlots}
@@ -2006,30 +2043,40 @@ export const Investigator03: React.FC<Props> = ({
       comparisonAnalysis={
         appMode === 'vibration'
           ? {
-              whatChanged: `Scenario A simulates ${vibExec.vibModeA} machine vibration (RMS = ${vibData.condA.rmsVibration.toFixed(3)} mm/s) while Scenario B simulates ${vibExec.vibModeB} vibration at ${vibExec.rpm} RPM (${(vibExec.rpm / 60).toFixed(1)} Hz, RMS = ${vibData.condB.rmsVibration.toFixed(3)} mm/s).`,
+              whatChanged: `Scenario A tests ${vibExec.vibModeA} vibration (RMS = ${vibData.condA.rmsVibration.toFixed(3)} mm/s), while Scenario B tests ${vibExec.vibModeB} vibration at ${vibExec.rpm} RPM (${(vibExec.rpm / 60).toFixed(1)} Hz, RMS = ${vibData.condB.rmsVibration.toFixed(3)} mm/s).`,
               whyItChanged:
-                'Random background correlation decays monotonically across lags, whereas periodic machine motion preserves phase-locked similarity every T = fs / f0 samples, producing recurring ACF peaks even amid noise.',
+                'Random shaking forgets its past quickly, so its correlation drops toward zero. A repeating bump lines up with itself every full turn (every T = fs / f₀ samples), creating repeating spikes in the correlation plot.',
               mathProperty:
-                'AR(1) autocorrelation decays exponentially as rho[k] = a^|k|, while additive periodic components contribute cosine terms cos(2*pi*f0*k/fs) that do not decay to zero at large lags.',
+                'Pure AR(1) memory dies out smoothly as ρ[k] = a^|k|, while a repeating sine wave stays oscillating forever at multiples of its period.',
               engineeringConclusion:
-                'Autocorrelation separates uncorrelated noise from persistent temporal memory and extracts hidden shaft repetition periods without requiring prior phase alignment.',
+                'Autocorrelation lets engineers spot a steady, repeating mechanical beat even when random floor vibration hides it in the raw waveform.',
+              whatToInvestigateNext:
+                'Try raising Shaft Speed (RPM) or drag the Lag-to-Frequency slider above to confirm that the first big repeat peak lands right at 600 / (RPM/60) samples.',
+              whatEngineerShouldDo:
+                vibExec.vibModeB === 'periodic'
+                  ? 'Check the repeat frequency against shaft speed in a spectrum (Investigator 04) and inspect rotor balance physically before replacing parts.'
+                  : 'Keep using biased (1/N) ACF when checking long lag tails so random edge ripples do not look like false repeats.',
             }
           : {
-              whatChanged: `${audioBundle.labelA} (lag-1 rho[1] = ${audioBundle.acfA.acf.lag1Correlation.toFixed(3)}) vs ${audioBundle.labelB} (lag-1 rho[1] = ${audioBundle.acfB.acf.lag1Correlation.toFixed(3)}) on "${audioBundle.sourceLabel}" (${audioBundle.acfA.sampleRate} Hz, ${audioBundle.acfA.analyzedLength.toLocaleString()} samples).`,
+              whatChanged: `${audioBundle.labelA} (lag-1 similarity = ${audioBundle.acfA.acf.lag1Correlation.toFixed(3)}) vs ${audioBundle.labelB} (lag-1 similarity = ${audioBundle.acfB.acf.lag1Correlation.toFixed(3)}) on "${audioBundle.sourceLabel}".`,
               whyItChanged:
-                'Additive white noise boosts zero-lag variance R[0] without adding periodic correlation at k >= 1, lowering normalized pitch peaks proportionally to SNR/(SNR+1), whereas AR(1) noise adds exponentially decaying correlation a^|k| across short lags.',
+                'White noise boosts zero-lag power without repeating at later lags, shrinking normalized peaks. Smooth AR(1) noise adds short-lag correlation (a^|k|) near lag 0.',
               mathProperty:
-                'Normalized autocorrelation rho[k] = R[k] / R[0] satisfies rho[-k] = rho[k] and |rho[k]| <= 1, mapping periodic lag peaks k_p directly to fundamental period tau = k_p / fs and frequency f0 = fs / k_p.',
+                'Normalized autocorrelation ρ[k] = R[k] / R[0] stays between −1 and +1, and peak lag k_p converts straight to pitch using f₀ = fs / k_p.',
               engineeringConclusion:
-                'Time-domain autocorrelation isolates periodic pitch structure in harmonic/voiced audio and distinguishes short-memory AR(1) noise from broadband stochastic waveforms.',
+                'Time-lag autocorrelation reveals musical pitch in noisy audio and immediately tells smooth colored noise apart from flat white hiss.',
+              whatToInvestigateNext:
+                'Switch the Audio Source to "Chirp" vs "Harmonic" to see why non-repeating frequency sweeps blur out a single global pitch peak.',
+              whatEngineerShouldDo:
+                'Use Biased (1/N) normalization for reliable pitch detection and keep max lag under roughly 25% of your clip length.',
             }
       }
       interpretationText={
         appMode === 'vibration'
-          ? `In the theoretical AR(1) simulation (a = ${thExec.corrA.toFixed(2)}), the estimated lag-1 autocorrelation is ${theoretical.corrAcf.lag1Correlation.toFixed(4)} (matching theoretical ${thExec.corrA.toFixed(2)}), whereas white noise (a = 0) yields lag-1 = ${theoretical.whiteAcf.lag1Correlation.toFixed(4)} inside the 95% confidence bound +/- ${theoretical.whiteAcf.confidenceBound95.toFixed(4)}. In the machine simulator at ${vibExec.rpm} RPM, periodic vibration produces repeating ACF peaks near multiples of ${vibData.condB.expectedPeriodSamples.toFixed(1)} samples.`
-          : `${sourcePeriodInfo.summary} Under ${audioBundle.labelA}, ${audioBundle.acfA.pitch.reliable ? `fundamental periodicity appears at k = ${audioBundle.acfA.pitch.fundamentalLag} samples (${audioBundle.acfA.pitch.fundamentalPeriodMs!.toFixed(2)} ms -> ${audioBundle.acfA.pitch.estimatedFreqHz!.toFixed(1)} Hz)` : 'no reliable stationary pitch peak exceeded threshold'}. Under ${audioBundle.labelB} (SNR = ${formatSnrDb(audioBundle.condB.snrDb)} dB), ${audioBundle.acfB.pitch.reliable ? `periodicity remains detectable at ${audioBundle.acfB.pitch.estimatedFreqHz!.toFixed(1)} Hz (rho = ${audioBundle.acfB.pitch.peakNormalizedAcf!.toFixed(3)})` : 'broadband or correlated noise masked periodic peak structure'}.`
+          ? `In the Theory test (a = ${thExec.corrA.toFixed(2)}), lag-1 similarity measured ${theoretical.corrAcf.lag1Correlation.toFixed(4)} vs white noise ${theoretical.whiteAcf.lag1Correlation.toFixed(4)}. In the Machine rig at ${vibExec.rpm} RPM, repeating peaks align near every ${vibData.condB.expectedPeriodSamples.toFixed(1)} samples.`
+          : `${sourcePeriodInfo.summary} Cond A: ${audioBundle.acfA.pitch.reliable ? `pitch = ${audioBundle.acfA.pitch.estimatedFreqHz!.toFixed(1)} Hz (lag ${audioBundle.acfA.pitch.fundamentalLag})` : 'no clear pitch'}. Cond B (SNR ${formatSnrDb(audioBundle.condB.snrDb)} dB): ${audioBundle.acfB.pitch.reliable ? `pitch = ${audioBundle.acfB.pitch.estimatedFreqHz!.toFixed(1)} Hz` : 'masked by noise or sweep'}.`
       }
-      directAnswerText={`The correlation parameter a directly governs how strongly past samples influence future samples: for x[n] = a*x[n-1] + w[n] (|a| < 1), normalized autocorrelation follows rho[k] = a^|k|. Larger |a| extends temporal memory across many lags (measured lag-1 = ${theoretical.corrAcf.lag1Correlation.toFixed(3)} at a = ${thExec.corrA.toFixed(2)}), positive a creates smooth slow trends, negative a creates alternating oscillations, and a = 0 reduces to white noise whose finite-sample lags fluctuate within +/- 1.96/sqrt(N).`}
+      directAnswerText={`The memory number "a" controls how long a random signal remembers its past: ρ[k] = a^|k|. At a = ${thExec.corrA.toFixed(2)}, neighboring samples stay strongly linked (lag-1 = ${theoretical.corrAcf.lag1Correlation.toFixed(3)}), positive "a" makes slow smooth waves, negative "a" flips up and down rapidly, and a = 0 makes memoryless white noise that stays inside ±1.96/√N.`}
     />
   );
 };

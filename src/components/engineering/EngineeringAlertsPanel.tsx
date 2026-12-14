@@ -117,8 +117,8 @@ export const EngineeringAlertsPanel: React.FC<EngineeringAlertsPanelProps> = ({
           <div className="flex items-center gap-2.5 text-sm text-emerald-200">
             <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" aria-hidden="true" />
             <span>
-              <strong className="font-semibold text-emerald-300">Nominal Operating Regime: </strong>
-              Active model assumptions, sample-size targets, and numerical stability bounds are satisfied.
+              <strong className="font-semibold text-emerald-300">No Problems Detected: </strong>
+              Your current settings stay within safe measurement and math guidelines.
             </span>
           </div>
         </section>
@@ -131,10 +131,10 @@ export const EngineeringAlertsPanel: React.FC<EngineeringAlertsPanelProps> = ({
           <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-slate-800 pb-3">
             <div>
               <h2 className="text-sm font-semibold text-slate-100">
-                Engineering Diagnostics &amp; Parameter Advisory ({alerts.length})
+                Engineering Warnings &amp; Quick Fixes ({alerts.length})
               </h2>
               <p className="text-xs text-slate-400 mt-0.5">
-                Real-time diagnostics computed from your active run. Adjustments require your explicit click to apply and verify.
+                Warnings based on your current run. Click any fix button to test a change and compare before vs. after.
               </p>
             </div>
           </div>
@@ -167,7 +167,7 @@ export const EngineeringAlertsPanel: React.FC<EngineeringAlertsPanelProps> = ({
                       aria-expanded={isOpen}
                       className="inline-flex items-center gap-1 text-xs font-medium text-slate-300 hover:text-white px-2.5 py-1.5 rounded border border-slate-700/80 bg-[#080D18] whitespace-nowrap shrink-0"
                     >
-                      {isOpen ? 'Hide Details' : 'Inspect Details'}
+                      {isOpen ? 'Hide Details' : 'Show Details'}
                       {isOpen ? (
                         <ChevronUp className="w-3.5 h-3.5" aria-hidden="true" />
                       ) : (
@@ -180,26 +180,26 @@ export const EngineeringAlertsPanel: React.FC<EngineeringAlertsPanelProps> = ({
                     <div className="space-y-3 pt-2 border-t border-slate-800/70 text-xs leading-relaxed">
                       <div className="grid grid-cols-1 md:grid-cols-3 gap-3 bg-[#080D18]/80 border border-slate-800/80 rounded p-3">
                         <div>
-                          <div className="text-slate-400 font-medium">Parameters Involved</div>
+                          <div className="text-slate-400 font-medium">Settings Involved</div>
                           <div className="text-slate-200 mt-0.5">{alert.parametersInvolved}</div>
                         </div>
                         <div>
-                          <div className="text-slate-400 font-medium">Selected Value</div>
+                          <div className="text-slate-400 font-medium">Your Setting</div>
                           <div className="font-mono tabular-nums text-cyan-200 mt-0.5">{alert.selectedValue}</div>
                         </div>
                         <div>
-                          <div className="text-slate-400 font-medium">Model Threshold / Criterion</div>
+                          <div className="text-slate-400 font-medium">Rule of Thumb</div>
                           <div className="text-slate-200 mt-0.5">{alert.documentedThreshold}</div>
                         </div>
                       </div>
 
                       <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-slate-300">
                         <div>
-                          <strong className="text-slate-100 font-semibold">Engineering Risk &amp; Affected Results: </strong>
+                          <strong className="text-slate-100 font-semibold">Why This Is a Problem: </strong>
                           {alert.whyProblematic}
                         </div>
                         <div>
-                          <strong className="text-slate-100 font-semibold">Observed Evidence: </strong>
+                          <strong className="text-slate-100 font-semibold">What the Run Shows: </strong>
                           <span className="font-mono tabular-nums text-slate-200">{alert.observedEvidence}</span>
                         </div>
                       </div>
@@ -208,7 +208,7 @@ export const EngineeringAlertsPanel: React.FC<EngineeringAlertsPanelProps> = ({
                         <div className="bg-[#080D18] border border-slate-800 rounded-md p-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
                           <div className="space-y-1 text-xs text-slate-300 flex-1 min-w-0">
                             <div>
-                              <strong className="text-cyan-300 font-semibold">Proposed Adjustment: </strong>
+                              <strong className="text-cyan-300 font-semibold">How This Fix Helps: </strong>
                               {alert.proposedAdjustment.whyItHelps}
                             </div>
                             <div className="text-slate-400">

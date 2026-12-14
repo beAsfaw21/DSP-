@@ -41,6 +41,8 @@ export interface ComparisonAnalysis {
   whyItChanged: string;
   mathProperty: string;
   engineeringConclusion: string;
+  whatToInvestigateNext?: string;
+  whatEngineerShouldDo?: string;
 }
 
 type ConsoleFocusMode = 'all' | 'application' | 'theory' | 'analysis';
@@ -53,31 +55,31 @@ const INVESTIGATOR_THEMES: Record<
     accentText: 'text-cyan-300',
     accentBorder: 'border-cyan-500/40',
     activeTab: 'bg-cyan-500/15 border-cyan-400/70 text-cyan-200',
-    domainTag: 'Stochastic Waveforms & Sensor Acquisition',
+    domainTag: 'Sensor Signals & Measurement Noise',
   },
   inv02: {
     accentText: 'text-emerald-300',
     accentBorder: 'border-emerald-500/40',
     activeTab: 'bg-emerald-500/15 border-emerald-400/70 text-emerald-200',
-    domainTag: 'Statistical Convergence & Process Control',
+    domainTag: 'Sample Averages & Quality Control',
   },
   inv03: {
     accentText: 'text-teal-300',
     accentBorder: 'border-teal-500/40',
     activeTab: 'bg-teal-500/15 border-teal-400/70 text-teal-200',
-    domainTag: 'Temporal Memory, Vibration & Pitch',
+    domainTag: 'Time Patterns, Vibration & Pitch',
   },
   inv04: {
     accentText: 'text-sky-300',
     accentBorder: 'border-sky-500/40',
     activeTab: 'bg-sky-500/15 border-sky-400/70 text-sky-200',
-    domainTag: 'Welch PSD, RF Interference & Audio Spectra',
+    domainTag: 'Frequency Analysis & Signal Interference',
   },
   inv05: {
     accentText: 'text-sky-300',
     accentBorder: 'border-sky-500/40',
     activeTab: 'bg-sky-500/15 border-sky-400/70 text-sky-200',
-    domainTag: 'Digital Transceiver & AWGN Media Links',
+    domainTag: 'Digital Communication & Media Links',
   },
 };
 
@@ -353,10 +355,10 @@ export const InvestigatorLayout: React.FC<InvestigatorLayoutProps> = ({
               className="flex flex-wrap items-center gap-1.5"
             >
               {[
-                { id: 'all' as ConsoleFocusMode, label: 'Full Instrument View', Icon: Activity },
-                { id: 'application' as ConsoleFocusMode, label: 'Application Workbench', Icon: Cpu },
-                { id: 'theory' as ConsoleFocusMode, label: 'Theoretical Lab', Icon: FlaskConical },
-                { id: 'analysis' as ConsoleFocusMode, label: 'Equations & Decisions', Icon: Sigma },
+                { id: 'all' as ConsoleFocusMode, label: 'Full Learning View', Icon: Activity },
+                { id: 'application' as ConsoleFocusMode, label: 'D. Interactive Lab', Icon: Cpu },
+                { id: 'theory' as ConsoleFocusMode, label: 'Theory Sandbox', Icon: FlaskConical },
+                { id: 'analysis' as ConsoleFocusMode, label: 'Math, Methods & Guides', Icon: Sigma },
               ].map((tab) => {
                 const TabIcon = tab.Icon;
                 const active = focusMode === tab.id;
@@ -386,22 +388,22 @@ export const InvestigatorLayout: React.FC<InvestigatorLayoutProps> = ({
                 className="flex flex-wrap items-center gap-x-3.5 gap-y-1 text-xs text-slate-400"
               >
                 <a href={`#${spec.id}-application`} className="hover:text-cyan-300 transition-colors">
-                  Application Rig
+                  System &amp; Experiment
                 </a>
                 <a href={`#${spec.id}-workbench`} className="hover:text-cyan-300 transition-colors">
-                  Theoretical Lab
+                  Theory Sandbox
                 </a>
                 <a href={`#${spec.id}-diagnostics`} className="hover:text-cyan-300 transition-colors">
-                  Diagnostics
+                  Warnings
                 </a>
                 <a href={`#${spec.id}-metrics`} className="hover:text-cyan-300 transition-colors">
-                  Metrics
+                  Numbers
                 </a>
                 <a href={`#${spec.id}-methods`} className="hover:text-cyan-300 transition-colors">
-                  Methods
+                  G. Methods
                 </a>
                 <a href={`#${spec.id}-theory`} className="hover:text-cyan-300 transition-colors">
-                  Equations
+                  Math Formulas
                 </a>
                 <a href={`#${spec.id}-notes`} className="hover:text-cyan-300 transition-colors">
                   Notes
@@ -429,11 +431,11 @@ export const InvestigatorLayout: React.FC<InvestigatorLayoutProps> = ({
             <div className="flex items-center gap-2">
               <Cpu className={`w-4 h-4 ${theme.accentText} shrink-0`} aria-hidden="true" />
               <h2 className="text-lg font-semibold text-slate-100">
-                Real-World Engineering Workbench: {applicationTitleOverride ?? spec.applicationTitle}
+                Engineering Application: {applicationTitleOverride ?? spec.applicationTitle}
               </h2>
             </div>
             <span className="text-xs text-slate-400">
-              Interactive system schematic · Condition A vs. Condition B live comparison
+              Compare Condition A vs. Condition B on live simulated data
             </span>
           </div>
 
@@ -441,14 +443,14 @@ export const InvestigatorLayout: React.FC<InvestigatorLayoutProps> = ({
 
           {activeBrief && <ApplicationBriefCard brief={activeBrief} />}
 
-          {/* Custom Per-Investigator Visual System Rig */}
+          {/* Custom Per-Investigator Visual System Rig (Parts C & F) */}
           {applicationWorkbench}
 
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
             <aside className="lg:col-span-4 bg-[#0F1624] border border-slate-800 rounded-lg p-4 space-y-4">
               <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-slate-300">
                 <Sliders className="w-3.5 h-3.5 text-cyan-400 shrink-0" aria-hidden="true" />
-                <span>Operating Conditions &amp; Controls</span>
+                <span>D. Experiment Controls</span>
               </div>
               {applicationControls}
             </aside>
@@ -467,18 +469,18 @@ export const InvestigatorLayout: React.FC<InvestigatorLayoutProps> = ({
             <div className="flex items-center gap-2">
               <FlaskConical className={`w-4 h-4 ${theme.accentText} shrink-0`} aria-hidden="true" />
               <h2 className="text-lg font-semibold text-slate-100">
-                Theoretical Simulation Workbench
+                Theory Sandbox (Test Ideal Math Behavior)
               </h2>
             </div>
             <span className="text-xs text-slate-400">
-              Deterministic seeded computation · Drag-to-zoom &amp; CSV/PNG export on plots
+              Repeatable random seeds · Drag to zoom · Download CSV or PNG
             </span>
           </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
             <aside className="lg:col-span-4 bg-[#0F1624] border border-slate-800 rounded-lg p-4 space-y-4">
               <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-300">
-                Theoretical Parameters
+                Math Parameters
               </h3>
               {theoreticalControls}
             </aside>
@@ -510,18 +512,18 @@ export const InvestigatorLayout: React.FC<InvestigatorLayoutProps> = ({
           >
             <div className="flex flex-wrap items-baseline justify-between gap-2">
               <h2 className="text-sm font-semibold uppercase tracking-wider text-slate-300">
-                Computed Numerical Telemetry
+                Measured Numbers Side-by-Side
               </h2>
               <span className="text-xs font-mono text-slate-400">
-                Direct values from active executed run
+                Calculated directly from your current run
               </span>
             </div>
             <div className="overflow-x-auto">
               <table className="w-full text-left border-collapse text-xs sm:text-sm">
                 <thead>
                   <tr className="border-b border-slate-800 text-slate-400 text-xs">
-                    <th className="py-2.5 pr-4 font-semibold">Metric</th>
-                    <th className="py-2.5 px-4 font-semibold">Theoretical / Reference</th>
+                    <th className="py-2.5 pr-4 font-semibold">Measurement</th>
+                    <th className="py-2.5 px-4 font-semibold">Target / Expected</th>
                     <th className="py-2.5 px-4 font-semibold text-cyan-300">{conditionALabel}</th>
                     <th className="py-2.5 px-4 font-semibold text-amber-300">{conditionBLabel}</th>
                     <th className="py-2.5 pl-4 font-semibold">Unit</th>
@@ -548,9 +550,9 @@ export const InvestigatorLayout: React.FC<InvestigatorLayoutProps> = ({
             </div>
           </section>
 
-          {/* 5-Part Structured Intelligent Output Interpretation Deck */}
+          {/* Section E: Explain the Results in Clear Student English (5 Core Questions) */}
           <section
-            aria-label="Structured Output Interpretation"
+            aria-label="Explain the Results"
             className="bg-[#0F1624] border border-slate-800 rounded-lg p-5 space-y-5"
             data-testid="structured-interpretation-deck"
           >
@@ -558,31 +560,34 @@ export const InvestigatorLayout: React.FC<InvestigatorLayoutProps> = ({
               <div className="flex items-center gap-2">
                 <Lightbulb className={`w-4 h-4 ${theme.accentText} shrink-0`} aria-hidden="true" />
                 <h2 className="text-sm font-semibold uppercase tracking-wider text-slate-200">
-                  Intelligent Run Interpretation &amp; Engineering Assessment
+                  E. Explain the Results
                 </h2>
               </div>
               <span className="text-xs text-slate-400">
-                Generated directly from executed Condition A &amp; Condition B metrics
+                Plain-English answers based directly on your live numbers
               </span>
             </div>
 
             <div className="bg-[#080D18] border border-cyan-500/30 rounded-md p-4 space-y-1">
               <div className="text-xs font-semibold uppercase tracking-wider text-cyan-300">
-                Direct Answer to Investigation Question
+                Direct Answer to Our Question
               </div>
               <p className="text-sm text-slate-50 font-medium leading-relaxed">{directAnswerText}</p>
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4 text-sm leading-relaxed">
               <div className="bg-[#080D18] border border-slate-800 rounded-md p-4 space-y-1.5">
-                <div className="text-xs font-semibold text-cyan-300">01. Observation</div>
+                <div className="text-xs font-semibold text-cyan-300">01. What Happened?</div>
                 <p className="text-xs sm:text-sm text-slate-200 leading-relaxed">
                   {comparisonAnalysis.whatChanged}
+                </p>
+                <p className="text-xs text-slate-400 pt-1 border-t border-slate-800/80">
+                  {interpretationText}
                 </p>
               </div>
 
               <div className="bg-[#080D18] border border-slate-800 rounded-md p-4 space-y-1.5">
-                <div className="text-xs font-semibold text-sky-300">02. Scientific Explanation</div>
+                <div className="text-xs font-semibold text-sky-300">02. Why Did It Happen?</div>
                 <p className="text-xs sm:text-sm text-slate-200 leading-relaxed">
                   {comparisonAnalysis.whyItChanged}
                 </p>
@@ -592,37 +597,44 @@ export const InvestigatorLayout: React.FC<InvestigatorLayoutProps> = ({
               </div>
 
               <div className="bg-[#080D18] border border-slate-800 rounded-md p-4 space-y-1.5">
-                <div className="text-xs font-semibold text-emerald-300">03. Engineering Significance</div>
+                <div className="text-xs font-semibold text-emerald-300">03. Why Does It Matter?</div>
                 <p className="text-xs sm:text-sm text-slate-200 leading-relaxed">
                   {comparisonAnalysis.engineeringConclusion}
                 </p>
-                <p className="text-xs text-slate-400 pt-1 border-t border-slate-800/80">
-                  {interpretationText}
+              </div>
+
+              <div className="bg-[#080D18] border border-slate-800 rounded-md p-4 space-y-1.5">
+                <div className="text-xs font-semibold text-amber-300">
+                  04. What Should We Investigate Next?
+                </div>
+                <p className="text-xs sm:text-sm text-slate-200 leading-relaxed">
+                  {comparisonAnalysis.whatToInvestigateNext ??
+                    comparativeDecision?.sensitivityToChange ??
+                    'Try changing one slider above (like noise strength, sample count, or window shape) and watch how the numbers change.'}
                 </p>
               </div>
 
-              <div className="bg-[#080D18] border border-slate-800 rounded-md p-4 space-y-1.5 xl:col-span-2">
-                <div className="text-xs font-semibold text-amber-300">04. Limitations &amp; Scope Boundaries</div>
-                <ul className="space-y-1 text-xs text-slate-300 list-disc pl-4 leading-relaxed">
+              <div className="bg-[#080D18] border border-slate-800 rounded-md p-4 space-y-1.5">
+                <div className="text-xs font-semibold text-teal-300">
+                  05. What Should an Engineer Consider Doing?
+                </div>
+                <p className="text-xs sm:text-sm text-slate-200 leading-relaxed">
+                  {comparisonAnalysis.whatEngineerShouldDo ??
+                    (alerts && alerts.length > 0 && alerts[0].proposedAdjustment
+                      ? `${alerts[0].proposedAdjustment.label}: ${alerts[0].proposedAdjustment.whyItHelps}`
+                      : 'Keep the cleaner settings or try the Solve-It challenge in the workbench above to practice fixing an issue.')}
+                </p>
+              </div>
+
+              <div className="bg-[#080D18] border border-slate-800 rounded-md p-4 space-y-1.5">
+                <div className="text-xs font-semibold text-slate-300">
+                  Scope Limits (Keep in Mind)
+                </div>
+                <ul className="space-y-1 text-xs text-slate-400 list-disc pl-4 leading-relaxed">
                   {spec.limitations.map((lim, i) => (
                     <li key={i}>{lim}</li>
                   ))}
                 </ul>
-              </div>
-
-              <div className="bg-[#080D18] border border-slate-800 rounded-md p-4 space-y-1.5">
-                <div className="text-xs font-semibold text-teal-300">05. Possible Improvement</div>
-                <p className="text-xs text-slate-200 leading-relaxed">
-                  {alerts && alerts.length > 0 && alerts[0].proposedAdjustment
-                    ? `${alerts[0].proposedAdjustment.label}: ${alerts[0].proposedAdjustment.whyItHelps}`
-                    : comparativeDecision?.sensitivityToChange ??
-                      'Test alternative parameters in the controls above and verify deltas in the telemetry table.'}
-                </p>
-                {comparativeDecision && (
-                  <p className="text-xs text-slate-400 pt-1 border-t border-slate-800/80">
-                    Sensitivity: {comparativeDecision.sensitivityToChange}
-                  </p>
-                )}
               </div>
             </div>
           </section>

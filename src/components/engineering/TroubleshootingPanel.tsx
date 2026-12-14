@@ -7,11 +7,11 @@ interface TroubleshootingPanelProps {
 }
 
 export const TroubleshootingPanel: React.FC<TroubleshootingPanelProps> = ({ items }) => {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(true);
 
   return (
     <section
-      aria-label="Engineering Troubleshooting and Technique Improvement"
+      aria-label="Problems and How to Solve Them"
       className="bg-[#0F1624] border border-slate-800 rounded-lg overflow-hidden"
     >
       <button
@@ -22,7 +22,7 @@ export const TroubleshootingPanel: React.FC<TroubleshootingPanelProps> = ({ item
       >
         <span className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-slate-200">
           <Wrench className="w-4 h-4 text-cyan-400" aria-hidden="true" />
-          Engineering Troubleshooting &amp; Method Improvement Guide ({items.length} Scenarios)
+          H. Problems and How to Solve Them ({items.length} Common Issues)
         </span>
         {open ? (
           <ChevronUp className="w-4 h-4 text-slate-400" aria-hidden="true" />
@@ -41,20 +41,22 @@ export const TroubleshootingPanel: React.FC<TroubleshootingPanelProps> = ({ item
               <h3 className="text-sm font-semibold text-amber-300">{item.problem}</h3>
               <dl className="space-y-1.5 text-slate-300">
                 <div>
-                  <dt className="text-slate-400 font-medium inline">Detection Signature: </dt>
+                  <dt className="text-slate-100 font-semibold inline">How to spot it: </dt>
                   <dd className="inline">{item.detectionSignature}</dd>
                 </div>
                 <div>
-                  <dt className="text-slate-400 font-medium inline">Root Cause: </dt>
+                  <dt className="text-slate-100 font-semibold inline">Why it happens: </dt>
                   <dd className="inline">{item.rootCause}</dd>
                 </div>
                 <div>
-                  <dt className="text-emerald-300 font-semibold inline">Corrective Action: </dt>
+                  <dt className="text-emerald-300 font-semibold inline">What to try: </dt>
                   <dd className="inline text-slate-200">{item.correctiveAction}</dd>
                 </div>
                 <div className="pt-1.5 border-t border-slate-800/80">
-                  <dt className="text-cyan-300 font-semibold inline">Alternative Method: </dt>
-                  <dd className="inline">{item.alternativeMethod} — {item.alternativeTradeOff}</dd>
+                  <dt className="text-cyan-300 font-semibold inline">Another option: </dt>
+                  <dd className="inline">
+                    {item.alternativeMethod} — {item.alternativeTradeOff}
+                  </dd>
                 </div>
               </dl>
             </article>
