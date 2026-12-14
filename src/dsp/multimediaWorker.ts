@@ -1,8 +1,10 @@
 import {
+  analyzeAudioFrequency,
   applyAudioNoise,
   applyImageNoise,
   AudioAutocorrelationParams,
   AudioBufferData,
+  AudioFrequencyAnalysisParams,
   AudioNoiseParams,
   computeAudioAutocorrelation,
   computeSpectrogram,
@@ -12,6 +14,7 @@ import {
   transmitVideoFramesOverAwgn,
   VideoFrameData,
 } from './multimedia';
+import { WindowType } from './psd';
 import { NoiseDistribution } from './signalGeneration';
 
 export type MultimediaWorkerRequest =
@@ -30,11 +33,19 @@ export type MultimediaWorkerRequest =
     }
   | {
       id: number;
+      type: 'audio_freq_analysis';
+      samples: Float32Array;
+      sampleRate: number;
+      params: AudioFrequencyAnalysisParams;
+    }
+  | {
+      id: number;
       type: 'spectrogram';
       samples: Float32Array;
       sampleRate: number;
       fftSize: number;
       hopSize: number;
+      windowType?: WindowType;
     }
   | {
       id: number;
@@ -68,8 +79,17 @@ self.onmessage = (e: MessageEvent<MultimediaWorkerRequest>) => {
     } else if (req.type === 'audio_acf') {
       const result = computeAudioAutocorrelation(req.samples, req.sampleRate, req.params);
       self.postMessage({ id: req.id, ok: true, result });
+    } else if (req.type === 'audio_freq_analysis') {
+      const result = analyzeAudioFrequency(req.samples, req.sampleRate, req.params);
+      self.postMessage({ id: req.id, ok: true, result });
     } else if (req.type === 'spectrogram') {
-      const result = computeSpectrogram(req.samples, req.sampleRate, req.fftSize, req.hopSize);
+      const result = computeSpectrogram(
+        req.samples,
+        req.sampleRate,
+        req.fftSize,
+        req.hopSize,
+        req.windowType ?? 'hann',
+      );
       self.postMessage({ id: req.id, ok: true, result });
     } else if (req.type === 'image_noise') {
       const result = applyImageNoise(req.source, req.distribution, req.noiseStd, req.seed, req.mean);

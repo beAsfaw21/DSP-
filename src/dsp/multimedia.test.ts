@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  analyzeAudioFrequency,
   applyAudioNoise,
   applyImageNoise,
   AudioBufferData,
@@ -27,6 +28,7 @@ import {
 } from './multimedia';
 import {
   runAudioAutocorrelationAsync,
+  runAudioFrequencyAnalysisAsync,
   runAudioNoiseAsync,
   runImageNoiseAsync,
   runSpectrogramAsync,
@@ -571,4 +573,107 @@ test('stage4 audio ACF: noise A/B comparison (white vs AR(1)) is seed-reproducib
   assert.ok(Math.abs(noiseOnlyWhiteAcf.acf.lag1Correlation) < 0.08);
   assert.ok(noiseOnlyArAcf.acf.lag1Correlation > 0.75);
 });
+
+test('stage5 audio frequency lab: narrowband interference, Hann vs Rectangular spectrogram, Parseval & sampling rates', async () => {
+  for (const fs of [8000, 16000, 24000]) {
+    const src = generateSyntheticAudio('harmonic', fs, 1.0, 401);
+    const snapshot = src.samples.slice();
+
+    // Add Gaussian noise + 1250 Hz narrowband tone interference
+    const mixedA = applyAudioNoise(src, {
+      distribution: 'gaussian',
+      mean: 0,
+      noiseStd: 0.05,
+      correlated: false,
+      correlationA: 0,
+      seed: 401,
+      interferenceEnabled: true,
+      interferenceFreqHz: 1250,
+      interferenceAmp: 0.45,
+    });
+    const mixedRepeat = applyAudioNoise(src, {
+      distribution: 'gaussian',
+      mean: 0,
+      noiseStd: 0.05,
+      correlated: false,
+      correlationA: 0,
+      seed: 401,
+      interferenceEnabled: true,
+      interferenceFreqHz: 1250,
+      interferenceAmp: 0.45,
+    });
+
+    // Source immutability + exact seed reproducibility + tone power ~ A^2 / 2 = 0.10125
+    assert.deepEqual(src.samples, snapshot);
+    assert.deepEqual(mixedA.noisySamples, mixedRepeat.noisySamples);
+    assert.ok(Math.abs(mixedA.interferencePower - 0.5 * 0.45 * 0.45) < 0.005);
+
+    const freqRes = await runAudioFrequencyAnalysisAsync(mixedA.noisySamples, fs, {
+      nperseg: 512,
+      overlapRatio: 0.5,
+      windowType: 'hann',
+      fftSize: 512,
+      bandMinHz: 1100,
+      bandMaxHz: 1400,
+    });
+
+    assert.equal(freqRes.sampleRate, fs);
+    assert.equal(freqRes.welchPsd.df, fs / 512);
+    assert.equal(freqRes.spectrogram.windowType, 'hann');
+    assert.ok(
+      Math.abs(freqRes.welchPsd.totalIntegratedPower - freqRes.signalVariance) /
+        Math.max(freqRes.signalVariance, 1e-6) <
+        0.15,
+    );
+    // Band [1100, 1400] captures the 1250 Hz narrowband interferer (~0.101 FS^2)
+    assert.ok(freqRes.bandPower > 0.08, `fs=${fs} bandPower=${freqRes.bandPower}`);
+  }
+
+  // Silence / zero-power edge case for analyzeAudioFrequency and computeSpectrogram
+  const silence = new Float32Array(4096);
+  const silentSpec = computeSpectrogram(silence, 16000, 256, 128, 'rectangular');
+  assert.equal(silentSpec.windowType, 'rectangular');
+  assert.ok(Number.isFinite(silentSpec.minDb) && Number.isFinite(silentSpec.maxDb));
+  const silentAnalysis = analyzeAudioFrequency(silence, 16000, {
+    nperseg: 512,
+    overlapRatio: 0.5,
+    windowType: 'hann',
+    fftSize: 512,
+  });
+  assert.equal(silentAnalysis.signalVariance, 0);
+  assert.equal(silentAnalysis.welchPsd.totalIntegratedPower, 0);
+  assert.equal(silentAnalysis.bandPower, 0);
+});
+
+test('stage5 async audio frequency stale-result cancellation guard discards superseded requests', async () => {
+  let latestSeq = 0;
+  let committedLabel = '';
+
+  const dispatchGuarded = async (label: string, samples: Float32Array, delayMs: number) => {
+    const seq = ++latestSeq;
+    const res = await runAudioFrequencyAnalysisAsync(samples, 16000, {
+      nperseg: 256,
+      overlapRatio: 0.5,
+      windowType: 'hann',
+      fftSize: 256,
+    });
+    await new Promise((r) => setTimeout(r, delayMs));
+    if (seq !== latestSeq) return null; // Stale result discarded
+    committedLabel = label;
+    return res;
+  };
+
+  const audio1 = generateSyntheticAudio('harmonic', 16000, 0.5, 1);
+  const audio2 = generateSyntheticAudio('chirp', 16000, 0.5, 2);
+
+  // Request 1 finishes later than Request 2, so Request 1 must be ignored
+  const p1 = dispatchGuarded('first-stale', audio1.samples, 30);
+  const p2 = dispatchGuarded('second-latest', audio2.samples, 5);
+  const [r1, r2] = await Promise.all([p1, p2]);
+
+  assert.equal(r1, null);
+  assert.ok(r2 !== null);
+  assert.equal(committedLabel, 'second-latest');
+});
+
 

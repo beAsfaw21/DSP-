@@ -5,9 +5,11 @@ import {
   CommSimResult,
   computeAmplitudeSpectrum,
   computeAutocorrelation,
+  computeBandPower,
   computeNormalizedHistogram,
   computeStatistics,
   computeWelchPsd,
+  extractSpectralPeaks,
   generateAR1Signal,
   generateRandomSignal,
   HistogramBin,
@@ -15,8 +17,11 @@ import {
   NoiseDistribution,
   PdfCurvePoint,
   runDigitalCommSimulation,
+  SeededRNG,
+  SpectralPeak,
   StatisticalSummary,
   WelchPsdResult,
+  WindowType,
 } from '../dsp';
 
 // ============================================================================
@@ -316,16 +321,32 @@ export interface WirelessInterferenceParams {
   nperseg: number;
   numSamples: number;
   seed: number;
+  desiredSignalEnabled?: boolean;
+  desiredCenterFreqHz?: number;
+  desiredSymbolRateHz?: number;
+  desiredSignalAmp?: number;
+  windowType?: WindowType;
+  overlapRatio?: number;
+  bandMinHz?: number;
+  bandMaxHz?: number;
 }
 
 export interface WirelessInterferenceOutput {
   time: number[];
   signal: number[];
+  desiredSignal: number[];
   welchPsd: WelchPsdResult;
   amplitudeSpectrum: AmplitudeSpectrumPoint[];
   stats: StatisticalSummary;
   theoreticalNoiseFloorDbHz: number;
   interferenceToNoiseRatioDb: number;
+  desiredSignalPower: number;
+  noisePower: number;
+  interferencePower: number;
+  snrDb: number;
+  sinrDb: number;
+  bandPower: number;
+  topPeaks: SpectralPeak[];
 }
 
 export function simulateWirelessInterference(
@@ -344,10 +365,19 @@ export function simulateWirelessInterference(
     nperseg,
     numSamples,
     seed,
+    desiredSignalEnabled = false,
+    desiredCenterFreqHz = 360,
+    desiredSymbolRateHz = 90,
+    desiredSignalAmp = 0.85,
+    windowType = 'hann',
+    overlapRatio = 0.5,
+    bandMinHz = 0,
+    bandMaxHz = fs / 2,
   } = params;
 
   const effA = noiseType === 'correlated' ? Math.max(-0.95, Math.min(0.95, correlationA)) : 0;
-  const innovVar = noiseVariance * (1 - effA * effA);
+  const safeNoiseVar = Math.max(0, noiseVariance);
+  const innovVar = safeNoiseVar * (1 - effA * effA);
 
   const noise = generateAR1Signal({
     length: numSamples,
@@ -359,11 +389,34 @@ export function simulateWirelessInterference(
 
   const time = new Array<number>(numSamples);
   const signal = new Array<number>(numSamples);
-  let intPower = 0;
+  const desiredSignal = new Array<number>(numSamples);
+
+  const sigRng = new SeededRNG(seed + 104729);
+  const samplesPerSym = Math.max(4, Math.round(fs / Math.max(10, desiredSymbolRateHz)));
+  const clampedCarrierHz = Math.max(20, Math.min(fs * 0.45, desiredCenterFreqHz));
+  let curSymbol = sigRng.next() >= 0.5 ? 1 : -1;
+
+  let desiredPowerSum = 0;
+  let noisePowerSum = 0;
+  let intPowerSum = 0;
+  let disturbancePowerSum = 0;
 
   for (let i = 0; i < numSamples; i++) {
     const t = i / fs;
     time[i] = t;
+
+    let desired = 0;
+    if (desiredSignalEnabled && desiredSignalAmp > 0) {
+      const symPhase = i % samplesPerSym;
+      if (symPhase === 0) {
+        curSymbol = sigRng.next() >= 0.5 ? 1 : -1;
+      }
+      // Half-sine pulse-shaped BPSK IF carrier produces a realistic bandlimited communication lobe
+      const pulseEnv = Math.sin((Math.PI * (symPhase + 0.5)) / samplesPerSym);
+      desired = desiredSignalAmp * curSymbol * pulseEnv * Math.cos(2 * Math.PI * clampedCarrierHz * t);
+    }
+    desiredSignal[i] = desired;
+
     let tone = 0;
     if (interferenceMode === 'single' || interferenceMode === 'multi') {
       tone += amp1 * Math.sin(2 * Math.PI * freq1Hz * t);
@@ -371,31 +424,74 @@ export function simulateWirelessInterference(
     if (interferenceMode === 'multi') {
       tone += amp2 * Math.sin(2 * Math.PI * freq2Hz * t + 0.5);
     }
-    intPower += tone * tone;
-    signal[i] = noise[i] + tone;
-  }
-  intPower /= numSamples;
 
-  const welchPsd = computeWelchPsd(signal, fs, nperseg, 0.5, {
-    a: effA,
-    innovationVariance: innovVar,
-  });
-  const amplitudeSpectrum = computeAmplitudeSpectrum(signal, fs, Math.min(1024, numSamples));
+    const disturbance = noise[i] + tone;
+    desiredPowerSum += desired * desired;
+    noisePowerSum += noise[i] * noise[i];
+    intPowerSum += tone * tone;
+    disturbancePowerSum += disturbance * disturbance;
+    signal[i] = desired + disturbance;
+  }
+
+  const desiredSignalPower = desiredPowerSum / Math.max(1, numSamples);
+  const noisePower = noisePowerSum / Math.max(1, numSamples);
+  const interferencePower = intPowerSum / Math.max(1, numSamples);
+  const disturbancePower = disturbancePowerSum / Math.max(1, numSamples);
+
+  const welchPsd = computeWelchPsd(
+    signal,
+    fs,
+    nperseg,
+    overlapRatio,
+    desiredSignalEnabled ? undefined : { a: effA, innovationVariance: innovVar },
+    windowType,
+  );
+  const amplitudeSpectrum = computeAmplitudeSpectrum(
+    signal,
+    fs,
+    Math.min(1024, numSamples),
+    windowType,
+  );
   const stats = computeStatistics(signal);
 
   // Average one-sided white noise floor density = 2 * noiseVariance / fs
-  const theoreticalNoiseFloorDbHz = 10 * Math.log10(Math.max((2 * noiseVariance) / fs, 1e-18));
+  const theoreticalNoiseFloorDbHz = 10 * Math.log10(Math.max((2 * safeNoiseVar) / fs, 1e-18));
   const interferenceToNoiseRatioDb =
-    intPower > 1e-12 ? 10 * Math.log10(intPower / Math.max(noiseVariance, 1e-12)) : -Infinity;
+    interferencePower > 1e-12
+      ? 10 * Math.log10(interferencePower / Math.max(noisePower, 1e-12))
+      : -Infinity;
+  const snrDb =
+    desiredSignalPower <= 1e-12
+      ? -Infinity
+      : noisePower <= 1e-12
+        ? Infinity
+        : 10 * Math.log10(desiredSignalPower / noisePower);
+  const sinrDb =
+    desiredSignalPower <= 1e-12
+      ? -Infinity
+      : disturbancePower <= 1e-12
+        ? Infinity
+        : 10 * Math.log10(desiredSignalPower / disturbancePower);
+
+  const bandPower = computeBandPower(welchPsd.points, welchPsd.df, bandMinHz, bandMaxHz);
+  const topPeaks = extractSpectralPeaks(welchPsd.points, 5, 2);
 
   return {
     time,
     signal,
+    desiredSignal,
     welchPsd,
     amplitudeSpectrum,
     stats,
     theoreticalNoiseFloorDbHz,
     interferenceToNoiseRatioDb,
+    desiredSignalPower,
+    noisePower,
+    interferencePower,
+    snrDb,
+    sinrDb,
+    bandPower,
+    topPeaks,
   };
 }
 

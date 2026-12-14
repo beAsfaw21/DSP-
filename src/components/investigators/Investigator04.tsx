@@ -1,16 +1,34 @@
-import React, { useMemo } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { InterferenceMode, simulateWirelessInterference } from '../../applications/models';
 import { InvestigatorSpec } from '../../data/investigators';
 import {
   computeAmplitudeSpectrum,
+  computeBandPower,
   computeStatistics,
   computeWelchPsd,
   generateAR1Signal,
+  WindowType,
 } from '../../dsp';
+import {
+  analyzeAudioFrequency,
+  applyAudioNoise,
+  AudioBufferData,
+  AudioFrequencyAnalysisResult,
+  AudioNoiseResult,
+  decimateWaveformPoints,
+  formatSnrDb,
+  generateSyntheticAudio,
+  MEDIA_LIMITS,
+  SyntheticAudioPreset,
+} from '../../dsp/multimedia';
+import { runAudioFrequencyAnalysisAsync, runAudioNoiseAsync } from '../../dsp/multimediaClient';
 import { useExperimentState } from '../../hooks/useExperimentState';
-import { downloadBlob } from '../../utils/mediaBrowser';
+import { decodeUploadedAudioFile, downloadBlob, formatBytes } from '../../utils/mediaBrowser';
 import { ExperimentControlBar, PendingResultsBanner } from '../ExperimentControlBar';
 import { InvestigatorLayout, NumericalRow } from '../InvestigatorLayout';
+import { AudioPlayerBar, AudioTrackInput } from '../multimedia/AudioPlayerBar';
+import { MediaUploadDropzone } from '../multimedia/MediaUploadDropzone';
+import { SpectrogramCanvas } from '../multimedia/SpectrogramCanvas';
 import { LineSeriesPlot } from '../plots/ScientificPlot';
 
 interface Props {
@@ -20,6 +38,11 @@ interface Props {
   onOpenPresentation: () => void;
 }
 
+type ApplicationMode = 'wireless' | 'audio';
+type AudioSourceMode = SyntheticAudioPreset | 'uploaded';
+type AudioNoiseModel = 'clean' | 'gaussian' | 'uniform' | 'ar1';
+type ConditionSide = 'A' | 'B';
+
 interface Inv4TheoryParams {
   corrA: number;
   thFs: number;
@@ -28,6 +51,10 @@ interface Inv4TheoryParams {
 }
 
 interface Inv4RxParams {
+  desiredSignalEnabled: boolean;
+  desiredCenterFreqHz: number;
+  desiredSignalAmp: number;
+  noiseStd: number;
   noiseModeB: 'white' | 'correlated';
   rxCorrA: number;
   intModeB: InterferenceMode;
@@ -36,7 +63,60 @@ interface Inv4RxParams {
   freq2Hz: number;
   amp2: number;
   rxFs: number;
+  rxNperseg: number;
+  rxWindow: WindowType;
+  rxOverlap: number;
+  showRxAmplitude: boolean;
 }
+
+interface Inv4AudioParams {
+  presetId: string;
+  primarySource: AudioSourceMode;
+  durationSec: number;
+  sampleCount: number;
+  uploadVersion: number;
+  // Condition A parameters
+  sourceA: AudioSourceMode;
+  noiseModelA: AudioNoiseModel;
+  noiseStdA: number;
+  arCoefA: number;
+  intEnabledA: boolean;
+  intFreqA: number;
+  intAmpA: number;
+  windowA: WindowType;
+  npersegA: number;
+  overlapA: number;
+  fftSizeA: number;
+  seedA: number;
+  // Condition B parameters
+  sourceB: AudioSourceMode;
+  noiseModelB: AudioNoiseModel;
+  noiseStdB: number;
+  arCoefB: number;
+  intEnabledB: boolean;
+  intFreqB: number;
+  intAmpB: number;
+  windowB: WindowType;
+  npersegB: number;
+  overlapB: number;
+  fftSizeB: number;
+  seedB: number;
+}
+
+interface AudioFrequencyBundle {
+  params: Inv4AudioParams;
+  labelA: string;
+  labelB: string;
+  sourceLabelA: string;
+  sourceLabelB: string;
+  noiseA: AudioNoiseResult;
+  noiseB: AudioNoiseResult;
+  freqA: AudioFrequencyAnalysisResult;
+  freqB: AudioFrequencyAnalysisResult;
+}
+
+const DEFAULT_AUDIO_SAMPLE_RATE = 16000;
+const DEFAULT_AUDIO_DURATION_SEC = 1.5;
 
 const DEFAULT_INV4_THEORY: Inv4TheoryParams = {
   corrA: 0.8,
@@ -46,15 +126,141 @@ const DEFAULT_INV4_THEORY: Inv4TheoryParams = {
 };
 
 const DEFAULT_INV4_RX: Inv4RxParams = {
+  desiredSignalEnabled: true,
+  desiredCenterFreqHz: 380,
+  desiredSignalAmp: 0.9,
+  noiseStd: 0.55,
   noiseModeB: 'correlated',
   rxCorrA: 0.75,
   intModeB: 'multi',
   freq1Hz: 220,
   amp1: 1.6,
-  freq2Hz: 580,
+  freq2Hz: 680,
   amp2: 1.1,
   rxFs: 2000,
+  rxNperseg: 256,
+  rxWindow: 'hann',
+  rxOverlap: 0.5,
+  showRxAmplitude: false,
 };
+
+const DEFAULT_INV4_AUDIO: Inv4AudioParams = {
+  presetId: 'clean_vs_gaussian',
+  primarySource: 'harmonic',
+  durationSec: DEFAULT_AUDIO_DURATION_SEC,
+  sampleCount: Math.round(DEFAULT_AUDIO_SAMPLE_RATE * DEFAULT_AUDIO_DURATION_SEC),
+  uploadVersion: 0,
+  sourceA: 'harmonic',
+  noiseModelA: 'clean',
+  noiseStdA: 0.0,
+  arCoefA: 0.85,
+  intEnabledA: false,
+  intFreqA: 1250,
+  intAmpA: 0.35,
+  windowA: 'hann',
+  npersegA: 512,
+  overlapA: 0.5,
+  fftSizeA: 512,
+  seedA: 401,
+  sourceB: 'harmonic',
+  noiseModelB: 'gaussian',
+  noiseStdB: 0.16,
+  arCoefB: 0.85,
+  intEnabledB: false,
+  intFreqB: 1250,
+  intAmpB: 0.35,
+  windowB: 'hann',
+  npersegB: 512,
+  overlapB: 0.5,
+  fftSizeB: 512,
+  seedB: 402,
+};
+
+function formatConditionSummary(
+  sourceLabel: string,
+  noiseModel: AudioNoiseModel,
+  noiseStd: number,
+  arCoef: number,
+  intEnabled: boolean,
+  intFreq: number,
+  intAmp: number,
+  windowType: WindowType,
+  nperseg: number,
+  overlap: number,
+): string {
+  const parts: string[] = [];
+  if (noiseModel === 'clean' || noiseStd <= 0) {
+    parts.push('Clean');
+  } else if (noiseModel === 'ar1') {
+    parts.push(`AR(1) a=${arCoef.toFixed(2)} σ=${noiseStd.toFixed(2)}`);
+  } else {
+    parts.push(`${noiseModel === 'gaussian' ? 'Gaussian' : 'Uniform'} σ=${noiseStd.toFixed(2)}`);
+  }
+  if (intEnabled && intAmp > 0) {
+    parts.push(`Tone ${Math.round(intFreq)} Hz (${intAmp.toFixed(2)})`);
+  }
+  parts.push(`${windowType === 'hann' ? 'Hann' : 'Rect'} N=${nperseg} (${Math.round(overlap * 100)}%)`);
+  return `${sourceLabel} · ${parts.join(' · ')}`;
+}
+
+function interpolatePsdAtFreq(
+  points: readonly { freq: number; psd: number; psdDb: number }[],
+  targetFreq: number,
+): { freq: number; psd: number; psdDb: number } {
+  if (points.length === 0) return { freq: 0, psd: 0, psdDb: -180 };
+  let best = points[0];
+  let bestDist = Math.abs(best.freq - targetFreq);
+  for (let i = 1; i < points.length; i++) {
+    const d = Math.abs(points[i].freq - targetFreq);
+    if (d < bestDist) {
+      bestDist = d;
+      best = points[i];
+    }
+  }
+  return best;
+}
+
+function interpolateAmpAtFreq(
+  points: readonly { freq: number; amplitude: number }[],
+  targetFreq: number,
+): { freq: number; amplitude: number } {
+  if (points.length === 0) return { freq: 0, amplitude: 0 };
+  let best = points[0];
+  let bestDist = Math.abs(best.freq - targetFreq);
+  for (let i = 1; i < points.length; i++) {
+    const d = Math.abs(points[i].freq - targetFreq);
+    if (d < bestDist) {
+      bestDist = d;
+      best = points[i];
+    }
+  }
+  return best;
+}
+
+function buildConditionNoiseParams(
+  noiseModel: AudioNoiseModel,
+  noiseStd: number,
+  arCoef: number,
+  intEnabled: boolean,
+  intFreq: number,
+  intAmp: number,
+  seed: number,
+  maxSamples: number,
+) {
+  const isClean = noiseModel === 'clean';
+  return {
+    distribution: (noiseModel === 'uniform' ? 'uniform' : 'gaussian') as 'gaussian' | 'uniform',
+    mean: 0,
+    noiseStd: isClean ? 0 : noiseStd,
+    correlated: noiseModel === 'ar1',
+    correlationA: arCoef,
+    seed,
+    maxSamples,
+    interferenceEnabled: intEnabled,
+    interferenceFreqHz: intFreq,
+    interferenceAmp: intAmp,
+  };
+}
 
 export const Investigator04: React.FC<Props> = ({
   spec,
@@ -62,19 +268,465 @@ export const Investigator04: React.FC<Props> = ({
   onUpdateName,
   onOpenPresentation,
 }) => {
+  const [appMode, setAppMode] = useState<ApplicationMode>('wireless');
+  const [editingSide, setEditingSide] = useState<ConditionSide>('B');
+
   const thCtrl = useExperimentState<Inv4TheoryParams>(DEFAULT_INV4_THEORY, false);
   const rxCtrl = useExperimentState<Inv4RxParams>(DEFAULT_INV4_RX, false);
+  const audioCtrl = useExperimentState<Inv4AudioParams>(DEFAULT_INV4_AUDIO, false);
 
   const thDraft = thCtrl.draft;
   const thExec = thCtrl.executed;
   const rxDraft = rxCtrl.draft;
   const rxExec = rxCtrl.executed;
+  const audioDraft = audioCtrl.draft;
+
+  // Wireless cursor & band-power inspection state (operates strictly on executed wirelessData)
+  const [rxBandMinHz, setRxBandMinHz] = useState(150);
+  const [rxBandMaxHz, setRxBandMaxHz] = useState(550);
+  const [rxCursorHz, setRxCursorHz] = useState(220);
+
+  // Audio upload, waveform view, band-power & frequency cursor state
+  const [uploadedAudio, setUploadedAudio] = useState<AudioBufferData | null>(null);
+  const [uploadLoading, setUploadLoading] = useState(false);
+  const [uploadError, setUploadError] = useState<string | null>(null);
+  const [uploadNotice, setUploadNotice] = useState<string | null>(null);
+  const [audioWorkerError, setAudioWorkerError] = useState<string | null>(null);
+  const [waveformView, setWaveformView] = useState<'full' | 'zoom'>('full');
+  const [audioBandMinHz, setAudioBandMinHz] = useState(100);
+  const [audioBandMaxHz, setAudioBandMaxHz] = useState(1600);
+  const [audioCursorHz, setAudioCursorHz] = useState(220);
+
+  const resolveAudioSource = useCallback(
+    (
+      sourceMode: AudioSourceMode,
+      durationSec: number,
+      seed: number,
+      uploadOverride?: AudioBufferData | null,
+    ): AudioBufferData => {
+      const uploadBuf = uploadOverride !== undefined ? uploadOverride : uploadedAudio;
+      if (sourceMode === 'uploaded' && uploadBuf) {
+        return uploadBuf;
+      }
+      const preset: SyntheticAudioPreset =
+        sourceMode === 'uploaded' ? 'harmonic' : sourceMode;
+      return generateSyntheticAudio(preset, DEFAULT_AUDIO_SAMPLE_RATE, durationSec, seed);
+    },
+    [uploadedAudio],
+  );
+
+  const draftPrimarySource = useMemo(
+    () => resolveAudioSource(audioDraft.primarySource, audioDraft.durationSec, audioDraft.seedA),
+    [audioDraft.primarySource, audioDraft.durationSec, audioDraft.seedA, resolveAudioSource],
+  );
+
+  const clampAudioSamples = (requested: number, sourceLen: number) =>
+    Math.max(
+      Math.min(512, sourceLen),
+      Math.min(requested, sourceLen, MEDIA_LIMITS.audio.maxSamples),
+    );
+
+  const draftEffectiveSamples = clampAudioSamples(
+    audioDraft.sampleCount,
+    draftPrimarySource.samples.length,
+  );
+
+  // Deterministic initial Audio Frequency bundle so first paint is immediate & consistent
+  const [audioBundle, setAudioBundle] = useState<AudioFrequencyBundle>(() => {
+    const srcA = generateSyntheticAudio(
+      DEFAULT_INV4_AUDIO.sourceA === 'uploaded' ? 'harmonic' : DEFAULT_INV4_AUDIO.sourceA,
+      DEFAULT_AUDIO_SAMPLE_RATE,
+      DEFAULT_INV4_AUDIO.durationSec,
+      DEFAULT_INV4_AUDIO.seedA,
+    );
+    const srcB = generateSyntheticAudio(
+      DEFAULT_INV4_AUDIO.sourceB === 'uploaded' ? 'harmonic' : DEFAULT_INV4_AUDIO.sourceB,
+      DEFAULT_AUDIO_SAMPLE_RATE,
+      DEFAULT_INV4_AUDIO.durationSec,
+      DEFAULT_INV4_AUDIO.seedB,
+    );
+    const maxN = Math.min(srcA.samples.length, DEFAULT_INV4_AUDIO.sampleCount);
+    const noiseA = applyAudioNoise(
+      srcA,
+      buildConditionNoiseParams(
+        DEFAULT_INV4_AUDIO.noiseModelA,
+        DEFAULT_INV4_AUDIO.noiseStdA,
+        DEFAULT_INV4_AUDIO.arCoefA,
+        DEFAULT_INV4_AUDIO.intEnabledA,
+        DEFAULT_INV4_AUDIO.intFreqA,
+        DEFAULT_INV4_AUDIO.intAmpA,
+        DEFAULT_INV4_AUDIO.seedA,
+        maxN,
+      ),
+    );
+    const noiseB = applyAudioNoise(
+      srcB,
+      buildConditionNoiseParams(
+        DEFAULT_INV4_AUDIO.noiseModelB,
+        DEFAULT_INV4_AUDIO.noiseStdB,
+        DEFAULT_INV4_AUDIO.arCoefB,
+        DEFAULT_INV4_AUDIO.intEnabledB,
+        DEFAULT_INV4_AUDIO.intFreqB,
+        DEFAULT_INV4_AUDIO.intAmpB,
+        DEFAULT_INV4_AUDIO.seedB,
+        maxN,
+      ),
+    );
+    const freqA = analyzeAudioFrequency(noiseA.noisySamples, noiseA.sampleRate, {
+      nperseg: DEFAULT_INV4_AUDIO.npersegA,
+      overlapRatio: DEFAULT_INV4_AUDIO.overlapA,
+      windowType: DEFAULT_INV4_AUDIO.windowA,
+      fftSize: DEFAULT_INV4_AUDIO.fftSizeA,
+    });
+    const freqB = analyzeAudioFrequency(noiseB.noisySamples, noiseB.sampleRate, {
+      nperseg: DEFAULT_INV4_AUDIO.npersegB,
+      overlapRatio: DEFAULT_INV4_AUDIO.overlapB,
+      windowType: DEFAULT_INV4_AUDIO.windowB,
+      fftSize: DEFAULT_INV4_AUDIO.fftSizeB,
+    });
+    return {
+      params: DEFAULT_INV4_AUDIO,
+      labelA: 'Cond A (Clean · Hann N=512)',
+      labelB: 'Cond B (Gaussian σ=0.16 · Hann N=512)',
+      sourceLabelA: srcA.label,
+      sourceLabelB: srcB.label,
+      noiseA,
+      noiseB,
+      freqA,
+      freqB,
+    };
+  });
+
+  const runSeqRef = useRef(0);
+  const lastDispatchedParamsRef = useRef<Inv4AudioParams>(DEFAULT_INV4_AUDIO);
+
+  const executeAudioFreqSimulation = useCallback(
+    async (targetParams: Inv4AudioParams, uploadOverride?: AudioBufferData | null) => {
+      const reqId = ++runSeqRef.current;
+      lastDispatchedParamsRef.current = targetParams;
+      const asyncToken = audioCtrl.beginAsyncRun();
+      setAudioWorkerError(null);
+
+      const srcA = resolveAudioSource(
+        targetParams.sourceA,
+        targetParams.durationSec,
+        targetParams.seedA,
+        uploadOverride,
+      );
+      const srcB = resolveAudioSource(
+        targetParams.sourceB,
+        targetParams.durationSec,
+        targetParams.seedB,
+        uploadOverride,
+      );
+      const maxSamplesA = clampAudioSamples(targetParams.sampleCount, srcA.samples.length);
+      const maxSamplesB = clampAudioSamples(targetParams.sampleCount, srcB.samples.length);
+
+      try {
+        const [noiseA, noiseB] = await Promise.all([
+          runAudioNoiseAsync(
+            srcA,
+            buildConditionNoiseParams(
+              targetParams.noiseModelA,
+              targetParams.noiseStdA,
+              targetParams.arCoefA,
+              targetParams.intEnabledA,
+              targetParams.intFreqA,
+              targetParams.intAmpA,
+              targetParams.seedA,
+              maxSamplesA,
+            ),
+          ),
+          runAudioNoiseAsync(
+            srcB,
+            buildConditionNoiseParams(
+              targetParams.noiseModelB,
+              targetParams.noiseStdB,
+              targetParams.arCoefB,
+              targetParams.intEnabledB,
+              targetParams.intFreqB,
+              targetParams.intAmpB,
+              targetParams.seedB,
+              maxSamplesB,
+            ),
+          ),
+        ]);
+
+        const [freqA, freqB] = await Promise.all([
+          runAudioFrequencyAnalysisAsync(noiseA.noisySamples, noiseA.sampleRate, {
+            nperseg: targetParams.npersegA,
+            overlapRatio: targetParams.overlapA,
+            windowType: targetParams.windowA,
+            fftSize: targetParams.fftSizeA,
+          }),
+          runAudioFrequencyAnalysisAsync(noiseB.noisySamples, noiseB.sampleRate, {
+            nperseg: targetParams.npersegB,
+            overlapRatio: targetParams.overlapB,
+            windowType: targetParams.windowB,
+            fftSize: targetParams.fftSizeB,
+          }),
+        ]);
+
+        if (runSeqRef.current !== reqId) return;
+
+        const shortTagA =
+          targetParams.noiseModelA === 'clean'
+            ? 'Clean'
+            : targetParams.noiseModelA === 'ar1'
+              ? `AR(1) a=${targetParams.arCoefA.toFixed(2)}`
+              : targetParams.noiseModelA === 'uniform'
+                ? 'Uniform'
+                : 'Gaussian';
+        const shortTagB =
+          targetParams.noiseModelB === 'clean'
+            ? 'Clean'
+            : targetParams.noiseModelB === 'ar1'
+              ? `AR(1) a=${targetParams.arCoefB.toFixed(2)}`
+              : targetParams.noiseModelB === 'uniform'
+                ? 'Uniform'
+                : 'Gaussian';
+
+        const labelA = `Cond A (${targetParams.sourceA !== targetParams.sourceB ? srcA.label + ' · ' : ''}${shortTagA}${targetParams.intEnabledA && targetParams.intAmpA > 0 ? ` + ${Math.round(targetParams.intFreqA)}Hz` : ''} · ${targetParams.windowA} N=${freqA.welchPsd.nperseg})`;
+        const labelB = `Cond B (${targetParams.sourceA !== targetParams.sourceB ? srcB.label + ' · ' : ''}${shortTagB}${targetParams.intEnabledB && targetParams.intAmpB > 0 ? ` + ${Math.round(targetParams.intFreqB)}Hz` : ''} · ${targetParams.windowB} N=${freqB.welchPsd.nperseg})`;
+
+        setAudioBundle({
+          params: targetParams,
+          labelA,
+          labelB,
+          sourceLabelA: srcA.label,
+          sourceLabelB: srcB.label,
+          noiseA,
+          noiseB,
+          freqA,
+          freqB,
+        });
+        setAudioCursorHz(Math.round(freqB.welchPsd.peakFreq || freqA.welchPsd.peakFreq || 220));
+        audioCtrl.finishAsyncRun(asyncToken, targetParams);
+      } catch (err) {
+        if (runSeqRef.current !== reqId) return;
+        audioCtrl.cancelAsyncRun();
+        setAudioWorkerError(
+          err instanceof Error ? err.message : 'Audio frequency analysis failed.',
+        );
+      }
+    },
+    [audioCtrl, resolveAudioSource],
+  );
+
+  // Auto-run support for Audio Frequency tab
+  useEffect(() => {
+    if (appMode !== 'audio' || !audioCtrl.autoRun) return;
+    if (lastDispatchedParamsRef.current === audioCtrl.draft || audioBundle.params === audioCtrl.draft) {
+      return;
+    }
+    void executeAudioFreqSimulation(audioCtrl.draft);
+  }, [appMode, audioCtrl.autoRun, audioCtrl.draft, audioBundle.params, executeAudioFreqSimulation]);
+
+  const handleAudioFileSelected = async (file: File) => {
+    setUploadLoading(true);
+    setUploadError(null);
+    setUploadNotice(null);
+    try {
+      const { audio, notice } = await decodeUploadedAudioFile(file);
+      setUploadedAudio(audio);
+      const nextParams: Inv4AudioParams = {
+        ...audioDraft,
+        presetId: 'custom',
+        primarySource: 'uploaded',
+        sourceA: 'uploaded',
+        sourceB: 'uploaded',
+        sampleCount: audio.samples.length,
+        uploadVersion: audioDraft.uploadVersion + 1,
+      };
+      audioCtrl.updateDraft(nextParams);
+      const nyq = Math.floor(audio.sampleRate / 2);
+      setAudioBandMinHz(0);
+      setAudioBandMaxHz(Math.min(2000, nyq));
+      const summary = `Loaded "${file.name}" (${audio.durationSec.toFixed(2)}s · ${audio.sampleRate} Hz mono · ${formatBytes(file.size)}).`;
+      setUploadNotice(notice ? `${summary} ${notice}` : summary);
+      await executeAudioFreqSimulation(nextParams, audio);
+    } catch (err) {
+      setUploadError(
+        err instanceof Error ? err.message : 'Could not decode the selected audio file.',
+      );
+    } finally {
+      setUploadLoading(false);
+    }
+  };
+
+  const handleApplyAudioPreset = (presetId: string) => {
+    const baseSrc = audioDraft.primarySource;
+    let next: Inv4AudioParams = { ...audioDraft, presetId };
+
+    if (presetId === 'clean_vs_gaussian') {
+      next = {
+        ...next,
+        sourceA: baseSrc,
+        sourceB: baseSrc,
+        noiseModelA: 'clean',
+        noiseStdA: 0,
+        intEnabledA: false,
+        windowA: 'hann',
+        npersegA: 512,
+        overlapA: 0.5,
+        fftSizeA: 512,
+        noiseModelB: 'gaussian',
+        noiseStdB: 0.16,
+        intEnabledB: false,
+        windowB: 'hann',
+        npersegB: 512,
+        overlapB: 0.5,
+        fftSizeB: 512,
+      };
+    } else if (presetId === 'white_vs_ar1') {
+      next = {
+        ...next,
+        sourceA: baseSrc,
+        sourceB: baseSrc,
+        noiseModelA: 'gaussian',
+        noiseStdA: 0.24,
+        intEnabledA: false,
+        windowA: 'hann',
+        npersegA: 512,
+        overlapA: 0.5,
+        fftSizeA: 512,
+        noiseModelB: 'ar1',
+        noiseStdB: 0.24,
+        arCoefB: 0.88,
+        intEnabledB: false,
+        windowB: 'hann',
+        npersegB: 512,
+        overlapB: 0.5,
+        fftSizeB: 512,
+      };
+    } else if (presetId === 'clean_vs_narrowband') {
+      next = {
+        ...next,
+        sourceA: baseSrc,
+        sourceB: baseSrc,
+        noiseModelA: 'gaussian',
+        noiseStdA: 0.04,
+        intEnabledA: false,
+        windowA: 'hann',
+        npersegA: 512,
+        overlapA: 0.5,
+        fftSizeA: 512,
+        noiseModelB: 'gaussian',
+        noiseStdB: 0.04,
+        intEnabledB: true,
+        intFreqB: 1250,
+        intAmpB: 0.45,
+        windowB: 'hann',
+        npersegB: 512,
+        overlapB: 0.5,
+        fftSizeB: 512,
+      };
+    } else if (presetId === 'speech_vs_noise') {
+      next = {
+        ...next,
+        primarySource: 'speech_formant',
+        sourceA: 'speech_formant',
+        noiseModelA: 'clean',
+        noiseStdA: 0,
+        intEnabledA: false,
+        windowA: 'hann',
+        npersegA: 512,
+        overlapA: 0.5,
+        fftSizeA: 512,
+        sourceB: 'nonperiodic_noise',
+        noiseModelB: 'clean',
+        noiseStdB: 0,
+        intEnabledB: false,
+        windowB: 'hann',
+        npersegB: 512,
+        overlapB: 0.5,
+        fftSizeB: 512,
+      };
+    } else if (presetId === 'hann_vs_rect') {
+      // 220 Hz at fs=16kHz with nperseg=256 (df=62.5 Hz -> bin 3.52) reveals strong spectral leakage contrast!
+      next = {
+        ...next,
+        primarySource: 'harmonic',
+        sourceA: 'harmonic',
+        noiseModelA: 'clean',
+        noiseStdA: 0,
+        intEnabledA: false,
+        windowA: 'hann',
+        npersegA: 256,
+        overlapA: 0.5,
+        fftSizeA: 256,
+        sourceB: 'harmonic',
+        noiseModelB: 'clean',
+        noiseStdB: 0,
+        intEnabledB: false,
+        windowB: 'rectangular',
+        npersegB: 256,
+        overlapB: 0.5,
+        fftSizeB: 256,
+      };
+    } else if (presetId === 'welch_seg_overlap') {
+      next = {
+        ...next,
+        sourceA: baseSrc,
+        sourceB: baseSrc,
+        noiseModelA: 'gaussian',
+        noiseStdA: 0.14,
+        intEnabledA: true,
+        intFreqA: 1250,
+        intAmpA: 0.25,
+        windowA: 'hann',
+        npersegA: 128,
+        overlapA: 0.0,
+        fftSizeA: 128,
+        noiseModelB: 'gaussian',
+        noiseStdB: 0.14,
+        intEnabledB: true,
+        intFreqB: 1250,
+        intAmpB: 0.25,
+        windowB: 'hann',
+        npersegB: 1024,
+        overlapB: 0.75,
+        fftSizeB: 1024,
+      };
+    }
+
+    audioCtrl.updateDraft(next);
+    void executeAudioFreqSimulation(next);
+  };
+
+  const handleCancelOrRevertAudio = () => {
+    lastDispatchedParamsRef.current = audioBundle.params;
+    if (audioCtrl.status === 'running') {
+      runSeqRef.current += 1;
+      audioCtrl.cancelAsyncRun();
+    } else {
+      audioCtrl.cancelOrRevert();
+    }
+  };
+
+  const handleRestoreAudioDefaults = () => {
+    setUploadedAudio(null);
+    setUploadError(null);
+    setUploadNotice(null);
+    setAudioWorkerError(null);
+    setWaveformView('full');
+    setAudioBandMinHz(100);
+    setAudioBandMaxHz(1600);
+    setAudioCursorHz(220);
+    audioCtrl.restoreDefaults();
+    void executeAudioFreqSimulation(DEFAULT_INV4_AUDIO, null);
+  };
 
   const handleReset = () => {
     thCtrl.restoreDefaults();
     rxCtrl.restoreDefaults();
+    setRxBandMinHz(150);
+    setRxBandMaxHz(550);
+    setRxCursorHz(220);
+    handleRestoreAudioDefaults();
   };
 
+  // Theoretical AR(1) vs White Noise Welch PSD (strictly from thExec)
   const theoretical = useMemo(() => {
     const n = 4096;
     const white = generateAR1Signal({
@@ -108,39 +760,130 @@ export const Investigator04: React.FC<Props> = ({
     return { whitePsd, corrPsd, corrAmp, whiteStats, corrStats };
   }, [thExec]);
 
+  // Wireless Interference Analyzer calculations (strictly from rxExec)
   const wirelessData = useMemo(() => {
+    const noiseVar = rxExec.noiseStd * rxExec.noiseStd;
+    const clampedDesiredFreq = Math.min(rxExec.desiredCenterFreqHz, rxExec.rxFs * 0.42);
     const condA = simulateWirelessInterference({
       noiseType: 'white',
       correlationA: 0,
-      noiseVariance: 0.35,
+      noiseVariance: noiseVar,
       interferenceMode: 'none',
       freq1Hz: rxExec.freq1Hz,
       amp1: rxExec.amp1,
       freq2Hz: rxExec.freq2Hz,
       amp2: rxExec.amp2,
       fs: rxExec.rxFs,
-      nperseg: thExec.nperseg,
+      nperseg: rxExec.rxNperseg,
       numSamples: 4096,
       seed: 901,
+      desiredSignalEnabled: rxExec.desiredSignalEnabled,
+      desiredCenterFreqHz: clampedDesiredFreq,
+      desiredSymbolRateHz: Math.max(40, rxExec.rxFs * 0.045),
+      desiredSignalAmp: rxExec.desiredSignalAmp,
+      windowType: rxExec.rxWindow,
+      overlapRatio: rxExec.rxOverlap,
     });
 
     const condB = simulateWirelessInterference({
       noiseType: rxExec.noiseModeB,
       correlationA: rxExec.rxCorrA,
-      noiseVariance: 0.35,
+      noiseVariance: noiseVar,
       interferenceMode: rxExec.intModeB,
       freq1Hz: Math.min(rxExec.freq1Hz, rxExec.rxFs * 0.45),
       amp1: rxExec.amp1,
       freq2Hz: Math.min(rxExec.freq2Hz, rxExec.rxFs * 0.45),
       amp2: rxExec.amp2,
       fs: rxExec.rxFs,
-      nperseg: thExec.nperseg,
+      nperseg: rxExec.rxNperseg,
       numSamples: 4096,
       seed: 902,
+      desiredSignalEnabled: rxExec.desiredSignalEnabled,
+      desiredCenterFreqHz: clampedDesiredFreq,
+      desiredSymbolRateHz: Math.max(40, rxExec.rxFs * 0.045),
+      desiredSignalAmp: rxExec.desiredSignalAmp,
+      windowType: rxExec.rxWindow,
+      overlapRatio: rxExec.rxOverlap,
     });
 
     return { condA, condB };
-  }, [rxExec, thExec.nperseg]);
+  }, [rxExec]);
+
+  // Live band power & frequency cursor inspection on executed Wireless data
+  const rxNyquist = rxExec.rxFs / 2;
+  const effRxBandMin = Math.max(0, Math.min(rxBandMinHz, rxNyquist));
+  const effRxBandMax = Math.max(effRxBandMin, Math.min(rxBandMaxHz, rxNyquist));
+  const rxBandPowerA = useMemo(
+    () => computeBandPower(wirelessData.condA.welchPsd.points, wirelessData.condA.welchPsd.df, effRxBandMin, effRxBandMax),
+    [wirelessData.condA.welchPsd, effRxBandMin, effRxBandMax],
+  );
+  const rxBandPowerB = useMemo(
+    () => computeBandPower(wirelessData.condB.welchPsd.points, wirelessData.condB.welchPsd.df, effRxBandMin, effRxBandMax),
+    [wirelessData.condB.welchPsd, effRxBandMin, effRxBandMax],
+  );
+  const effRxCursorHz = Math.max(0, Math.min(rxCursorHz, rxNyquist));
+  const rxCursorA = interpolatePsdAtFreq(wirelessData.condA.welchPsd.points, effRxCursorHz);
+  const rxCursorB = interpolatePsdAtFreq(wirelessData.condB.welchPsd.points, effRxCursorHz);
+
+  // Audio decimated waveforms & playback tracks from executed audioBundle
+  const audioWaveforms = useMemo(() => {
+    const fs = audioBundle.noiseA.sampleRate;
+    const zoomSamples = Math.min(audioBundle.noiseA.cleanSamples.length, Math.round(fs * 0.03));
+    const sliceLen = waveformView === 'zoom' ? zoomSamples : audioBundle.noiseA.cleanSamples.length;
+    return {
+      cleanPts: decimateWaveformPoints(audioBundle.noiseA.cleanSamples.subarray(0, sliceLen), fs),
+      condAPts: decimateWaveformPoints(audioBundle.noiseA.noisySamples.subarray(0, sliceLen), fs),
+      condBPts: decimateWaveformPoints(audioBundle.noiseB.noisySamples.subarray(0, sliceLen), fs),
+    };
+  }, [audioBundle, waveformView]);
+
+  const audioTracks: AudioTrackInput[] = useMemo(
+    () => [
+      {
+        id: 'orig',
+        label: `Original (${audioBundle.sourceLabelA})`,
+        samples: audioBundle.noiseA.cleanSamples,
+        sampleRate: audioBundle.noiseA.sampleRate,
+        filename: 'inv04_original_audio.wav',
+        accent: 'emerald',
+      },
+      {
+        id: 'condA',
+        label: audioBundle.labelA,
+        samples: audioBundle.noiseA.noisySamples,
+        sampleRate: audioBundle.noiseA.sampleRate,
+        filename: 'inv04_condition_a_audio.wav',
+        accent: 'cyan',
+      },
+      {
+        id: 'condB',
+        label: audioBundle.labelB,
+        samples: audioBundle.noiseB.noisySamples,
+        sampleRate: audioBundle.noiseB.sampleRate,
+        filename: 'inv04_condition_b_audio.wav',
+        accent: 'amber',
+      },
+    ],
+    [audioBundle],
+  );
+
+  // Live band power & frequency cursor inspection on executed Audio Frequency data
+  const audioNyquist = audioBundle.freqA.sampleRate / 2;
+  const effAudioBandMin = Math.max(0, Math.min(audioBandMinHz, audioNyquist));
+  const effAudioBandMax = Math.max(effAudioBandMin, Math.min(audioBandMaxHz, audioNyquist));
+  const audioBandPowerA = useMemo(
+    () => computeBandPower(audioBundle.freqA.welchPsd.points, audioBundle.freqA.welchPsd.df, effAudioBandMin, effAudioBandMax),
+    [audioBundle.freqA.welchPsd, effAudioBandMin, effAudioBandMax],
+  );
+  const audioBandPowerB = useMemo(
+    () => computeBandPower(audioBundle.freqB.welchPsd.points, audioBundle.freqB.welchPsd.df, effAudioBandMin, effAudioBandMax),
+    [audioBundle.freqB.welchPsd, effAudioBandMin, effAudioBandMax],
+  );
+  const effAudioCursorHz = Math.max(0, Math.min(audioCursorHz, audioNyquist));
+  const audioCursorPsdA = interpolatePsdAtFreq(audioBundle.freqA.welchPsd.points, effAudioCursorHz);
+  const audioCursorPsdB = interpolatePsdAtFreq(audioBundle.freqB.welchPsd.points, effAudioCursorHz);
+  const audioCursorAmpA = interpolateAmpAtFreq(audioBundle.freqA.amplitudeSpectrum.points, effAudioCursorHz);
+  const audioCursorAmpB = interpolateAmpAtFreq(audioBundle.freqB.amplitudeSpectrum.points, effAudioCursorHz);
 
   const handleExportTheoryJson = () => {
     downloadBlob(
@@ -178,17 +921,23 @@ export const Investigator04: React.FC<Props> = ({
             {
               investigation: 'Investigator 04 — Wireless Interference Analyzer',
               runNumber: rxCtrl.runNumber,
-              parameters: { ...rxExec, nperseg: thExec.nperseg },
+              parameters: rxExec,
+              bandInspectionHz: [effRxBandMin, effRxBandMax],
               results: {
                 condA: {
                   integratedPower: wirelessData.condA.welchPsd.totalIntegratedPower,
+                  bandPower: rxBandPowerA,
                   peakFreqHz: wirelessData.condA.welchPsd.peakFreq,
                   peakPsdDb: wirelessData.condA.welchPsd.peakPsdDb,
+                  snrDb: wirelessData.condA.snrDb,
                 },
                 condB: {
                   integratedPower: wirelessData.condB.welchPsd.totalIntegratedPower,
+                  bandPower: rxBandPowerB,
                   peakFreqHz: wirelessData.condB.welchPsd.peakFreq,
                   peakPsdDb: wirelessData.condB.welchPsd.peakPsdDb,
+                  snrDb: wirelessData.condB.snrDb,
+                  sinrDb: wirelessData.condB.sinrDb,
                   interferenceToNoiseRatioDb: wirelessData.condB.interferenceToNoiseRatioDb,
                 },
               },
@@ -202,37 +951,112 @@ export const Investigator04: React.FC<Props> = ({
     );
   };
 
-  const numericalRows: NumericalRow[] = [
+  const handleExportAudioFreqJson = () => {
+    const p = audioBundle.params;
+    downloadBlob(
+      'inv04_audio_frequency_analysis.json',
+      new Blob(
+        [
+          JSON.stringify(
+            {
+              investigation: 'Investigator 04 — Audio Frequency Analysis Laboratory',
+              runNumber: audioCtrl.runNumber,
+              parameters: p,
+              bandInspectionHz: [effAudioBandMin, effAudioBandMax],
+              results: {
+                conditionA: {
+                  label: audioBundle.labelA,
+                  sampleRateHz: audioBundle.freqA.sampleRate,
+                  analyzedSamples: audioBundle.freqA.analyzedLength,
+                  signalVariance: audioBundle.freqA.signalVariance,
+                  welchIntegratedPower: audioBundle.freqA.welchPsd.totalIntegratedPower,
+                  welchDfHz: audioBundle.freqA.welchPsd.df,
+                  welchNumSegments: audioBundle.freqA.welchPsd.numSegments,
+                  enbwHz: audioBundle.freqA.welchPsd.enbwHz,
+                  peakPsdFreqHz: audioBundle.freqA.welchPsd.peakFreq,
+                  peakPsdDbHz: audioBundle.freqA.welchPsd.peakPsdDb,
+                  peakAmpFreqHz: audioBundle.freqA.amplitudeSpectrum.peakFreq,
+                  peakAmpFs: audioBundle.freqA.amplitudeSpectrum.peakAmplitude,
+                  bandPower: audioBandPowerA,
+                  snrDb: audioBundle.noiseA.snrDb,
+                },
+                conditionB: {
+                  label: audioBundle.labelB,
+                  sampleRateHz: audioBundle.freqB.sampleRate,
+                  analyzedSamples: audioBundle.freqB.analyzedLength,
+                  signalVariance: audioBundle.freqB.signalVariance,
+                  welchIntegratedPower: audioBundle.freqB.welchPsd.totalIntegratedPower,
+                  welchDfHz: audioBundle.freqB.welchPsd.df,
+                  welchNumSegments: audioBundle.freqB.welchPsd.numSegments,
+                  enbwHz: audioBundle.freqB.welchPsd.enbwHz,
+                  peakPsdFreqHz: audioBundle.freqB.welchPsd.peakFreq,
+                  peakPsdDbHz: audioBundle.freqB.welchPsd.peakPsdDb,
+                  peakAmpFreqHz: audioBundle.freqB.amplitudeSpectrum.peakFreq,
+                  peakAmpFs: audioBundle.freqB.amplitudeSpectrum.peakAmplitude,
+                  bandPower: audioBandPowerB,
+                  snrDb: audioBundle.noiseB.snrDb,
+                },
+              },
+            },
+            null,
+            2,
+          ),
+        ],
+        { type: 'application/json' },
+      ),
+    );
+  };
+
+  // Numerical comparison rows strictly matched to active application tab
+  const wirelessNumericalRows: NumericalRow[] = [
     {
       metric: 'Welch Resolution (df = fs / nperseg)',
-      theoretical: `${(rxExec.rxFs / wirelessData.condA.welchPsd.nperseg).toFixed(2)}`,
+      theoretical: `${rxExec.rxWindow} (${(rxExec.rxOverlap * 100).toFixed(0)}% ovlp)`,
       conditionA: `${wirelessData.condA.welchPsd.df.toFixed(2)}`,
       conditionB: `${wirelessData.condB.welchPsd.df.toFixed(2)}`,
       unit: 'Hz',
     },
     {
       metric: 'Integrated PSD Power (Parseval Check)',
-      theoretical: wirelessData.condA.stats.unbiasedVariance.toFixed(4),
+      theoretical: wirelessData.condB.stats.unbiasedVariance.toFixed(4),
       conditionA: wirelessData.condA.welchPsd.totalIntegratedPower.toFixed(4),
       conditionB: wirelessData.condB.welchPsd.totalIntegratedPower.toFixed(4),
       unit: 'V^2',
     },
     {
+      metric: `Selected Band Power (${effRxBandMin.toFixed(0)}–${effRxBandMax.toFixed(0)} Hz)`,
+      theoretical: 'sum(S_xx * df)',
+      conditionA: rxBandPowerA.toFixed(4),
+      conditionB: rxBandPowerB.toFixed(4),
+      unit: 'V^2',
+    },
+    {
       metric: 'Dominant Spectral Peak Frequency',
       theoretical:
-        rxExec.intModeB === 'none'
-          ? 'Flat Floor'
-          : `${Math.min(rxExec.freq1Hz, rxExec.rxFs * 0.45).toFixed(0)} Hz`,
+        rxExec.intModeB !== 'none'
+          ? `${Math.min(rxExec.freq1Hz, rxExec.rxFs * 0.45).toFixed(0)} Hz`
+          : rxExec.desiredSignalEnabled
+            ? `${Math.min(rxExec.desiredCenterFreqHz, rxExec.rxFs * 0.42).toFixed(0)} Hz`
+            : 'Flat Floor',
       conditionA: wirelessData.condA.welchPsd.peakFreq.toFixed(1),
       conditionB: wirelessData.condB.welchPsd.peakFreq.toFixed(1),
       unit: 'Hz',
     },
     {
       metric: 'Peak PSD Magnitude',
-      theoretical: `${wirelessData.condA.theoreticalNoiseFloorDbHz.toFixed(2)} (floor)`,
+      theoretical: `${wirelessData.condA.theoreticalNoiseFloorDbHz.toFixed(2)} (noise floor)`,
       conditionA: wirelessData.condA.welchPsd.peakPsdDb.toFixed(2),
       conditionB: wirelessData.condB.welchPsd.peakPsdDb.toFixed(2),
       unit: 'dB/Hz',
+    },
+    {
+      metric: 'Desired Signal SINR (Signal / [Noise + Int])',
+      theoretical: rxExec.desiredSignalEnabled
+        ? `SNR ${formatSnrDb(wirelessData.condA.snrDb)} dB`
+        : 'Desired Off',
+      conditionA: rxExec.desiredSignalEnabled ? formatSnrDb(wirelessData.condA.sinrDb) : '—',
+      conditionB: rxExec.desiredSignalEnabled ? formatSnrDb(wirelessData.condB.sinrDb) : '—',
+      unit: 'dB',
     },
     {
       metric: 'Interference-to-Noise Ratio (INR)',
@@ -245,6 +1069,67 @@ export const Investigator04: React.FC<Props> = ({
     },
   ];
 
+  const audioExec = audioBundle.params;
+  const audioNumericalRows: NumericalRow[] = [
+    {
+      metric: 'Frequency Resolution (df = fs / nperseg)',
+      theoretical: `fs=${audioBundle.freqA.sampleRate} Hz`,
+      conditionA: `${audioBundle.freqA.welchPsd.df.toFixed(2)} (K=${audioBundle.freqA.welchPsd.numSegments})`,
+      conditionB: `${audioBundle.freqB.welchPsd.df.toFixed(2)} (K=${audioBundle.freqB.welchPsd.numSegments})`,
+      unit: 'Hz',
+    },
+    {
+      metric: 'Effective Noise Bandwidth (ENBW)',
+      theoretical: '1.50·df (Hann) / 1.00·df (Rect)',
+      conditionA: `${audioBundle.freqA.welchPsd.enbwHz.toFixed(2)} (${audioBundle.freqA.welchPsd.enbwBins.toFixed(2)} bins)`,
+      conditionB: `${audioBundle.freqB.welchPsd.enbwHz.toFixed(2)} (${audioBundle.freqB.welchPsd.enbwBins.toFixed(2)} bins)`,
+      unit: 'Hz',
+    },
+    {
+      metric: 'Time Variance vs Integrated Welch PSD',
+      theoretical: 'Parseval: Var ≈ ∫S_xx df',
+      conditionA: `${audioBundle.freqA.signalVariance.toFixed(4)} / ${audioBundle.freqA.welchPsd.totalIntegratedPower.toFixed(4)}`,
+      conditionB: `${audioBundle.freqB.signalVariance.toFixed(4)} / ${audioBundle.freqB.welchPsd.totalIntegratedPower.toFixed(4)}`,
+      unit: 'FS^2',
+    },
+    {
+      metric: `Selected Band Power (${effAudioBandMin.toFixed(0)}–${effAudioBandMax.toFixed(0)} Hz)`,
+      theoretical: '∫_{f1}^{f2} S_xx(f) df',
+      conditionA: `${audioBandPowerA.toFixed(4)} (${((audioBandPowerA / Math.max(audioBundle.freqA.welchPsd.totalIntegratedPower, 1e-12)) * 100).toFixed(1)}%)`,
+      conditionB: `${audioBandPowerB.toFixed(4)} (${((audioBandPowerB / Math.max(audioBundle.freqB.welchPsd.totalIntegratedPower, 1e-12)) * 100).toFixed(1)}%)`,
+      unit: 'FS^2',
+    },
+    {
+      metric: 'Dominant Welch PSD Peak',
+      theoretical: 'Power Density Peak',
+      conditionA: `${audioBundle.freqA.welchPsd.peakFreq.toFixed(1)} Hz (${audioBundle.freqA.welchPsd.peakPsdDb.toFixed(1)} dB/Hz)`,
+      conditionB: `${audioBundle.freqB.welchPsd.peakFreq.toFixed(1)} Hz (${audioBundle.freqB.welchPsd.peakPsdDb.toFixed(1)} dB/Hz)`,
+      unit: 'Hz / dB/Hz',
+    },
+    {
+      metric: 'Peak Single-Sided Amplitude |X(f)|',
+      theoretical: 'Amplitude (FS, not FS^2/Hz)',
+      conditionA: `${audioBundle.freqA.amplitudeSpectrum.peakAmplitude.toFixed(4)} @ ${audioBundle.freqA.amplitudeSpectrum.peakFreq.toFixed(1)} Hz`,
+      conditionB: `${audioBundle.freqB.amplitudeSpectrum.peakAmplitude.toFixed(4)} @ ${audioBundle.freqB.amplitudeSpectrum.peakFreq.toFixed(1)} Hz`,
+      unit: 'FS',
+    },
+    {
+      metric: 'Spectral Centroid (Power-Weighted)',
+      theoretical: '∑ f·S_xx / ∑ S_xx',
+      conditionA: audioBundle.freqA.spectralCentroidHz.toFixed(1),
+      conditionB: audioBundle.freqB.spectralCentroidHz.toFixed(1),
+      unit: 'Hz',
+    },
+    {
+      metric: 'Audio SNR (Signal / Disturbance)',
+      theoretical: `Ref: ${formatSnrDb(audioBundle.noiseB.expectedSnrDb)} dB`,
+      conditionA: formatSnrDb(audioBundle.noiseA.snrDb),
+      conditionB: formatSnrDb(audioBundle.noiseB.snrDb),
+      unit: 'dB',
+    },
+  ];
+
+  // Theoretical Workbench (preserved)
   const theoreticalControls = (
     <div className="space-y-4 text-xs">
       <div className="space-y-1">
@@ -398,8 +1283,88 @@ export const Investigator04: React.FC<Props> = ({
     </div>
   );
 
-  const applicationControls = (
+  // Tab 1: Wireless Interference Controls & Plots
+  const wirelessControls = (
     <div className="space-y-4 text-xs">
+      <div className="bg-[#080D18] border border-slate-800 rounded-md p-2.5 space-y-2.5">
+        <label className="flex items-center gap-2 text-slate-100 font-medium cursor-pointer">
+          <input
+            type="checkbox"
+            checked={rxDraft.desiredSignalEnabled}
+            onChange={(e) => rxCtrl.updateDraft({ desiredSignalEnabled: e.target.checked })}
+            className="rounded border-slate-600 bg-slate-900"
+          />
+          <span>Include Desired Communication Signal</span>
+        </label>
+
+        {rxDraft.desiredSignalEnabled && (
+          <div className="space-y-2.5 pt-1">
+            <div className="space-y-1">
+              <div className="flex justify-between">
+                <label htmlFor="rx-sig-freq" className="text-slate-300">
+                  Desired Carrier Center
+                </label>
+                <span className="font-mono tabular-nums text-emerald-300">
+                  {Math.min(rxDraft.desiredCenterFreqHz, Math.floor(rxDraft.rxFs * 0.42))} Hz
+                </span>
+              </div>
+              <input
+                id="rx-sig-freq"
+                type="range"
+                min={100}
+                max={Math.floor(rxDraft.rxFs * 0.42)}
+                step={20}
+                value={Math.min(rxDraft.desiredCenterFreqHz, Math.floor(rxDraft.rxFs * 0.42))}
+                onChange={(e) => rxCtrl.updateDraft({ desiredCenterFreqHz: Number(e.target.value) })}
+                className="w-full"
+              />
+            </div>
+
+            <div className="space-y-1">
+              <div className="flex justify-between">
+                <label htmlFor="rx-sig-amp" className="text-slate-300">
+                  Desired Signal Strength
+                </label>
+                <span className="font-mono tabular-nums text-emerald-300">
+                  {rxDraft.desiredSignalAmp.toFixed(2)} V
+                </span>
+              </div>
+              <input
+                id="rx-sig-amp"
+                type="range"
+                min={0.2}
+                max={2.0}
+                step={0.1}
+                value={rxDraft.desiredSignalAmp}
+                onChange={(e) => rxCtrl.updateDraft({ desiredSignalAmp: Number(e.target.value) })}
+                className="w-full"
+              />
+            </div>
+          </div>
+        )}
+      </div>
+
+      <div className="space-y-1">
+        <div className="flex justify-between">
+          <label htmlFor="rx-noise-std" className="text-slate-300">
+            Background Noise Intensity (sigma)
+          </label>
+          <span className="font-mono tabular-nums text-cyan-300">
+            {rxDraft.noiseStd.toFixed(2)} V (var={(rxDraft.noiseStd ** 2).toFixed(2)})
+          </span>
+        </div>
+        <input
+          id="rx-noise-std"
+          type="range"
+          min={0.1}
+          max={1.5}
+          step={0.05}
+          value={rxDraft.noiseStd}
+          onChange={(e) => rxCtrl.updateDraft({ noiseStd: Number(e.target.value) })}
+          className="w-full"
+        />
+      </div>
+
       <div className="space-y-1">
         <label htmlFor="rx-noise" className="block text-slate-300">
           Condition B Noise Floor
@@ -482,7 +1447,7 @@ export const Investigator04: React.FC<Props> = ({
           <div className="space-y-1">
             <div className="flex justify-between">
               <label htmlFor="rx-a1" className="text-slate-300">
-                Interferer 1 Amplitude
+                Interferer 1 Strength
               </label>
               <span className="font-mono tabular-nums text-cyan-300">{rxDraft.amp1.toFixed(2)} V</span>
             </div>
@@ -525,7 +1490,7 @@ export const Investigator04: React.FC<Props> = ({
           <div className="space-y-1">
             <div className="flex justify-between">
               <label htmlFor="rx-a2" className="text-slate-300">
-                Interferer 2 Amplitude
+                Interferer 2 Strength
               </label>
               <span className="font-mono tabular-nums text-amber-300">
                 {rxDraft.amp2.toFixed(2)} V
@@ -564,6 +1529,64 @@ export const Investigator04: React.FC<Props> = ({
         />
       </div>
 
+      <div className="grid grid-cols-3 gap-2">
+        <div className="space-y-1">
+          <label htmlFor="rx-win" className="block text-slate-300">
+            Window
+          </label>
+          <select
+            id="rx-win"
+            value={rxDraft.rxWindow}
+            onChange={(e) => rxCtrl.updateDraft({ rxWindow: e.target.value as WindowType })}
+            className="w-full bg-[#080D18] border border-slate-700 rounded px-2 py-1.5 text-slate-100"
+          >
+            <option value="hann">Hann</option>
+            <option value="rectangular">Rect</option>
+          </select>
+        </div>
+        <div className="space-y-1">
+          <label htmlFor="rx-nperseg" className="block text-slate-300">
+            Welch N_seg
+          </label>
+          <select
+            id="rx-nperseg"
+            value={rxDraft.rxNperseg}
+            onChange={(e) => rxCtrl.updateDraft({ rxNperseg: Number(e.target.value) })}
+            className="w-full bg-[#080D18] border border-slate-700 rounded px-2 py-1.5 font-mono text-slate-100"
+          >
+            <option value={128}>128</option>
+            <option value={256}>256</option>
+            <option value={512}>512</option>
+          </select>
+        </div>
+        <div className="space-y-1">
+          <label htmlFor="rx-overlap" className="block text-slate-300">
+            Overlap
+          </label>
+          <select
+            id="rx-overlap"
+            value={rxDraft.rxOverlap}
+            onChange={(e) => rxCtrl.updateDraft({ rxOverlap: Number(e.target.value) })}
+            className="w-full bg-[#080D18] border border-slate-700 rounded px-2 py-1.5 font-mono text-slate-100"
+          >
+            <option value={0}>0%</option>
+            <option value={0.25}>25%</option>
+            <option value={0.5}>50%</option>
+            <option value={0.75}>75%</option>
+          </select>
+        </div>
+      </div>
+
+      <label className="flex items-center gap-2 text-slate-200 cursor-pointer pt-1">
+        <input
+          type="checkbox"
+          checked={rxDraft.showRxAmplitude}
+          onChange={(e) => rxCtrl.updateDraft({ showRxAmplitude: e.target.checked })}
+          className="rounded border-slate-600 bg-slate-900"
+        />
+        <span>Show Amplitude Spectrum |X(f)| (V)</span>
+      </label>
+
       <ExperimentControlBar
         status={rxCtrl.status}
         runNumber={rxCtrl.runNumber}
@@ -578,16 +1601,30 @@ export const Investigator04: React.FC<Props> = ({
     </div>
   );
 
-  const applicationPlots = (
+  const wirelessPlots = (
     <div className="space-y-4">
       <LineSeriesPlot
-        title="Time-Domain Received Signal Snippet (Clean White vs Interfered Channel)"
+        title="Time-Domain Received Signal Snippet (Clean Channel vs Interfered Channel)"
         xLabel="Time (s)"
         yLabel="Amplitude (V)"
         series={[
+          ...(rxExec.desiredSignalEnabled
+            ? [
+                {
+                  id: 'desired',
+                  label: 'Desired Comm Signal Only',
+                  color: '#10B981',
+                  dashed: true,
+                  points: wirelessData.condA.time.slice(0, 200).map((x, i) => ({
+                    x,
+                    y: wirelessData.condA.desiredSignal[i],
+                  })),
+                },
+              ]
+            : []),
           {
             id: 'rxA',
-            label: 'Cond A: Clean White Channel',
+            label: 'Cond A: Baseline White Channel',
             color: '#06B6D4',
             points: wirelessData.condA.time.slice(0, 200).map((x, i) => ({
               x,
@@ -606,7 +1643,7 @@ export const Investigator04: React.FC<Props> = ({
         ]}
       />
       <LineSeriesPlot
-        title={`Wireless Receiver Welch PSD Comparison (fs = ${rxExec.rxFs} Hz, nperseg = ${wirelessData.condB.welchPsd.nperseg}, Hann 50% overlap)`}
+        title={`Wireless Receiver Welch PSD Comparison (fs = ${rxExec.rxFs} Hz, nperseg = ${wirelessData.condB.welchPsd.nperseg}, ${wirelessData.condB.welchPsd.windowType}, K=${wirelessData.condB.welchPsd.numSegments})`}
         xLabel="Frequency (Hz)"
         yLabel="PSD (dB/Hz)"
         series={[
@@ -625,8 +1662,971 @@ export const Investigator04: React.FC<Props> = ({
         ]}
         testId="inv4-wireless-psd"
       />
+
+      {rxExec.showRxAmplitude && (
+        <LineSeriesPlot
+          title="Wireless Single-Sided Amplitude Spectrum |X(f)| (V) vs Welch PSD (V^2/Hz)"
+          xLabel="Frequency (Hz)"
+          yLabel="Amplitude |X(f)| (V)"
+          series={[
+            {
+              id: 'rxAmpA',
+              label: 'Cond A Amplitude |X(f)|',
+              color: '#06B6D4',
+              points: wirelessData.condA.amplitudeSpectrum.map((p) => ({ x: p.freq, y: p.amplitude })),
+            },
+            {
+              id: 'rxAmpB',
+              label: 'Cond B Amplitude |X(f)|',
+              color: '#F59E0B',
+              points: wirelessData.condB.amplitudeSpectrum.map((p) => ({ x: p.freq, y: p.amplitude })),
+            },
+          ]}
+        />
+      )}
+
+      {/* Wireless Peak, Frequency Cursor & Band-Power Inspector */}
+      <div
+        data-testid="inv4-wireless-inspector"
+        className="bg-[#080D18] border border-slate-800 rounded-lg p-3.5 space-y-3 text-xs"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h4 className="text-xs font-semibold text-slate-100">
+              Spectrum Peak, Cursor &amp; Channel Band-Power Inspector
+            </h4>
+            <p className="text-[11px] text-slate-400">
+              Inspect dominant interference peaks, scrub any frequency bin, or measure integrated channel power over [f_min, f_max].
+            </p>
+          </div>
+          {rxExec.desiredSignalEnabled && (
+            <span className="px-2 py-0.5 rounded font-mono text-[11px] border border-emerald-500/40 bg-emerald-500/10 text-emerald-300">
+              SINR: Cond A {formatSnrDb(wirelessData.condA.sinrDb)} dB vs Cond B {formatSnrDb(wirelessData.condB.sinrDb)} dB
+            </span>
+          )}
+        </div>
+
+        {wirelessData.condB.topPeaks.length > 0 && (
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="text-[11px] text-slate-400 mr-1">Cond B Peaks:</span>
+            {wirelessData.condB.topPeaks.map((pk) => (
+              <button
+                key={pk.bin}
+                type="button"
+                onClick={() => setRxCursorHz(Math.round(pk.freq))}
+                className={`px-2 py-0.5 rounded text-[11px] font-mono tabular-nums border transition-colors ${
+                  Math.abs(effRxCursorHz - pk.freq) <= wirelessData.condB.welchPsd.df
+                    ? 'bg-amber-500/20 text-amber-200 border-amber-500/50'
+                    : 'bg-[#0F1624] text-slate-300 border-slate-700 hover:border-cyan-500/50'
+                }`}
+              >
+                {pk.freq.toFixed(1)} Hz ({pk.psdDb.toFixed(1)} dB/Hz)
+              </button>
+            ))}
+          </div>
+        )}
+
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-3 pt-2 border-t border-slate-800/80">
+          <div className="space-y-1">
+            <div className="flex justify-between">
+              <label htmlFor="rx-cursor-freq" className="text-slate-300">
+                Frequency Cursor
+              </label>
+              <span className="font-mono tabular-nums text-cyan-300">{effRxCursorHz.toFixed(0)} Hz</span>
+            </div>
+            <input
+              id="rx-cursor-freq"
+              type="range"
+              min={0}
+              max={rxNyquist}
+              step={Math.max(1, Math.round(wirelessData.condB.welchPsd.df))}
+              value={effRxCursorHz}
+              onChange={(e) => setRxCursorHz(Number(e.target.value))}
+              className="w-full"
+            />
+            <div className="text-[11px] font-mono tabular-nums text-slate-300">
+              A: {rxCursorA.psdDb.toFixed(1)} dB/Hz · B: {rxCursorB.psdDb.toFixed(1)} dB/Hz
+            </div>
+          </div>
+
+          <div className="space-y-1">
+            <label htmlFor="rx-band-min" className="block text-slate-300">
+              Band Min (Hz)
+            </label>
+            <input
+              id="rx-band-min"
+              type="number"
+              min={0}
+              max={rxNyquist}
+              step={20}
+              value={rxBandMinHz}
+              onChange={(e) => setRxBandMinHz(Math.max(0, Number(e.target.value) || 0))}
+              className="w-full bg-[#0F1624] border border-slate-700 rounded px-2 py-1 font-mono text-slate-100"
+            />
+          </div>
+
+          <div className="space-y-1">
+            <label htmlFor="rx-band-max" className="block text-slate-300">
+              Band Max (Hz)
+            </label>
+            <input
+              id="rx-band-max"
+              type="number"
+              min={0}
+              max={rxNyquist}
+              step={20}
+              value={rxBandMaxHz}
+              onChange={(e) => setRxBandMaxHz(Math.min(rxNyquist, Number(e.target.value) || rxNyquist))}
+              className="w-full bg-[#0F1624] border border-slate-700 rounded px-2 py-1 font-mono text-slate-100"
+            />
+          </div>
+        </div>
+
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 font-mono tabular-nums text-[11px]">
+          <div className="bg-[#0F1624] rounded p-2">
+            <div className="text-[10px] text-slate-400">Cond A Band Power</div>
+            <div className="text-cyan-300 font-semibold">{rxBandPowerA.toFixed(4)} V^2</div>
+          </div>
+          <div className="bg-[#0F1624] rounded p-2">
+            <div className="text-[10px] text-slate-400">Cond B Band Power</div>
+            <div className="text-amber-300 font-semibold">{rxBandPowerB.toFixed(4)} V^2</div>
+          </div>
+          <div className="bg-[#0F1624] rounded p-2">
+            <div className="text-[10px] text-slate-400">Desired Sig Power</div>
+            <div className="text-emerald-300 font-semibold">
+              {wirelessData.condA.desiredSignalPower.toFixed(4)} V^2
+            </div>
+          </div>
+          <div className="bg-[#0F1624] rounded p-2">
+            <div className="text-[10px] text-slate-400">Cond B Noise / Int</div>
+            <div className="text-slate-100 font-semibold">
+              {wirelessData.condB.noisePower.toFixed(3)} / {wirelessData.condB.interferencePower.toFixed(3)}
+            </div>
+          </div>
+        </div>
+      </div>
     </div>
   );
+
+  // Active Condition Editor helper for Tab 2
+  const isEditingA = editingSide === 'A';
+  const activeSource = isEditingA ? audioDraft.sourceA : audioDraft.sourceB;
+  const activeNoiseModel = isEditingA ? audioDraft.noiseModelA : audioDraft.noiseModelB;
+  const activeNoiseStd = isEditingA ? audioDraft.noiseStdA : audioDraft.noiseStdB;
+  const activeArCoef = isEditingA ? audioDraft.arCoefA : audioDraft.arCoefB;
+  const activeIntEnabled = isEditingA ? audioDraft.intEnabledA : audioDraft.intEnabledB;
+  const activeIntFreq = isEditingA ? audioDraft.intFreqA : audioDraft.intFreqB;
+  const activeIntAmp = isEditingA ? audioDraft.intAmpA : audioDraft.intAmpB;
+  const activeWindow = isEditingA ? audioDraft.windowA : audioDraft.windowB;
+  const activeNperseg = isEditingA ? audioDraft.npersegA : audioDraft.npersegB;
+  const activeOverlap = isEditingA ? audioDraft.overlapA : audioDraft.overlapB;
+  const activeFftSize = isEditingA ? audioDraft.fftSizeA : audioDraft.fftSizeB;
+  const activeSeed = isEditingA ? audioDraft.seedA : audioDraft.seedB;
+
+  const updateActiveSide = (patch: Partial<{
+    source: AudioSourceMode;
+    noiseModel: AudioNoiseModel;
+    noiseStd: number;
+    arCoef: number;
+    intEnabled: boolean;
+    intFreq: number;
+    intAmp: number;
+    window: WindowType;
+    nperseg: number;
+    overlap: number;
+    fftSize: number;
+    seed: number;
+  }>) => {
+    const mapped: Partial<Inv4AudioParams> = { presetId: 'custom' };
+    if (isEditingA) {
+      if (patch.source !== undefined) mapped.sourceA = patch.source;
+      if (patch.noiseModel !== undefined) mapped.noiseModelA = patch.noiseModel;
+      if (patch.noiseStd !== undefined) mapped.noiseStdA = patch.noiseStd;
+      if (patch.arCoef !== undefined) mapped.arCoefA = patch.arCoef;
+      if (patch.intEnabled !== undefined) mapped.intEnabledA = patch.intEnabled;
+      if (patch.intFreq !== undefined) mapped.intFreqA = patch.intFreq;
+      if (patch.intAmp !== undefined) mapped.intAmpA = patch.intAmp;
+      if (patch.window !== undefined) mapped.windowA = patch.window;
+      if (patch.nperseg !== undefined) mapped.npersegA = patch.nperseg;
+      if (patch.overlap !== undefined) mapped.overlapA = patch.overlap;
+      if (patch.fftSize !== undefined) mapped.fftSizeA = patch.fftSize;
+      if (patch.seed !== undefined) mapped.seedA = patch.seed;
+    } else {
+      if (patch.source !== undefined) mapped.sourceB = patch.source;
+      if (patch.noiseModel !== undefined) mapped.noiseModelB = patch.noiseModel;
+      if (patch.noiseStd !== undefined) mapped.noiseStdB = patch.noiseStd;
+      if (patch.arCoef !== undefined) mapped.arCoefB = patch.arCoef;
+      if (patch.intEnabled !== undefined) mapped.intEnabledB = patch.intEnabled;
+      if (patch.intFreq !== undefined) mapped.intFreqB = patch.intFreq;
+      if (patch.intAmp !== undefined) mapped.intAmpB = patch.intAmp;
+      if (patch.window !== undefined) mapped.windowB = patch.window;
+      if (patch.nperseg !== undefined) mapped.npersegB = patch.nperseg;
+      if (patch.overlap !== undefined) mapped.overlapB = patch.overlap;
+      if (patch.fftSize !== undefined) mapped.fftSizeB = patch.fftSize;
+      if (patch.seed !== undefined) mapped.seedB = patch.seed;
+    }
+    audioCtrl.updateDraft(mapped);
+  };
+
+  // Tab 2: Audio Frequency Analysis Laboratory Controls
+  const audioControls = (
+    <div className="space-y-4 text-xs">
+      {/* Quick Preset Experiments A-F */}
+      <div className="space-y-1.5">
+        <span className="block text-slate-300 font-medium">Interactive Experiments (A–F)</span>
+        <div className="grid grid-cols-1 gap-1 bg-[#080D18] p-1.5 rounded-md border border-slate-800">
+          {(
+            [
+              { id: 'clean_vs_gaussian', label: 'A. Clean Signal vs Gaussian Noise' },
+              { id: 'white_vs_ar1', label: 'B. White Noise vs AR(1) Noise' },
+              { id: 'clean_vs_narrowband', label: 'C. No Interference vs Narrowband Tone' },
+              { id: 'speech_vs_noise', label: 'D. Speech Formant vs Broadband Noise' },
+              { id: 'hann_vs_rect', label: 'E. Hann Window vs Rectangular Window' },
+              { id: 'welch_seg_overlap', label: 'F. Segment Length & Overlap Trade-Off' },
+            ] as const
+          ).map((exp) => (
+            <button
+              key={exp.id}
+              type="button"
+              onClick={() => handleApplyAudioPreset(exp.id)}
+              className={`text-left px-2.5 py-1.5 rounded text-[11px] font-medium transition-colors ${
+                audioDraft.presetId === exp.id
+                  ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/40'
+                  : 'text-slate-300 hover:bg-slate-800/60 border border-transparent'
+              }`}
+            >
+              {exp.label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* Primary Audio Source & Upload */}
+      <div className="space-y-1.5">
+        <label htmlFor="audio-freq-source" className="block text-slate-300 font-medium">
+          Primary Audio Source
+        </label>
+        <select
+          id="audio-freq-source"
+          value={audioDraft.primarySource}
+          onChange={(e) => {
+            const nextSource = e.target.value as AudioSourceMode;
+            const nextLen =
+              nextSource === 'uploaded' && uploadedAudio
+                ? uploadedAudio.samples.length
+                : Math.round(DEFAULT_AUDIO_SAMPLE_RATE * audioDraft.durationSec);
+            audioCtrl.updateDraft({
+              presetId: 'custom',
+              primarySource: nextSource,
+              sourceA: nextSource,
+              sourceB: nextSource,
+              sampleCount: nextLen,
+            });
+          }}
+          className="w-full bg-[#080D18] border border-slate-700 rounded px-2.5 py-1.5 text-slate-100"
+        >
+          <option value="harmonic">Harmonic Stack (220 + 440 + 660 Hz)</option>
+          <option value="speech_formant">Speech-Like Formant Signal (140 Hz + Formants)</option>
+          <option value="chirp">Linear Chirp (180–1800 Hz Time-Varying)</option>
+          <option value="nonperiodic_noise">Broadband Random Noise Burst</option>
+          {uploadedAudio && (
+            <option value="uploaded">Uploaded: {uploadedAudio.label}</option>
+          )}
+        </select>
+      </div>
+
+      <MediaUploadDropzone
+        label="Upload Audio File (.wav, .mp3, .ogg, .m4a)"
+        accept=".wav,.mp3,.ogg,.m4a,.aac,.webm,audio/*"
+        hint="Max 20 MB · capped at 8s mono, max 24 kHz"
+        loading={uploadLoading}
+        error={uploadError}
+        notice={uploadNotice}
+        onFileSelected={handleAudioFileSelected}
+      />
+
+      <div className="space-y-1">
+        <div className="flex justify-between">
+          <label htmlFor="audio-freq-samples" className="text-slate-300">
+            Analyzed Length (N)
+          </label>
+          <span className="font-mono tabular-nums text-cyan-300">
+            {draftEffectiveSamples.toLocaleString()} ({(draftEffectiveSamples / draftPrimarySource.sampleRate).toFixed(2)}s @ {draftPrimarySource.sampleRate} Hz)
+          </span>
+        </div>
+        <input
+          id="audio-freq-samples"
+          type="range"
+          min={Math.min(512, draftPrimarySource.samples.length)}
+          max={Math.min(MEDIA_LIMITS.audio.maxSamples, draftPrimarySource.samples.length)}
+          step={Math.max(128, Math.floor(draftPrimarySource.samples.length / 20))}
+          value={draftEffectiveSamples}
+          onChange={(e) => audioCtrl.updateDraft({ sampleCount: Number(e.target.value) })}
+          className="w-full"
+        />
+      </div>
+
+      {/* Independent Condition A vs Condition B Parameter Editor */}
+      <div className="border border-slate-800 rounded-lg p-3 bg-[#080D18]/80 space-y-3">
+        <div className="space-y-1.5">
+          <span className="block text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+            Independent Condition Parameters
+          </span>
+          <div className="grid grid-cols-2 gap-1.5 bg-[#070B14] p-1 rounded border border-slate-800">
+            <button
+              type="button"
+              onClick={() => setEditingSide('A')}
+              className={`py-1.5 rounded text-xs font-semibold transition-colors ${
+                isEditingA
+                  ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/40'
+                  : 'text-slate-400 hover:text-slate-200'
+              }`}
+            >
+              Edit Condition A
+            </button>
+            <button
+              type="button"
+              onClick={() => setEditingSide('B')}
+              className={`py-1.5 rounded text-xs font-semibold transition-colors ${
+                !isEditingA
+                  ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40'
+                  : 'text-slate-400 hover:text-slate-200'
+              }`}
+            >
+              Edit Condition B
+            </button>
+          </div>
+        </div>
+
+        <div className="space-y-1">
+          <label htmlFor="cond-source" className="block text-slate-300">
+            Condition {editingSide} Source
+          </label>
+          <select
+            id="cond-source"
+            value={activeSource}
+            onChange={(e) => updateActiveSide({ source: e.target.value as AudioSourceMode })}
+            className="w-full bg-[#0F1624] border border-slate-700 rounded px-2 py-1.5 text-slate-100"
+          >
+            <option value="harmonic">Harmonic Stack</option>
+            <option value="speech_formant">Speech-Like Formant</option>
+            <option value="chirp">Linear Chirp</option>
+            <option value="nonperiodic_noise">Broadband Random Noise</option>
+            {uploadedAudio && <option value="uploaded">Uploaded: {uploadedAudio.label}</option>}
+          </select>
+        </div>
+
+        <div className="space-y-1">
+          <label htmlFor="cond-noise-model" className="block text-slate-300">
+            Condition {editingSide} Noise Model
+          </label>
+          <select
+            id="cond-noise-model"
+            value={activeNoiseModel}
+            onChange={(e) =>
+              updateActiveSide({
+                noiseModel: e.target.value as AudioNoiseModel,
+                noiseStd:
+                  e.target.value === 'clean'
+                    ? 0
+                    : activeNoiseStd === 0
+                      ? 0.16
+                      : activeNoiseStd,
+              })
+            }
+            className="w-full bg-[#0F1624] border border-slate-700 rounded px-2 py-1.5 text-slate-100"
+          >
+            <option value="clean">No Added Noise (Clean)</option>
+            <option value="gaussian">White Gaussian Noise</option>
+            <option value="uniform">White Uniform Noise</option>
+            <option value="ar1">Correlated AR(1) Noise</option>
+          </select>
+        </div>
+
+        {activeNoiseModel !== 'clean' && (
+          <div className="space-y-1">
+            <div className="flex justify-between">
+              <label htmlFor="cond-noise-std" className="text-slate-300">
+                Noise Std (sigma)
+              </label>
+              <span className="font-mono tabular-nums text-cyan-300">
+                {activeNoiseStd.toFixed(2)} FS
+              </span>
+            </div>
+            <input
+              id="cond-noise-std"
+              type="range"
+              min={0}
+              max={0.5}
+              step={0.02}
+              value={activeNoiseStd}
+              onChange={(e) => updateActiveSide({ noiseStd: Number(e.target.value) })}
+              className="w-full"
+            />
+          </div>
+        )}
+
+        {activeNoiseModel === 'ar1' && (
+          <div className="space-y-1">
+            <div className="flex justify-between">
+              <label htmlFor="cond-ar" className="text-slate-300">
+                AR(1) Coefficient (a)
+              </label>
+              <span className="font-mono tabular-nums text-amber-300">
+                {activeArCoef.toFixed(2)}
+              </span>
+            </div>
+            <input
+              id="cond-ar"
+              type="range"
+              min={-0.95}
+              max={0.95}
+              step={0.05}
+              value={activeArCoef}
+              onChange={(e) => updateActiveSide({ arCoef: Number(e.target.value) })}
+              className="w-full"
+            />
+          </div>
+        )}
+
+        <label className="flex items-center gap-2 text-slate-200 cursor-pointer">
+          <input
+            type="checkbox"
+            checked={activeIntEnabled}
+            onChange={(e) => updateActiveSide({ intEnabled: e.target.checked })}
+            className="rounded border-slate-600 bg-slate-900"
+          />
+          <span>Add Narrowband Sinusoidal Interference</span>
+        </label>
+
+        {activeIntEnabled && (
+          <div className="grid grid-cols-2 gap-2">
+            <div className="space-y-1">
+              <div className="flex justify-between">
+                <label htmlFor="cond-int-freq" className="text-slate-300">
+                  Tone Freq
+                </label>
+                <span className="font-mono text-amber-300">{Math.round(activeIntFreq)} Hz</span>
+              </div>
+              <input
+                id="cond-int-freq"
+                type="range"
+                min={100}
+                max={Math.floor(draftPrimarySource.sampleRate * 0.45)}
+                step={25}
+                value={Math.min(activeIntFreq, Math.floor(draftPrimarySource.sampleRate * 0.45))}
+                onChange={(e) => updateActiveSide({ intFreq: Number(e.target.value) })}
+                className="w-full"
+              />
+            </div>
+            <div className="space-y-1">
+              <div className="flex justify-between">
+                <label htmlFor="cond-int-amp" className="text-slate-300">
+                  Tone Amp
+                </label>
+                <span className="font-mono text-amber-300">{activeIntAmp.toFixed(2)}</span>
+              </div>
+              <input
+                id="cond-int-amp"
+                type="range"
+                min={0.05}
+                max={0.8}
+                step={0.05}
+                value={activeIntAmp}
+                onChange={(e) => updateActiveSide({ intAmp: Number(e.target.value) })}
+                className="w-full"
+              />
+            </div>
+          </div>
+        )}
+
+        <div className="grid grid-cols-2 gap-2 pt-1 border-t border-slate-800/80">
+          <div className="space-y-1">
+            <label htmlFor="cond-window" className="block text-slate-300">
+              Window Type
+            </label>
+            <select
+              id="cond-window"
+              value={activeWindow}
+              onChange={(e) => updateActiveSide({ window: e.target.value as WindowType })}
+              className="w-full bg-[#0F1624] border border-slate-700 rounded px-2 py-1 text-slate-100"
+            >
+              <option value="hann">Hann</option>
+              <option value="rectangular">Rectangular</option>
+            </select>
+          </div>
+          <div className="space-y-1">
+            <label htmlFor="cond-nperseg" className="block text-slate-300">
+              Welch N_seg
+            </label>
+            <select
+              id="cond-nperseg"
+              value={activeNperseg}
+              onChange={(e) => updateActiveSide({ nperseg: Number(e.target.value) })}
+              className="w-full bg-[#0F1624] border border-slate-700 rounded px-2 py-1 font-mono text-slate-100"
+            >
+              <option value={128}>128</option>
+              <option value={256}>256</option>
+              <option value={512}>512</option>
+              <option value={1024}>1024</option>
+              <option value={2048}>2048</option>
+            </select>
+          </div>
+          <div className="space-y-1">
+            <label htmlFor="cond-overlap" className="block text-slate-300">
+              Overlap
+            </label>
+            <select
+              id="cond-overlap"
+              value={activeOverlap}
+              onChange={(e) => updateActiveSide({ overlap: Number(e.target.value) })}
+              className="w-full bg-[#0F1624] border border-slate-700 rounded px-2 py-1 font-mono text-slate-100"
+            >
+              <option value={0}>0%</option>
+              <option value={0.25}>25%</option>
+              <option value={0.5}>50%</option>
+              <option value={0.75}>75%</option>
+            </select>
+          </div>
+          <div className="space-y-1">
+            <label htmlFor="cond-fftsize" className="block text-slate-300">
+              STFT / Amp FFT
+            </label>
+            <select
+              id="cond-fftsize"
+              value={activeFftSize}
+              onChange={(e) => updateActiveSide({ fftSize: Number(e.target.value) })}
+              className="w-full bg-[#0F1624] border border-slate-700 rounded px-2 py-1 font-mono text-slate-100"
+            >
+              <option value={128}>128</option>
+              <option value={256}>256</option>
+              <option value={512}>512</option>
+              <option value={1024}>1024</option>
+              <option value={2048}>2048</option>
+            </select>
+          </div>
+        </div>
+
+        <div className="space-y-1">
+          <label htmlFor="cond-seed" className="block text-slate-300">
+            Condition {editingSide} PRNG Seed
+          </label>
+          <input
+            id="cond-seed"
+            type="number"
+            value={activeSeed}
+            onChange={(e) => updateActiveSide({ seed: Number(e.target.value) || 1 })}
+            className="w-full bg-[#0F1624] border border-slate-700 rounded px-2 py-1 font-mono text-slate-100"
+          />
+        </div>
+
+        <div className="text-[10px] text-slate-400 space-y-0.5 pt-1 border-t border-slate-800/80">
+          <div className="text-cyan-300/90 truncate">
+            A: {formatConditionSummary(audioDraft.sourceA, audioDraft.noiseModelA, audioDraft.noiseStdA, audioDraft.arCoefA, audioDraft.intEnabledA, audioDraft.intFreqA, audioDraft.intAmpA, audioDraft.windowA, audioDraft.npersegA, audioDraft.overlapA)}
+          </div>
+          <div className="text-amber-300/90 truncate">
+            B: {formatConditionSummary(audioDraft.sourceB, audioDraft.noiseModelB, audioDraft.noiseStdB, audioDraft.arCoefB, audioDraft.intEnabledB, audioDraft.intFreqB, audioDraft.intAmpB, audioDraft.windowB, audioDraft.npersegB, audioDraft.overlapB)}
+          </div>
+        </div>
+      </div>
+
+      <ExperimentControlBar
+        status={audioCtrl.status}
+        runNumber={audioCtrl.runNumber}
+        isDirty={audioCtrl.isDirty}
+        autoRun={audioCtrl.autoRun}
+        onToggleAutoRun={audioCtrl.setAutoRun}
+        onRun={() => void executeAudioFreqSimulation(audioDraft)}
+        onCancel={handleCancelOrRevertAudio}
+        onRestoreDefaults={handleRestoreAudioDefaults}
+        onExportJson={handleExportAudioFreqJson}
+        canCancel={audioCtrl.status === 'running' || audioCtrl.isDirty}
+        runLabel="Run Audio Analysis"
+      />
+
+      {audioWorkerError && (
+        <div
+          role="alert"
+          className="bg-rose-950/40 border border-rose-500/40 rounded px-3 py-2 text-xs text-rose-200"
+        >
+          {audioWorkerError}
+        </div>
+      )}
+    </div>
+  );
+
+  // Tab 2: Audio Frequency Analysis Plots & Interactive Panels
+  const audioPlots = (
+    <div className="space-y-4">
+      <AudioPlayerBar tracks={audioTracks} />
+
+      {/* Waveform Display Switcher & Time-Domain Plot */}
+      <div className="flex flex-wrap items-center justify-between gap-2 bg-[#080D18] border border-slate-800 rounded-lg px-3.5 py-2 text-xs">
+        <span className="text-slate-300 font-medium">
+          Audio Waveform Display ({audioWaveforms.condAPts.length.toLocaleString()} plotted pts max 2,000)
+        </span>
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => setWaveformView('full')}
+            className={`px-2.5 py-1 rounded text-[11px] font-medium transition-colors ${
+              waveformView === 'full'
+                ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/40'
+                : 'text-slate-400 hover:text-slate-200'
+            }`}
+          >
+            Full Clip ({audioBundle.noiseA.durationSec.toFixed(2)}s)
+          </button>
+          <button
+            type="button"
+            onClick={() => setWaveformView('zoom')}
+            className={`px-2.5 py-1 rounded text-[11px] font-medium transition-colors ${
+              waveformView === 'zoom'
+                ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/40'
+                : 'text-slate-400 hover:text-slate-200'
+            }`}
+          >
+            Zoom First 30 ms
+          </button>
+        </div>
+      </div>
+
+      <LineSeriesPlot
+        title="Time-Domain Audio Waveform (Condition A vs Condition B)"
+        xLabel="Time (s)"
+        yLabel="Amplitude (FS)"
+        height={210}
+        series={[
+          {
+            id: 'audioA',
+            label: `${audioBundle.labelA} (SNR ${formatSnrDb(audioBundle.noiseA.snrDb)} dB)`,
+            color: '#06B6D4',
+            points: audioWaveforms.condAPts,
+          },
+          {
+            id: 'audioB',
+            label: `${audioBundle.labelB} (SNR ${formatSnrDb(audioBundle.noiseB.snrDb)} dB)`,
+            color: '#F59E0B',
+            dashed: waveformView === 'zoom',
+            points: audioWaveforms.condBPts,
+          },
+        ]}
+        testId="inv4-audio-waveform"
+      />
+
+      {/* Welch PSD & Amplitude Spectrum A/B Comparison */}
+      <LineSeriesPlot
+        title={`Welch Power Spectral Density (dB/Hz) — A: df=${audioBundle.freqA.welchPsd.df.toFixed(1)}Hz vs B: df=${audioBundle.freqB.welchPsd.df.toFixed(1)}Hz`}
+        xLabel="Frequency (Hz)"
+        yLabel="PSD (dB/Hz)"
+        series={[
+          {
+            id: 'audioPsdA',
+            label: `${audioBundle.labelA} (K=${audioBundle.freqA.welchPsd.numSegments})`,
+            color: '#06B6D4',
+            points: audioBundle.freqA.welchPsd.points.map((p) => ({ x: p.freq, y: p.psdDb })),
+          },
+          {
+            id: 'audioPsdB',
+            label: `${audioBundle.labelB} (K=${audioBundle.freqB.welchPsd.numSegments})`,
+            color: '#F59E0B',
+            points: audioBundle.freqB.welchPsd.points.map((p) => ({ x: p.freq, y: p.psdDb })),
+          },
+        ]}
+        testId="inv4-audio-welch-psd"
+      />
+
+      <LineSeriesPlot
+        title={`Single-Sided Amplitude Spectrum |X(f)| (FS) — Distinct from Power Spectral Density (FS^2/Hz)`}
+        xLabel="Frequency (Hz)"
+        yLabel="Amplitude |X(f)| (FS)"
+        height={220}
+        series={[
+          {
+            id: 'audioAmpA',
+            label: `Cond A |X(f)| (FFT=${audioBundle.freqA.amplitudeSpectrum.fftSize}, ${audioBundle.freqA.amplitudeSpectrum.windowType})`,
+            color: '#06B6D4',
+            points: audioBundle.freqA.amplitudeSpectrum.points.map((p) => ({
+              x: p.freq,
+              y: p.amplitude,
+            })),
+          },
+          {
+            id: 'audioAmpB',
+            label: `Cond B |X(f)| (FFT=${audioBundle.freqB.amplitudeSpectrum.fftSize}, ${audioBundle.freqB.amplitudeSpectrum.windowType})`,
+            color: '#F59E0B',
+            points: audioBundle.freqB.amplitudeSpectrum.points.map((p) => ({
+              x: p.freq,
+              y: p.amplitude,
+            })),
+          },
+        ]}
+        testId="inv4-audio-amplitude"
+      />
+
+      {/* Side-by-Side STFT Spectrograms */}
+      <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
+        <SpectrogramCanvas
+          title={`Condition A STFT Spectrogram (${audioBundle.freqA.spectrogram.windowType})`}
+          spectrogram={audioBundle.freqA.spectrogram}
+          bandHighlightHz={[effAudioBandMin, effAudioBandMax]}
+          testId="inv4-audio-spec-a"
+        />
+        <SpectrogramCanvas
+          title={`Condition B STFT Spectrogram (${audioBundle.freqB.spectrogram.windowType})`}
+          spectrogram={audioBundle.freqB.spectrogram}
+          bandHighlightHz={[effAudioBandMin, effAudioBandMax]}
+          testId="inv4-audio-spec-b"
+        />
+      </div>
+
+      {/* Interactive Frequency Cursor, Peak & Band-Power Inspector */}
+      <div
+        data-testid="inv4-audio-inspector"
+        className="bg-[#080D18] border border-slate-800 rounded-lg p-3.5 space-y-3 text-xs"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h4 className="text-xs font-semibold text-slate-100">
+              Frequency Cursor, Peak &amp; Band-Power Inspector
+            </h4>
+            <p className="text-[11px] text-slate-400">
+              Click any detected spectral peak or scrub the frequency cursor to inspect Welch PSD (FS^2/Hz) vs Amplitude |X(f)| (FS) and Parseval band power.
+            </p>
+          </div>
+          <span className="px-2 py-0.5 rounded font-mono text-[11px] border border-cyan-500/40 bg-cyan-500/10 text-cyan-300">
+            Nyquist fs/2 = {audioNyquist.toFixed(0)} Hz
+          </span>
+        </div>
+
+        {(audioBundle.freqA.topPeaks.length > 0 || audioBundle.freqB.topPeaks.length > 0) && (
+          <div className="space-y-1.5">
+            {audioBundle.freqA.topPeaks.length > 0 && (
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="text-[11px] text-cyan-300 font-medium mr-1">Cond A Peaks:</span>
+                {audioBundle.freqA.topPeaks.map((pk) => (
+                  <button
+                    key={`a-${pk.bin}`}
+                    type="button"
+                    onClick={() => setAudioCursorHz(Math.round(pk.freq))}
+                    className="px-2 py-0.5 rounded text-[11px] font-mono tabular-nums border bg-[#0F1624] text-slate-200 border-slate-700 hover:border-cyan-400"
+                  >
+                    {pk.freq.toFixed(1)} Hz ({pk.psdDb.toFixed(1)} dB/Hz)
+                  </button>
+                ))}
+              </div>
+            )}
+            {audioBundle.freqB.topPeaks.length > 0 && (
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="text-[11px] text-amber-300 font-medium mr-1">Cond B Peaks:</span>
+                {audioBundle.freqB.topPeaks.map((pk) => (
+                  <button
+                    key={`b-${pk.bin}`}
+                    type="button"
+                    onClick={() => setAudioCursorHz(Math.round(pk.freq))}
+                    className="px-2 py-0.5 rounded text-[11px] font-mono tabular-nums border bg-[#0F1624] text-slate-200 border-slate-700 hover:border-amber-400"
+                  >
+                    {pk.freq.toFixed(1)} Hz ({pk.psdDb.toFixed(1)} dB/Hz)
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-3 pt-2 border-t border-slate-800/80">
+          <div className="space-y-1">
+            <div className="flex justify-between">
+              <label htmlFor="audio-cursor-freq" className="text-slate-300">
+                Frequency Cursor
+              </label>
+              <span className="font-mono tabular-nums text-cyan-300">
+                {effAudioCursorHz.toFixed(0)} Hz
+              </span>
+            </div>
+            <input
+              id="audio-cursor-freq"
+              type="range"
+              min={0}
+              max={audioNyquist}
+              step={Math.max(1, Math.round(Math.min(audioBundle.freqA.welchPsd.df, audioBundle.freqB.welchPsd.df)))}
+              value={effAudioCursorHz}
+              onChange={(e) => setAudioCursorHz(Number(e.target.value))}
+              className="w-full"
+            />
+          </div>
+
+          <div className="space-y-1">
+            <label htmlFor="audio-band-min" className="block text-slate-300">
+              Band Min (Hz)
+            </label>
+            <input
+              id="audio-band-min"
+              type="number"
+              min={0}
+              max={audioNyquist}
+              step={50}
+              value={audioBandMinHz}
+              onChange={(e) => setAudioBandMinHz(Math.max(0, Number(e.target.value) || 0))}
+              className="w-full bg-[#0F1624] border border-slate-700 rounded px-2 py-1 font-mono text-slate-100"
+            />
+          </div>
+
+          <div className="space-y-1">
+            <label htmlFor="audio-band-max" className="block text-slate-300">
+              Band Max (Hz)
+            </label>
+            <input
+              id="audio-band-max"
+              type="number"
+              min={0}
+              max={audioNyquist}
+              step={50}
+              value={audioBandMaxHz}
+              onChange={(e) =>
+                setAudioBandMaxHz(Math.min(audioNyquist, Number(e.target.value) || audioNyquist))
+              }
+              className="w-full bg-[#0F1624] border border-slate-700 rounded px-2 py-1 font-mono text-slate-100"
+            />
+          </div>
+        </div>
+
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 font-mono tabular-nums text-[11px]">
+          <div className="bg-[#0F1624] rounded p-2">
+            <div className="text-[10px] text-slate-400">Cond A @ Cursor</div>
+            <div className="text-cyan-300 font-semibold">
+              {audioCursorPsdA.psdDb.toFixed(1)} dB/Hz
+            </div>
+            <div className="text-[10px] text-slate-400">
+              |X|={audioCursorAmpA.amplitude.toFixed(4)} FS
+            </div>
+          </div>
+          <div className="bg-[#0F1624] rounded p-2">
+            <div className="text-[10px] text-slate-400">Cond B @ Cursor</div>
+            <div className="text-amber-300 font-semibold">
+              {audioCursorPsdB.psdDb.toFixed(1)} dB/Hz
+            </div>
+            <div className="text-[10px] text-slate-400">
+              |X|={audioCursorAmpB.amplitude.toFixed(4)} FS
+            </div>
+          </div>
+          <div className="bg-[#0F1624] rounded p-2">
+            <div className="text-[10px] text-slate-400">Cond A Band Power</div>
+            <div className="text-cyan-300 font-semibold">{audioBandPowerA.toFixed(4)} FS^2</div>
+            <div className="text-[10px] text-slate-400">
+              {((audioBandPowerA / Math.max(audioBundle.freqA.welchPsd.totalIntegratedPower, 1e-12)) * 100).toFixed(1)}% of total
+            </div>
+          </div>
+          <div className="bg-[#0F1624] rounded p-2">
+            <div className="text-[10px] text-slate-400">Cond B Band Power</div>
+            <div className="text-amber-300 font-semibold">{audioBandPowerB.toFixed(4)} FS^2</div>
+            <div className="text-[10px] text-slate-400">
+              {((audioBandPowerB / Math.max(audioBundle.freqB.welchPsd.totalIntegratedPower, 1e-12)) * 100).toFixed(1)}% of total
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Section 4 Educational Explanations Card */}
+      <div className="bg-[#080D18] border border-slate-800 rounded-lg p-4 space-y-3 text-xs">
+        <h4 className="text-xs font-semibold uppercase tracking-wider text-cyan-300">
+          Frequency-Domain Engineering Reference
+        </h4>
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-[11px] text-slate-300 leading-relaxed">
+          <div>
+            <strong className="text-slate-100">Sampling Frequency &amp; Frequency Resolution: </strong>
+            The sampling rate <span className="font-mono text-cyan-300">fs</span> bounds observable frequencies to the Nyquist limit{' '}
+            <span className="font-mono text-cyan-300">fs / 2</span>. Welch bin spacing{' '}
+            <span className="font-mono text-cyan-300">df = fs / N_seg</span> improves as segment length{' '}
+            <span className="font-mono text-cyan-300">N_seg</span> grows, trading fewer averaged segments <span className="font-mono">K</span> (higher variance) for sharper frequency resolution.
+          </div>
+          <div>
+            <strong className="text-slate-100">FFT Size, Window Effects &amp; Spectral Leakage: </strong>
+            When a tone does not fall on an exact bin center <span className="font-mono">k · df</span>, energy leaks into adjacent bins. A{' '}
+            <span className="font-mono text-emerald-300">Rectangular</span> window has a narrow main lobe (<span className="font-mono">ENBW = 1.00·df</span>) but high <span className="font-mono">-13 dB</span> sidelobes, while a{' '}
+            <span className="font-mono text-cyan-300">Hann</span> window suppresses sidelobes below <span className="font-mono">-31 dB</span> (<span className="font-mono">ENBW = 1.50·df</span>).
+          </div>
+          <div>
+            <strong className="text-slate-100">Amplitude Spectrum vs. Welch PSD: </strong>
+            An amplitude spectrum <span className="font-mono text-amber-300">|X(f)|</span> measures sinusoidal peak magnitude in signal units (<span className="font-mono">V</span> or <span className="font-mono">FS</span>), whereas Welch PSD{' '}
+            <span className="font-mono text-cyan-300">S_xx(f)</span> measures power density per Hertz (<span className="font-mono">V^2/Hz</span> or <span className="font-mono">FS^2/Hz</span>, or <span className="font-mono">dB/Hz</span>) so integrating over <span className="font-mono">[0, fs/2]</span> recovers signal variance.
+          </div>
+          <div>
+            <strong className="text-slate-100">Stationary vs. Time-Varying Spectra &amp; Overlap: </strong>
+            Welch PSD averages across time assuming stationarity—ideal for harmonic stacks and white/AR(1) noise—whereas non-stationary signals (chirps, speech formants) require STFT spectrograms to track frequency vs time. Increasing overlap (e.g., 50%–75%) recovers samples attenuated at Hann window edges and reduces Welch estimate variance without altering <span className="font-mono">df</span>.
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+
+  // Accessible Application Switcher (Section 2)
+  const switcherHeader = (
+    <div
+      role="tablist"
+      aria-label="Investigator 04 Real-World Engineering Applications"
+      className="flex flex-wrap items-center gap-2 bg-[#080D18] border border-slate-800 rounded-lg p-1.5"
+      onKeyDown={(e) => {
+        if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+          e.preventDefault();
+          setAppMode((prev) => (prev === 'wireless' ? 'audio' : 'wireless'));
+        }
+      }}
+    >
+      <button
+        id="inv4-tab-wireless"
+        type="button"
+        role="tab"
+        aria-selected={appMode === 'wireless'}
+        aria-controls="inv4-panel-wireless"
+        onClick={() => setAppMode('wireless')}
+        className={`px-3.5 py-2 rounded-md text-xs font-semibold transition-colors whitespace-nowrap focus-visible:outline-2 focus-visible:outline-cyan-400 ${
+          appMode === 'wireless'
+            ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/40'
+            : 'text-slate-400 hover:text-slate-200'
+        }`}
+      >
+        1. Wireless Interference Analysis
+      </button>
+      <button
+        id="inv4-tab-audio"
+        type="button"
+        role="tab"
+        aria-selected={appMode === 'audio'}
+        aria-controls="inv4-panel-audio"
+        onClick={() => setAppMode('audio')}
+        className={`px-3.5 py-2 rounded-md text-xs font-semibold transition-colors whitespace-nowrap focus-visible:outline-2 focus-visible:outline-cyan-400 ${
+          appMode === 'audio'
+            ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/40'
+            : 'text-slate-400 hover:text-slate-200'
+        }`}
+      >
+        2. Audio Frequency Analysis Laboratory
+      </button>
+      <span className="ml-auto text-[11px] text-slate-400 px-2 hidden sm:inline">
+        {appMode === 'wireless'
+          ? 'Desired signal, colored noise floor & narrowband interference PSD'
+          : 'Welch PSD, amplitude spectrum, STFT spectrogram, windowing & audio playback'}
+      </span>
+    </div>
+  );
+
+  const activeApplicationBanner =
+    appMode === 'wireless'
+      ? rxCtrl.isDirty && (
+          <PendingResultsBanner
+            runNumber={rxCtrl.runNumber}
+            onRun={rxCtrl.runExperiment}
+            onRevert={rxCtrl.cancelOrRevert}
+          />
+        )
+      : audioCtrl.isDirty && (
+          <PendingResultsBanner
+            runNumber={audioCtrl.runNumber}
+            onRun={() => void executeAudioFreqSimulation(audioDraft)}
+            onRevert={handleCancelOrRevertAudio}
+          />
+        );
 
   return (
     <InvestigatorLayout
@@ -635,6 +2635,17 @@ export const Investigator04: React.FC<Props> = ({
       onUpdateName={onUpdateName}
       onOpenPresentation={onOpenPresentation}
       onReset={handleReset}
+      applicationTitleOverride={
+        appMode === 'wireless'
+          ? spec.applicationTitle
+          : 'Audio Frequency Analysis Laboratory'
+      }
+      applicationHeaderSlot={switcherHeader}
+      disclaimer={
+        appMode === 'wireless'
+          ? 'This is a simplified baseband/IF signal-processing simulation for spectral estimation education—not a real RF hardware receiver, antenna front-end, or live spectrum analyzer. Finite-sample Welch PSD curves fluctuate around the true ensemble spectrum.'
+          : 'Welch PSD and STFT estimates depend on finite segment length, window shape, and overlap, and are never exact theoretical ensemble spectra. Do not confuse single-sided Amplitude Spectrum |X(f)| (FS) with Power Spectral Density (FS^2/Hz).'
+      }
       theoreticalControls={theoreticalControls}
       theoreticalBanner={
         thCtrl.isDirty ? (
@@ -646,30 +2657,52 @@ export const Investigator04: React.FC<Props> = ({
         ) : undefined
       }
       theoreticalPlots={theoreticalPlots}
-      applicationControls={applicationControls}
-      applicationBanner={
-        rxCtrl.isDirty ? (
-          <PendingResultsBanner
-            runNumber={rxCtrl.runNumber}
-            onRun={rxCtrl.runExperiment}
-            onRevert={rxCtrl.cancelOrRevert}
-          />
-        ) : undefined
+      applicationControls={
+        <div
+          id={appMode === 'wireless' ? 'inv4-panel-wireless' : 'inv4-panel-audio'}
+          role="tabpanel"
+          aria-labelledby={appMode === 'wireless' ? 'inv4-tab-wireless' : 'inv4-tab-audio'}
+        >
+          {appMode === 'wireless' ? wirelessControls : audioControls}
+        </div>
       }
-      applicationPlots={applicationPlots}
-      numericalRows={numericalRows}
-      conditionALabel="Cond A (Clean White)"
-      conditionBLabel={`Cond B (${rxExec.noiseModeB} / ${rxExec.intModeB})`}
-      comparisonAnalysis={{
-        whatChanged: `Condition A carries only white receiver noise (integrated power = ${wirelessData.condA.welchPsd.totalIntegratedPower.toFixed(4)} V^2), while Condition B introduces ${rxExec.noiseModeB} noise${rxExec.noiseModeB === 'correlated' ? ` (a=${rxExec.rxCorrA.toFixed(2)})` : ''} and ${rxExec.intModeB} narrowband interference (total power = ${wirelessData.condB.welchPsd.totalIntegratedPower.toFixed(4)} V^2).`,
-        whyItChanged:
-          'Temporal correlation reshapes the continuous noise floor (tilting power toward DC for positive a), while sinusoidal interferers concentrate energy into narrow FFT bins producing sharp peaks above the noise floor.',
-        mathProperty:
-          'Wiener-Khinchin Theorem: PSD S_xx(f) = F{R_xx[k]} maps time-domain autocorrelation directly into spectral power density per Hz, while Parseval conservation equates integrated PSD area to total signal variance.',
-        engineeringConclusion:
-          'Time-domain waveforms alone obscure narrowband jamming; Welch PSD cleanly isolates interference frequencies for notch filtering and reveals colored-noise regions where receiver SNR degrades.',
-      }}
-      interpretationText={`With fs = ${rxExec.rxFs} Hz and Welch segment length nperseg = ${wirelessData.condB.welchPsd.nperseg} (K = ${wirelessData.condB.welchPsd.numSegments} Hann-windowed 50%-overlapped segments, df = ${wirelessData.condB.welchPsd.df.toFixed(2)} Hz), Condition A stays flat around ${wirelessData.condA.theoreticalNoiseFloorDbHz.toFixed(2)} dB/Hz, whereas Condition B peaks at ${wirelessData.condB.welchPsd.peakFreq.toFixed(1)} Hz (${wirelessData.condB.welchPsd.peakPsdDb.toFixed(2)} dB/Hz).`}
+      applicationBanner={activeApplicationBanner || undefined}
+      applicationPlots={appMode === 'wireless' ? wirelessPlots : audioPlots}
+      numericalRows={appMode === 'wireless' ? wirelessNumericalRows : audioNumericalRows}
+      conditionALabel={
+        appMode === 'wireless' ? 'Cond A (Clean White)' : audioBundle.labelA
+      }
+      conditionBLabel={
+        appMode === 'wireless'
+          ? `Cond B (${rxExec.noiseModeB} / ${rxExec.intModeB})`
+          : audioBundle.labelB
+      }
+      comparisonAnalysis={
+        appMode === 'wireless'
+          ? {
+              whatChanged: `Condition A carries${rxExec.desiredSignalEnabled ? ` the desired communication signal (SNR = ${formatSnrDb(wirelessData.condA.snrDb)} dB) plus` : ''} white receiver noise (integrated power = ${wirelessData.condA.welchPsd.totalIntegratedPower.toFixed(4)} V^2), while Condition B introduces ${rxExec.noiseModeB} noise${rxExec.noiseModeB === 'correlated' ? ` (a=${rxExec.rxCorrA.toFixed(2)})` : ''} and ${rxExec.intModeB} narrowband interference (total power = ${wirelessData.condB.welchPsd.totalIntegratedPower.toFixed(4)} V^2${rxExec.desiredSignalEnabled ? `, SINR = ${formatSnrDb(wirelessData.condB.sinrDb)} dB` : ''}).`,
+              whyItChanged:
+                'Temporal correlation reshapes the continuous noise floor (tilting power toward DC for positive a), while narrowband sinusoidal interferers concentrate energy into narrow FFT bins producing sharp peaks well above the modulated communication lobe and noise floor.',
+              mathProperty:
+                'Wiener-Khinchin Theorem: PSD S_xx(f) = F{R_xx[k]} maps time-domain autocorrelation directly into spectral power density per Hz, while Parseval conservation equates integrated PSD area to total signal variance.',
+              engineeringConclusion:
+                'Time-domain waveforms alone obscure narrowband jamming and modulated signal bandwidth; Welch PSD cleanly isolates interference frequencies for notch filtering and reveals colored-noise regions where receiver SINR degrades.',
+            }
+          : {
+              whatChanged: `${audioBundle.labelA} (integrated power = ${audioBundle.freqA.welchPsd.totalIntegratedPower.toFixed(4)} FS^2, peak = ${audioBundle.freqA.welchPsd.peakFreq.toFixed(1)} Hz) vs ${audioBundle.labelB} (integrated power = ${audioBundle.freqB.welchPsd.totalIntegratedPower.toFixed(4)} FS^2, peak = ${audioBundle.freqB.welchPsd.peakFreq.toFixed(1)} Hz).`,
+              whyItChanged:
+                'Noise color (white flat floor vs AR(1) low-pass tilt), narrowband interference tones, window sidelobe leakage (Hann vs Rectangular), and Welch segment resolution (df = fs / nperseg) directly reshape how signal energy distributes across frequency bins and STFT time frames.',
+              mathProperty:
+                'Welch PSD normalizes power per Hertz using window energy U = sum(w[n]^2) so ∫S_xx(f) df ≈ variance (Parseval), whereas Amplitude Spectrum |X(f)| normalizes by coherent gain sum(w[n]) to recover tone amplitude in FS.',
+              engineeringConclusion:
+                'Combining Welch PSD (for variance-reduced stationary noise floors), Amplitude Spectrum (for peak tone amplitude), and STFT Spectrograms (for time-varying chirps and speech formants) prevents spectral misinterpretation.',
+            }
+      }
+      interpretationText={
+        appMode === 'wireless'
+          ? `With fs = ${rxExec.rxFs} Hz and Welch segment length nperseg = ${wirelessData.condB.welchPsd.nperseg} (K = ${wirelessData.condB.welchPsd.numSegments} ${wirelessData.condB.welchPsd.windowType}-windowed segments, df = ${wirelessData.condB.welchPsd.df.toFixed(2)} Hz), Condition A maintains a flat white noise floor near ${wirelessData.condA.theoreticalNoiseFloorDbHz.toFixed(2)} dB/Hz, whereas Condition B peaks at ${wirelessData.condB.welchPsd.peakFreq.toFixed(1)} Hz (${wirelessData.condB.welchPsd.peakPsdDb.toFixed(2)} dB/Hz).`
+          : `${audioBundle.labelA} resolves frequencies at df = ${audioBundle.freqA.welchPsd.df.toFixed(2)} Hz across K = ${audioBundle.freqA.welchPsd.numSegments} segments (ENBW = ${audioBundle.freqA.welchPsd.enbwHz.toFixed(2)} Hz), while ${audioBundle.labelB} resolves at df = ${audioBundle.freqB.welchPsd.df.toFixed(2)} Hz across K = ${audioBundle.freqB.welchPsd.numSegments} segments (centroid ${audioBundle.freqA.spectralCentroidHz.toFixed(0)} Hz vs ${audioBundle.freqB.spectralCentroidHz.toFixed(0)} Hz).`
+      }
       directAnswerText={`Temporal correlation redistributes random signal power across frequency without necessarily altering total variance: white noise (a = 0) spreads power uniformly across [0, fs/2], whereas positive correlation (a = ${thExec.corrA.toFixed(2)}) concentrates power at low frequencies (and negative a shifts power toward Nyquist fs/2) in exact agreement with the Wiener-Khinchin theorem S_xx(f) = F{R_xx[k]}.`}
     />
   );

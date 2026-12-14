@@ -1,14 +1,18 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { Download } from 'lucide-react';
 import { SpectrogramResult } from '../../dsp/multimedia';
+import { downloadBlob } from '../../utils/mediaBrowser';
+import { slugifyFilename } from '../../utils/plotExport';
 
 interface SpectrogramCanvasProps {
   title: string;
   spectrogram: SpectrogramResult;
   height?: number;
+  bandHighlightHz?: [number, number];
   testId?: string;
 }
 
-/** Viridis-inspired dark laboratory scientific colormap from -90 dB to 0 dB */
+/** Viridis-inspired dark laboratory scientific colormap from floorDb to ceilDb */
 function dbToRgb(norm: number): [number, number, number] {
   const t = Math.max(0, Math.min(1, norm));
   if (t < 0.25) {
@@ -31,13 +35,15 @@ export const SpectrogramCanvas: React.FC<SpectrogramCanvasProps> = ({
   title,
   spectrogram,
   height = 230,
+  bandHighlightHz,
   testId,
 }) => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [hoverInfo, setHoverInfo] = useState<{ time: number; freq: number; db: number } | null>(null);
 
-  const floorDb = Math.max(-100, spectrogram.maxDb - 75);
-  const ceilDb = spectrogram.maxDb;
+  const isFlatSilence = spectrogram.maxDb <= -118 && spectrogram.maxDb - spectrogram.minDb < 2;
+  const floorDb = isFlatSilence ? -120 : Math.max(-110, spectrogram.maxDb - 75);
+  const ceilDb = isFlatSilence ? -45 : spectrogram.maxDb;
   const spanDb = Math.max(12, ceilDb - floorDb);
 
   useEffect(() => {
@@ -57,7 +63,7 @@ export const SpectrogramCanvas: React.FC<SpectrogramCanvasProps> = ({
     for (let f = 0; f < numFrames; f++) {
       for (let b = 0; b < numBins; b++) {
         const db = magnitudesDb[f * numBins + b];
-        const norm = (db - floorDb) / spanDb;
+        const norm = isFlatSilence ? 0 : (db - floorDb) / spanDb;
         const [r, g, bl] = dbToRgb(norm);
         const y = numBins - 1 - b; // Low freq at bottom
         const o = (y * numFrames + f) * 4;
@@ -69,10 +75,34 @@ export const SpectrogramCanvas: React.FC<SpectrogramCanvasProps> = ({
     }
 
     ctx.putImageData(imgData, 0, 0);
-  }, [spectrogram, floorDb, spanDb]);
+  }, [spectrogram, floorDb, spanDb, isFlatSilence]);
 
   const nyquist = spectrogram.sampleRate / 2;
   const maxTime = spectrogram.timesSec[spectrogram.timesSec.length - 1] ?? 0;
+
+  const handleDownloadPng = () => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const exportCanvas = document.createElement('canvas');
+    exportCanvas.width = Math.max(640, canvas.width * 2);
+    exportCanvas.height = Math.max(320, canvas.height * 2);
+    const ctx = exportCanvas.getContext('2d');
+    if (!ctx) return;
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(canvas, 0, 0, exportCanvas.width, exportCanvas.height);
+    exportCanvas.toBlob((blob) => {
+      if (blob) downloadBlob(slugifyFilename(title, 'png'), blob);
+    }, 'image/png');
+  };
+
+  const bandTopPct =
+    bandHighlightHz && nyquist > 0
+      ? Math.max(0, Math.min(100, (1 - bandHighlightHz[1] / nyquist) * 100))
+      : null;
+  const bandBottomPct =
+    bandHighlightHz && nyquist > 0
+      ? Math.max(0, Math.min(100, (1 - bandHighlightHz[0] / nyquist) * 100))
+      : null;
 
   return (
     <div
@@ -81,8 +111,20 @@ export const SpectrogramCanvas: React.FC<SpectrogramCanvasProps> = ({
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h4 className="text-xs font-semibold text-slate-200 tracking-wide">{title}</h4>
-        <div className="text-[11px] font-mono tabular-nums text-slate-400">
-          FFT={spectrogram.fftSize} · fs={spectrogram.sampleRate} Hz · [{floorDb.toFixed(0)}, {ceilDb.toFixed(0)}] dB
+        <div className="flex items-center gap-2">
+          <div className="text-[11px] font-mono tabular-nums text-slate-400">
+            FFT={spectrogram.fftSize} · hop={spectrogram.hopSize} · {spectrogram.windowType} · df=
+            {spectrogram.df.toFixed(1)} Hz
+          </div>
+          <button
+            type="button"
+            aria-label={`Download ${title} PNG`}
+            onClick={handleDownloadPng}
+            className="inline-flex items-center gap-1 px-1.5 py-0.5 text-[10px] font-mono text-slate-400 hover:text-slate-100 border border-slate-800 rounded hover:border-slate-700"
+          >
+            <Download className="w-2.5 h-2.5" aria-hidden="true" />
+            PNG
+          </button>
         </div>
       </div>
 
@@ -95,35 +137,51 @@ export const SpectrogramCanvas: React.FC<SpectrogramCanvasProps> = ({
         </div>
 
         <div className="flex-1 min-w-0 space-y-1">
-          <canvas
-            ref={canvasRef}
-            style={{ height: `${height}px` }}
-            aria-label={`${title} STFT spectrogram`}
-            className="w-full block rounded border border-slate-800 cursor-crosshair bg-[#070B14]"
-            onMouseMove={(e) => {
-              const rect = e.currentTarget.getBoundingClientRect();
-              const fx = Math.max(0, Math.min(0.999, (e.clientX - rect.left) / rect.width));
-              const fy = Math.max(0, Math.min(0.999, 1 - (e.clientY - rect.top) / rect.height));
-              const fIdx = Math.floor(fx * spectrogram.numFrames);
-              const bIdx = Math.floor(fy * spectrogram.numBins);
-              const db = spectrogram.magnitudesDb[fIdx * spectrogram.numBins + bIdx];
-              setHoverInfo({
-                time: spectrogram.timesSec[fIdx] ?? 0,
-                freq: spectrogram.freqsHz[bIdx] ?? 0,
-                db: Number.isFinite(db) ? db : floorDb,
-              });
-            }}
-            onMouseLeave={() => setHoverInfo(null)}
-          />
+          <div className="relative">
+            <canvas
+              ref={canvasRef}
+              style={{ height: `${height}px` }}
+              aria-label={`${title} STFT spectrogram (${spectrogram.windowType} window, FFT ${spectrogram.fftSize}, df ${spectrogram.df.toFixed(1)} Hz)`}
+              className="w-full block rounded border border-slate-800 cursor-crosshair bg-[#070B14]"
+              onMouseMove={(e) => {
+                const rect = e.currentTarget.getBoundingClientRect();
+                const fx = Math.max(0, Math.min(0.999, (e.clientX - rect.left) / rect.width));
+                const fy = Math.max(0, Math.min(0.999, 1 - (e.clientY - rect.top) / rect.height));
+                const fIdx = Math.floor(fx * spectrogram.numFrames);
+                const bIdx = Math.floor(fy * spectrogram.numBins);
+                const db = spectrogram.magnitudesDb[fIdx * spectrogram.numBins + bIdx];
+                setHoverInfo({
+                  time: spectrogram.timesSec[fIdx] ?? 0,
+                  freq: spectrogram.freqsHz[bIdx] ?? 0,
+                  db: Number.isFinite(db) ? db : floorDb,
+                });
+              }}
+              onMouseLeave={() => setHoverInfo(null)}
+            />
+            {bandHighlightHz &&
+              bandTopPct !== null &&
+              bandBottomPct !== null &&
+              bandBottomPct - bandTopPct > 1 &&
+              (bandHighlightHz[0] > 0 || bandHighlightHz[1] < nyquist - 1) && (
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-x-0 border-y border-dashed border-cyan-300/60 bg-cyan-400/5"
+                  style={{
+                    top: `${bandTopPct}%`,
+                    height: `${Math.max(1, bandBottomPct - bandTopPct)}%`,
+                  }}
+                />
+              )}
+          </div>
           <div className="flex justify-between text-[10px] font-mono tabular-nums text-slate-400">
             <span>0.00 s</span>
-            <span>Time (s)</span>
+            <span>Time (s) · fs={spectrogram.sampleRate} Hz</span>
             <span>{maxTime.toFixed(2)} s</span>
           </div>
         </div>
       </div>
 
-      <div className="flex items-center justify-between text-[11px] font-mono tabular-nums text-slate-400 pt-0.5">
+      <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono tabular-nums text-slate-400 pt-0.5">
         <div className="flex items-center gap-2">
           <span>Low ({floorDb.toFixed(0)} dB)</span>
           <span

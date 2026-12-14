@@ -1,9 +1,12 @@
 import {
+  analyzeAudioFrequency,
   applyAudioNoise,
   applyImageNoise,
   AudioAutocorrelationParams,
   AudioAutocorrelationResult,
   AudioBufferData,
+  AudioFrequencyAnalysisParams,
+  AudioFrequencyAnalysisResult,
   AudioNoiseParams,
   AudioNoiseResult,
   computeAudioAutocorrelation,
@@ -19,6 +22,7 @@ import {
   VideoTransmissionResult,
 } from './multimedia';
 import type { MultimediaWorkerRequest } from './multimediaWorker';
+import { WindowType } from './psd';
 import { NoiseDistribution } from './signalGeneration';
 
 let sharedWorker: Worker | null = null;
@@ -99,15 +103,27 @@ export function runAudioAutocorrelationAsync(
   );
 }
 
+export function runAudioFrequencyAnalysisAsync(
+  samples: Float32Array,
+  sampleRate: number,
+  params: AudioFrequencyAnalysisParams,
+): Promise<AudioFrequencyAnalysisResult> {
+  return dispatchWorker(
+    { type: 'audio_freq_analysis', samples, sampleRate, params },
+    () => analyzeAudioFrequency(samples, sampleRate, params),
+  );
+}
+
 export function runSpectrogramAsync(
   samples: Float32Array,
   sampleRate: number,
   fftSize = 256,
   hopSize = 128,
+  windowType: WindowType = 'hann',
 ): Promise<SpectrogramResult> {
   return dispatchWorker(
-    { type: 'spectrogram', samples, sampleRate, fftSize, hopSize },
-    () => computeSpectrogram(samples, sampleRate, fftSize, hopSize),
+    { type: 'spectrogram', samples, sampleRate, fftSize, hopSize, windowType },
+    () => computeSpectrogram(samples, sampleRate, fftSize, hopSize, windowType),
   );
 }
 

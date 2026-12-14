@@ -122,3 +122,60 @@ test('digital communication simulator computes valid BER metrics', () => {
   assert.equal(res.txBits.length, 2000);
   assert.ok(res.empiricalBer >= 0 && res.empiricalBer <= 0.05);
 });
+
+test('stage5 wireless interference analyzer models desired BPSK signal, SNR/SINR, windowing, and band power', () => {
+  const baseline = simulateWirelessInterference({
+    noiseType: 'white',
+    correlationA: 0,
+    noiseVariance: 0.16,
+    interferenceMode: 'none',
+    freq1Hz: 220,
+    amp1: 1.5,
+    freq2Hz: 680,
+    amp2: 1.0,
+    fs: 2000,
+    nperseg: 256,
+    numSamples: 4096,
+    seed: 901,
+    desiredSignalEnabled: true,
+    desiredCenterFreqHz: 420,
+    desiredSymbolRateHz: 80,
+    desiredSignalAmp: 1.0,
+    windowType: 'hann',
+    overlapRatio: 0.5,
+    bandMinHz: 320,
+    bandMaxHz: 520,
+  });
+
+  const interfered = simulateWirelessInterference({
+    noiseType: 'correlated',
+    correlationA: 0.75,
+    noiseVariance: 0.16,
+    interferenceMode: 'multi',
+    freq1Hz: 220,
+    amp1: 1.8,
+    freq2Hz: 700,
+    amp2: 1.2,
+    fs: 2000,
+    nperseg: 256,
+    numSamples: 4096,
+    seed: 902,
+    desiredSignalEnabled: true,
+    desiredCenterFreqHz: 420,
+    desiredSymbolRateHz: 80,
+    desiredSignalAmp: 1.0,
+    windowType: 'hann',
+    overlapRatio: 0.5,
+    bandMinHz: 180,
+    bandMaxHz: 260,
+  });
+
+  assert.ok(baseline.desiredSignalPower > 0.2);
+  assert.ok(Math.abs(baseline.snrDb - baseline.sinrDb) < 0.05); // no interferers in baseline
+  assert.ok(interfered.interferencePower > 1.5);
+  assert.ok(interfered.sinrDb < baseline.sinrDb - 5);
+  assert.ok(Math.abs(interfered.welchPsd.peakFreq - 220) < 10);
+  assert.ok(interfered.bandPower > baseline.bandPower);
+  assert.ok(interfered.topPeaks.length >= 2);
+});
+

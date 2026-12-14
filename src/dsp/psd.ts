@@ -1,17 +1,27 @@
 /**
  * Spectral analysis utilities:
- * - Cooley-Tukey Radix-2 FFT (with Bluestein/DFT fallback if not power of 2)
- * - Hann window with exact energy normalization U = sum(h[n]^2)
+ * - Cooley-Tukey Radix-2 FFT
+ * - Hann & Rectangular windows with exact coherent gain sum(h[n]) and energy U = sum(h[n]^2)
  * - Welch's averaged modified periodogram (matching scipy.signal.welch scaling='density')
+ * - Single-sided Amplitude Spectrum |X(f)| (in signal amplitude units, distinct from PSD)
  * - Theoretical AR(1) Wiener-Khinchin one-sided PSD
  */
 
+export type WindowType = 'hann' | 'rectangular';
+
 export interface PsdPoint {
   freq: number;
-  psd: number; // V^2 / Hz (one-sided)
+  psd: number; // V^2 / Hz or FS^2 / Hz (one-sided)
   psdDb: number; // 10 * log10(psd)
   theoreticalPsd?: number; // V^2 / Hz
   theoreticalPsdDb?: number;
+}
+
+export interface SpectralPeak {
+  bin: number;
+  freq: number;
+  psd: number;
+  psdDb: number;
 }
 
 export interface WelchPsdResult {
@@ -19,16 +29,32 @@ export interface WelchPsdResult {
   fs: number;
   nperseg: number;
   noverlap: number;
+  overlapRatio: number;
   numSegments: number;
   df: number;
-  totalIntegratedPower: number; // sum(psd * df), matches signal variance via Parseval
+  windowType: WindowType;
+  enbwBins: number;
+  enbwHz: number;
+  totalIntegratedPower: number; // sum(psd * df), approximates signal variance via Parseval
   peakFreq: number;
+  peakPsd: number;
   peakPsdDb: number;
 }
 
 export interface AmplitudeSpectrumPoint {
   freq: number;
-  amplitude: number; // Single-sided amplitude |X(f)| / N * 2 (V)
+  amplitude: number; // Single-sided amplitude |X(f)| (in signal units, e.g. V or FS)
+}
+
+export interface AmplitudeSpectrumResult {
+  points: AmplitudeSpectrumPoint[];
+  fs: number;
+  fftSize: number;
+  df: number;
+  windowType: WindowType;
+  enbwBins: number;
+  peakFreq: number;
+  peakAmplitude: number;
 }
 
 /** In-place iterative Cooley-Tukey Radix-2 FFT (N must be a power of 2). */
@@ -86,16 +112,38 @@ function nextPowerOf2(v: number): number {
   return p;
 }
 
-function hannWindow(length: number): Float64Array {
+export function createWindow(length: number, windowType: WindowType = 'hann'): Float64Array {
   const w = new Float64Array(length);
-  if (length <= 1) {
-    if (length === 1) w[0] = 1;
+  if (length <= 0) return w;
+  if (length === 1 || windowType === 'rectangular') {
+    w.fill(1);
     return w;
   }
   for (let n = 0; n < length; n++) {
     w[n] = 0.5 * (1 - Math.cos((2 * Math.PI * n) / (length - 1)));
   }
   return w;
+}
+
+export function computeWindowMetrics(win: ArrayLike<number>): {
+  coherentGainSum: number;
+  energySum: number;
+  enbwBins: number;
+} {
+  const len = win.length;
+  if (len === 0) {
+    return { coherentGainSum: 0, energySum: 0, enbwBins: 1 };
+  }
+  let coherentGainSum = 0;
+  let energySum = 0;
+  for (let i = 0; i < len; i++) {
+    const v = win[i];
+    coherentGainSum += v;
+    energySum += v * v;
+  }
+  const enbwBins =
+    coherentGainSum > 1e-12 ? (len * energySum) / (coherentGainSum * coherentGainSum) : 1;
+  return { coherentGainSum, energySum, enbwBins };
 }
 
 /**
@@ -111,35 +159,63 @@ export function theoreticalAr1PsdOneSided(
 ): number {
   const omega = (2 * Math.PI * freq) / fs;
   const denom = 1 + a * a - 2 * a * Math.cos(omega);
-  const twoSided = (innovationVariance / fs) / Math.max(denom, 1e-12);
+  const twoSided = innovationVariance / fs / Math.max(denom, 1e-12);
   const isEdge = freq <= 1e-9 || Math.abs(freq - fs / 2) <= 1e-9;
   return isEdge ? twoSided : 2 * twoSided;
 }
 
 /**
- * Computes one-sided Welch PSD estimate using Hann windowing, segment mean removal,
- * and configurable overlap (default 50%).
+ * Computes one-sided Welch PSD estimate using selectable windowing (Hann or Rectangular),
+ * segment mean removal, and configurable overlap (clamped to [0, 0.9]).
  */
 export function computeWelchPsd(
-  samples: readonly number[],
+  samples: ArrayLike<number>,
   fs: number,
   nperseg = 256,
   overlapRatio = 0.5,
   ar1Theory?: { a: number; innovationVariance: number },
+  windowType: WindowType = 'hann',
 ): WelchPsdResult {
+  const safeFs = Number.isFinite(fs) && fs > 0 ? fs : 1;
   const n = samples.length;
-  const segLen = Math.max(16, Math.min(nextPowerOf2(nperseg), nextPowerOf2(Math.floor(n / 2) || 16)));
-  // Ensure segLen is a power of 2 <= n
+  const clampedOverlap = Math.max(0, Math.min(0.9, Number.isFinite(overlapRatio) ? overlapRatio : 0.5));
+
+  if (n === 0) {
+    const fallbackSeg = Math.max(16, nextPowerOf2(nperseg));
+    const df = safeFs / fallbackSeg;
+    const win = createWindow(fallbackSeg, windowType);
+    const { enbwBins } = computeWindowMetrics(win);
+    return {
+      points: [{ freq: 0, psd: 0, psdDb: -180 }],
+      fs: safeFs,
+      nperseg: fallbackSeg,
+      noverlap: 0,
+      overlapRatio: clampedOverlap,
+      numSegments: 0,
+      df,
+      windowType,
+      enbwBins,
+      enbwHz: enbwBins * df,
+      totalIntegratedPower: 0,
+      peakFreq: 0,
+      peakPsd: 0,
+      peakPsdDb: -180,
+    };
+  }
+
+  // Ensure segLen is a power of 2 <= n (or fallback if n < 16)
   let actualSegLen = 16;
-  while (actualSegLen * 2 <= Math.min(n, nperseg)) {
+  const targetCap = Math.max(16, Math.min(n, nextPowerOf2(Math.max(16, nperseg))));
+  while (actualSegLen * 2 <= targetCap) {
     actualSegLen *= 2;
   }
-  const noverlap = Math.min(actualSegLen - 1, Math.max(0, Math.floor(actualSegLen * overlapRatio)));
+
+  const noverlap = Math.min(actualSegLen - 1, Math.max(0, Math.floor(actualSegLen * clampedOverlap)));
+  const effectiveOverlapRatio = noverlap / actualSegLen;
   const step = Math.max(1, actualSegLen - noverlap);
 
-  const win = hannWindow(actualSegLen);
-  let winEnergy = 0;
-  for (let i = 0; i < actualSegLen; i++) winEnergy += win[i] * win[i];
+  const win = createWindow(actualSegLen, windowType);
+  const { energySum: winEnergy, enbwBins } = computeWindowMetrics(win);
 
   const halfBins = actualSegLen / 2 + 1;
   const accum = new Float64Array(halfBins);
@@ -164,17 +240,16 @@ export function computeWelchPsd(
     for (let k = 0; k < halfBins; k++) {
       const mag2 = re[k] * re[k] + im[k] * im[k];
       const oneSidedFactor = k === 0 || k === halfBins - 1 ? 1 : 2;
-      accum[k] += (oneSidedFactor * mag2) / (fs * winEnergy);
+      accum[k] += (oneSidedFactor * mag2) / (safeFs * Math.max(winEnergy, 1e-18));
     }
     numSegments++;
   }
 
   // Fallback if signal was shorter than actualSegLen
-  if (numSegments === 0 && n > 0) {
+  if (numSegments === 0) {
     const paddedLen = nextPowerOf2(n);
-    const padWin = hannWindow(n);
-    let padEnergy = 0;
-    for (let i = 0; i < n; i++) padEnergy += padWin[i] * padWin[i];
+    const padWin = createWindow(n, windowType);
+    const { energySum: padEnergy, enbwBins: padEnbw } = computeWindowMetrics(padWin);
     const pRe = new Float64Array(paddedLen);
     const pIm = new Float64Array(paddedLen);
     let m = 0;
@@ -182,35 +257,55 @@ export function computeWelchPsd(
     m /= n;
     for (let i = 0; i < n; i++) pRe[i] = (samples[i] - m) * padWin[i];
     fftRadix2(pRe, pIm);
-    const df = fs / paddedLen;
+    const df = safeFs / paddedLen;
     const pts: PsdPoint[] = [];
-    for (let k = 0; k <= paddedLen / 2; k++) {
+    let totalIntegratedPower = 0;
+    let peakFreq = 0;
+    let peakPsd = 0;
+    let peakPsdDb = -Infinity;
+    const paddedHalf = paddedLen / 2 + 1;
+
+    for (let k = 0; k < paddedHalf; k++) {
       const freq = k * df;
       const factor = k === 0 || k === paddedLen / 2 ? 1 : 2;
-      const psd = (factor * (pRe[k] * pRe[k] + pIm[k] * pIm[k])) / (fs * padEnergy);
-      pts.push({
-        freq,
-        psd,
-        psdDb: 10 * Math.log10(Math.max(psd, 1e-18)),
-      });
+      const psd = (factor * (pRe[k] * pRe[k] + pIm[k] * pIm[k])) / (safeFs * Math.max(padEnergy, 1e-18));
+      const psdDb = 10 * Math.log10(Math.max(psd, 1e-18));
+      const weight = k === 0 || k === paddedHalf - 1 ? 0.5 : 1;
+      totalIntegratedPower += psd * df * weight;
+      if (k > 0 && psdDb > peakPsdDb) {
+        peakPsdDb = psdDb;
+        peakPsd = psd;
+        peakFreq = freq;
+      }
+      pts.push({ freq, psd, psdDb });
+    }
+    if (peakPsdDb === -Infinity && pts.length > 0) {
+      peakPsdDb = pts[0].psdDb;
+      peakPsd = pts[0].psd;
     }
     return {
       points: pts,
-      fs,
+      fs: safeFs,
       nperseg: n,
       noverlap: 0,
+      overlapRatio: 0,
       numSegments: 1,
       df,
-      totalIntegratedPower: pts.reduce((s, p) => s + p.psd * df, 0),
-      peakFreq: 0,
-      peakPsdDb: pts[0]?.psdDb ?? -180,
+      windowType,
+      enbwBins: padEnbw,
+      enbwHz: padEnbw * df,
+      totalIntegratedPower,
+      peakFreq,
+      peakPsd,
+      peakPsdDb,
     };
   }
 
-  const df = fs / actualSegLen;
+  const df = safeFs / actualSegLen;
   const points: PsdPoint[] = new Array(halfBins);
   let totalIntegratedPower = 0;
   let peakFreq = 0;
+  let peakPsd = 0;
   let peakPsdDb = -Infinity;
 
   for (let k = 0; k < halfBins; k++) {
@@ -223,12 +318,13 @@ export function computeWelchPsd(
 
     if (k > 0 && psdDb > peakPsdDb) {
       peakPsdDb = psdDb;
+      peakPsd = psd;
       peakFreq = freq;
     }
 
     const pt: PsdPoint = { freq, psd, psdDb };
     if (ar1Theory) {
-      const th = theoreticalAr1PsdOneSided(freq, fs, ar1Theory.a, ar1Theory.innovationVariance);
+      const th = theoreticalAr1PsdOneSided(freq, safeFs, ar1Theory.a, ar1Theory.innovationVariance);
       pt.theoreticalPsd = th;
       pt.theoreticalPsdDb = 10 * Math.log10(Math.max(th, 1e-18));
     }
@@ -237,57 +333,167 @@ export function computeWelchPsd(
 
   if (peakPsdDb === -Infinity && points.length > 0) {
     peakPsdDb = points[0].psdDb;
+    peakPsd = points[0].psd;
   }
 
   return {
     points,
-    fs,
+    fs: safeFs,
     nperseg: actualSegLen,
     noverlap,
+    overlapRatio: effectiveOverlapRatio,
     numSegments,
     df,
+    windowType,
+    enbwBins,
+    enbwHz: enbwBins * df,
     totalIntegratedPower,
     peakFreq,
+    peakPsd,
     peakPsdDb,
   };
 }
 
 /**
- * Computes single-sided Amplitude Spectrum |X(f)|/N (in signal units, e.g. Volts)
- * over the first radix-2 block so users can explicitly compare Amplitude Spectrum vs. PSD.
+ * Computes single-sided Amplitude Spectrum |X(f)| (in signal amplitude units, e.g. Volts or FS)
+ * with window coherent-gain normalization sum(w[n]) so a bin-centered cosine A*cos(...) has peak A.
  */
-export function computeAmplitudeSpectrum(
-  samples: readonly number[],
+export function computeAmplitudeSpectrumDetailed(
+  samples: ArrayLike<number>,
   fs: number,
   maxFftSize = 1024,
-): AmplitudeSpectrumPoint[] {
+  windowType: WindowType = 'hann',
+): AmplitudeSpectrumResult {
+  const safeFs = Number.isFinite(fs) && fs > 0 ? fs : 1;
+  if (samples.length === 0) {
+    const fftSize = Math.max(16, nextPowerOf2(maxFftSize));
+    return {
+      points: [{ freq: 0, amplitude: 0 }],
+      fs: safeFs,
+      fftSize,
+      df: safeFs / fftSize,
+      windowType,
+      enbwBins: windowType === 'hann' ? 1.5 : 1.0,
+      peakFreq: 0,
+      peakAmplitude: 0,
+    };
+  }
+
   let n = 16;
-  while (n * 2 <= Math.min(samples.length, maxFftSize)) n *= 2;
-  const win = hannWindow(n);
-  let coherentGain = 0;
-  for (let i = 0; i < n; i++) coherentGain += win[i];
+  const targetCap = Math.max(16, Math.min(samples.length, nextPowerOf2(Math.max(16, maxFftSize))));
+  while (n * 2 <= targetCap) n *= 2;
+
+  // If signal is shorter than 16 samples, zero-pad up to 16
+  const validLen = Math.min(n, samples.length);
+  const win = createWindow(validLen, windowType);
+  const { coherentGainSum, enbwBins } = computeWindowMetrics(win);
 
   const re = new Float64Array(n);
   const im = new Float64Array(n);
   let mean = 0;
-  for (let i = 0; i < n; i++) mean += samples[i];
-  mean /= n;
+  for (let i = 0; i < validLen; i++) mean += samples[i];
+  mean /= Math.max(1, validLen);
 
-  for (let i = 0; i < n; i++) {
+  for (let i = 0; i < validLen; i++) {
     re[i] = (samples[i] - mean) * win[i];
   }
   fftRadix2(re, im);
 
   const half = n / 2 + 1;
-  const df = fs / n;
-  const out: AmplitudeSpectrumPoint[] = new Array(half);
+  const df = safeFs / n;
+  const points: AmplitudeSpectrumPoint[] = new Array(half);
+  let peakFreq = 0;
+  let peakAmplitude = 0;
+
   for (let k = 0; k < half; k++) {
     const mag = Math.hypot(re[k], im[k]);
     const scale = k === 0 || k === half - 1 ? 1 : 2;
-    out[k] = {
-      freq: k * df,
-      amplitude: (scale * mag) / coherentGain,
-    };
+    const amplitude = (scale * mag) / Math.max(coherentGainSum, 1e-12);
+    const freq = k * df;
+    points[k] = { freq, amplitude };
+    if (k > 0 && amplitude > peakAmplitude) {
+      peakAmplitude = amplitude;
+      peakFreq = freq;
+    }
   }
-  return out;
+
+  return {
+    points,
+    fs: safeFs,
+    fftSize: n,
+    df,
+    windowType,
+    enbwBins,
+    peakFreq,
+    peakAmplitude,
+  };
+}
+
+/**
+ * Backwards-compatible helper returning only the AmplitudeSpectrumPoint[] array.
+ */
+export function computeAmplitudeSpectrum(
+  samples: ArrayLike<number>,
+  fs: number,
+  maxFftSize = 1024,
+  windowType: WindowType = 'hann',
+): AmplitudeSpectrumPoint[] {
+  return computeAmplitudeSpectrumDetailed(samples, fs, maxFftSize, windowType).points;
+}
+
+/**
+ * Integrates one-sided Welch PSD over a selected frequency band [minHz, maxHz].
+ */
+export function computeBandPower(
+  points: readonly PsdPoint[],
+  df: number,
+  minHz: number,
+  maxHz: number,
+): number {
+  if (points.length === 0 || df <= 0) return 0;
+  const lo = Math.min(minHz, maxHz);
+  const hi = Math.max(minHz, maxHz);
+  let sum = 0;
+  const last = points.length - 1;
+  for (let i = 0; i < points.length; i++) {
+    const p = points[i];
+    if (p.freq >= lo - 1e-9 && p.freq <= hi + 1e-9) {
+      const weight = i === 0 || i === last ? 0.5 : 1;
+      sum += p.psd * df * weight;
+    }
+  }
+  return sum;
+}
+
+/**
+ * Extracts top local spectral peaks from a Welch PSD array.
+ */
+export function extractSpectralPeaks(
+  points: readonly PsdPoint[],
+  maxPeaks = 5,
+  minBinSeparation = 2,
+): SpectralPeak[] {
+  if (points.length < 3) return [];
+  const candidates: SpectralPeak[] = [];
+  for (let i = 1; i < points.length - 1; i++) {
+    const cur = points[i].psd;
+    if (cur > 1e-15 && cur >= points[i - 1].psd && cur >= points[i + 1].psd) {
+      candidates.push({
+        bin: i,
+        freq: points[i].freq,
+        psd: cur,
+        psdDb: points[i].psdDb,
+      });
+    }
+  }
+  candidates.sort((a, b) => b.psd - a.psd);
+
+  const picked: SpectralPeak[] = [];
+  for (const c of candidates) {
+    if (picked.every((p) => Math.abs(p.bin - c.bin) >= minBinSeparation)) {
+      picked.push(c);
+      if (picked.length >= maxPeaks) break;
+    }
+  }
+  return picked;
 }

@@ -8,7 +8,18 @@ import {
   toSymmetricAutocorrelation,
 } from './autocorrelation';
 import { qFunction, SeededRNG, uniformBoundsFromMoments } from './prng';
-import { fftRadix2 } from './psd';
+import {
+  AmplitudeSpectrumResult,
+  computeAmplitudeSpectrumDetailed,
+  computeBandPower,
+  computeWelchPsd,
+  createWindow,
+  extractSpectralPeaks,
+  fftRadix2,
+  SpectralPeak,
+  WelchPsdResult,
+  WindowType,
+} from './psd';
 import { computeNormalizedHistogram, computeStatistics, HistogramBin, PdfCurvePoint, StatisticalSummary } from './statistics';
 import { ModulationScheme, NoiseDistribution } from './index';
 
@@ -65,17 +76,26 @@ export interface AudioNoiseParams {
   correlationA: number;
   seed: number;
   maxSamples?: number;
+  signalGain?: number;
+  interferenceEnabled?: boolean;
+  interferenceFreqHz?: number;
+  interferenceAmp?: number;
+  interferenceFreq2Hz?: number;
+  interferenceAmp2?: number;
 }
 
 export interface AudioNoiseResult {
   cleanSamples: Float32Array;
   noisySamples: Float32Array;
   noiseOnly: Float32Array;
+  interferenceOnly: Float32Array;
   sampleRate: number;
   durationSec: number;
   cleanStats: StatisticalSummary;
   noisyStats: StatisticalSummary;
   noiseStats: StatisticalSummary;
+  noisePower: number;
+  interferencePower: number;
   snrDb: number;
   expectedSnrDb: number;
   lag1Correlation: number;
@@ -143,20 +163,41 @@ export function generateSyntheticAudio(
 
 /**
  * Adds deterministic temporal Gaussian, Uniform, or AR(1)-correlated noise
- * to an immutable audio buffer without mutating the source array.
+ * (plus optional narrowband sinusoidal interference) to an immutable audio buffer
+ * without mutating the source array.
  */
 export function applyAudioNoise(
   source: AudioBufferData,
   params: AudioNoiseParams,
 ): AudioNoiseResult {
-  const { distribution, mean, noiseStd, correlated, correlationA, seed, maxSamples } = params;
+  const {
+    distribution,
+    mean,
+    noiseStd,
+    correlated,
+    correlationA,
+    seed,
+    maxSamples,
+    signalGain = 1.0,
+    interferenceEnabled = false,
+    interferenceFreqHz = 1200,
+    interferenceAmp = 0,
+    interferenceFreq2Hz = 0,
+    interferenceAmp2 = 0,
+  } = params;
   const limit = Math.max(
     1,
     Math.min(source.samples.length, maxSamples ?? MEDIA_LIMITS.audio.maxSamples),
   );
   const cleanSamples = source.samples.slice(0, limit);
+  if (signalGain !== 1.0) {
+    for (let i = 0; i < limit; i++) {
+      cleanSamples[i] = Math.max(-1.0, Math.min(1.0, cleanSamples[i] * signalGain));
+    }
+  }
   const noisySamples = new Float32Array(limit);
   const noiseOnly = new Float32Array(limit);
+  const interferenceOnly = new Float32Array(limit);
   const rng = new SeededRNG(seed);
 
   const safeStd = Math.max(0, noiseStd);
@@ -166,8 +207,16 @@ export function applyAudioNoise(
   let prev = correlated ? rng.gaussian(0, safeStd) : 0;
   const { a: uMin, b: uMax } = uniformBoundsFromMoments(mean, targetVar);
 
+  const nyquist = source.sampleRate * 0.49;
+  const f1 = Math.max(20, Math.min(nyquist, interferenceFreqHz));
+  const a1 = interferenceEnabled ? Math.max(0, interferenceAmp) : 0;
+  const f2 = Math.max(20, Math.min(nyquist, interferenceFreq2Hz));
+  const a2 = interferenceEnabled && interferenceAmp2 > 0 ? Math.max(0, interferenceAmp2) : 0;
+
   let cleanPowerSum = 0;
   let noisePowerSum = 0;
+  let interferencePowerSum = 0;
+  let totalDisturbancePowerSum = 0;
 
   for (let i = 0; i < limit; i++) {
     let nVal: number;
@@ -182,11 +231,23 @@ export function applyAudioNoise(
     } else {
       nVal = distribution === 'gaussian' ? rng.gaussian(mean, safeStd) : rng.uniform(uMin, uMax);
     }
+
+    let tone = 0;
+    if (a1 > 0 || a2 > 0) {
+      const t = i / source.sampleRate;
+      if (a1 > 0) tone += a1 * Math.sin(2 * Math.PI * f1 * t);
+      if (a2 > 0) tone += a2 * Math.sin(2 * Math.PI * f2 * t + 0.4);
+    }
+
     noiseOnly[i] = nVal;
-    const mixed = cleanSamples[i] + nVal;
+    interferenceOnly[i] = tone;
+    const disturbance = nVal + tone;
+    const mixed = cleanSamples[i] + disturbance;
     noisySamples[i] = Math.max(-1.0, Math.min(1.0, mixed));
     cleanPowerSum += cleanSamples[i] * cleanSamples[i];
     noisePowerSum += nVal * nVal;
+    interferencePowerSum += tone * tone;
+    totalDisturbancePowerSum += disturbance * disturbance;
   }
 
   const cleanArr = Array.from(cleanSamples);
@@ -198,22 +259,24 @@ export function applyAudioNoise(
   const noiseStats = computeStatistics(noiseArr);
 
   const cleanPower = cleanPowerSum / limit;
-  const measuredNoisePower = noisePowerSum / limit;
-  const expectedNoisePower = mean * mean + targetVar;
+  const noisePower = noisePowerSum / limit;
+  const interferencePower = interferencePowerSum / limit;
+  const measuredDisturbancePower = totalDisturbancePowerSum / limit;
+  const expectedDisturbancePower = mean * mean + targetVar + 0.5 * a1 * a1 + 0.5 * a2 * a2;
 
   const snrDb =
     cleanPower <= 1e-12
       ? -Infinity
-      : measuredNoisePower <= 1e-12
+      : measuredDisturbancePower <= 1e-12
         ? Infinity
-        : 10 * Math.log10(cleanPower / measuredNoisePower);
+        : 10 * Math.log10(cleanPower / measuredDisturbancePower);
 
   const expectedSnrDb =
     cleanPower <= 1e-12
       ? -Infinity
-      : expectedNoisePower <= 1e-12
+      : expectedDisturbancePower <= 1e-12
         ? Infinity
-        : 10 * Math.log10(cleanPower / expectedNoisePower);
+        : 10 * Math.log10(cleanPower / expectedDisturbancePower);
 
   let cov1 = 0;
   let denom = 0;
@@ -239,11 +302,14 @@ export function applyAudioNoise(
     cleanSamples,
     noisySamples,
     noiseOnly,
+    interferenceOnly,
     sampleRate: source.sampleRate,
     durationSec: limit / source.sampleRate,
     cleanStats,
     noisyStats,
     noiseStats,
+    noisePower,
+    interferencePower,
     snrDb,
     expectedSnrDb,
     lag1Correlation,
@@ -348,6 +414,9 @@ export interface SpectrogramResult {
   sampleRate: number;
   fftSize: number;
   hopSize: number;
+  df: number;
+  timeStepSec: number;
+  windowType: WindowType;
   timesSec: Float32Array;
   freqsHz: Float32Array;
   magnitudesDb: Float32Array; // Row-major: frame * numBins + bin
@@ -356,18 +425,21 @@ export interface SpectrogramResult {
 }
 
 /**
- * Computes STFT Spectrogram using Hann windowing and Cooley-Tukey Radix-2 FFT.
+ * Computes STFT Spectrogram using selectable windowing (Hann or Rectangular)
+ * and Cooley-Tukey Radix-2 FFT.
  */
 export function computeSpectrogram(
   samples: ArrayLike<number>,
   sampleRate: number,
   fftSize = 256,
   hopSize = 128,
+  windowType: WindowType = 'hann',
 ): SpectrogramResult {
+  const safeFs = Number.isFinite(sampleRate) && sampleRate > 0 ? sampleRate : 1;
   // Ensure fftSize is a power of 2
   let nfft = 64;
   while (nfft * 2 <= fftSize) nfft *= 2;
-  const hop = Math.max(16, hopSize);
+  const hop = Math.min(nfft - 1, Math.max(16, Math.round(hopSize)));
   const n = samples.length;
   const numBins = nfft / 2 + 1;
   const numFrames = n >= nfft ? Math.floor((n - nfft) / hop) + 1 : 1;
@@ -376,17 +448,16 @@ export function computeSpectrogram(
   const frameStride = numFrames > 320 ? Math.ceil(numFrames / 320) : 1;
   const keptFrames = Math.ceil(numFrames / frameStride);
 
-  const win = new Float64Array(nfft);
+  const win = createWindow(nfft, windowType);
   let winSum = 0;
   for (let i = 0; i < nfft; i++) {
-    win[i] = 0.5 * (1 - Math.cos((2 * Math.PI * i) / (nfft - 1)));
     winSum += win[i];
   }
 
   const timesSec = new Float32Array(keptFrames);
   const freqsHz = new Float32Array(numBins);
   for (let b = 0; b < numBins; b++) {
-    freqsHz[b] = (b * sampleRate) / nfft;
+    freqsHz[b] = (b * safeFs) / nfft;
   }
 
   const magnitudesDb = new Float32Array(keptFrames * numBins);
@@ -398,7 +469,7 @@ export function computeSpectrogram(
   for (let kf = 0; kf < keptFrames; kf++) {
     const fIdx = kf * frameStride;
     const start = fIdx * hop;
-    timesSec[kf] = (start + nfft / 2) / sampleRate;
+    timesSec[kf] = (start + nfft / 2) / safeFs;
 
     for (let i = 0; i < nfft; i++) {
       const s = start + i < n ? samples[start + i] : 0;
@@ -418,17 +489,135 @@ export function computeSpectrogram(
     }
   }
 
+  const effHop = hop * frameStride;
   return {
     numFrames: keptFrames,
     numBins,
-    sampleRate,
+    sampleRate: safeFs,
     fftSize: nfft,
-    hopSize: hop * frameStride,
+    hopSize: effHop,
+    df: safeFs / nfft,
+    timeStepSec: effHop / safeFs,
+    windowType,
     timesSec,
     freqsHz,
     magnitudesDb,
     minDb: Number.isFinite(minDb) ? minDb : -120,
-    maxDb: Number.isFinite(maxDb) ? maxDb : 0,
+    maxDb: Number.isFinite(maxDb) ? maxDb : -120,
+  };
+}
+
+export interface AudioFrequencyAnalysisParams {
+  nperseg: number;
+  overlapRatio: number;
+  windowType: WindowType;
+  fftSize: number;
+  bandMinHz?: number;
+  bandMaxHz?: number;
+}
+
+export interface AudioFrequencyAnalysisResult {
+  sampleRate: number;
+  analyzedLength: number;
+  durationSec: number;
+  signalRms: number;
+  signalVariance: number;
+  amplitudeSpectrum: AmplitudeSpectrumResult;
+  welchPsd: WelchPsdResult;
+  spectrogram: SpectrogramResult;
+  bandMinHz: number;
+  bandMaxHz: number;
+  bandPower: number;
+  bandPowerSharePct: number;
+  spectralCentroidHz: number;
+  topPeaks: SpectralPeak[];
+}
+
+/**
+ * Runs complete frequency-domain analysis on actual mono audio samples:
+ * - Single-sided Amplitude Spectrum |X(f)| (FS)
+ * - Welch Power Spectral Density (FS^2/Hz & dB/Hz)
+ * - STFT Time-Frequency Spectrogram
+ * - Parseval variance check, band-power integration, spectral centroid & top peaks
+ */
+export function analyzeAudioFrequency(
+  samples: ArrayLike<number>,
+  sampleRate: number,
+  params: AudioFrequencyAnalysisParams,
+): AudioFrequencyAnalysisResult {
+  const safeFs = Number.isFinite(sampleRate) && sampleRate > 0 ? sampleRate : 16000;
+  const n = samples.length;
+  const nyquist = safeFs / 2;
+  const bandMinHz = Math.max(0, Math.min(nyquist, params.bandMinHz ?? 0));
+  const bandMaxHz = Math.max(bandMinHz, Math.min(nyquist, params.bandMaxHz ?? nyquist));
+
+  let sum = 0;
+  let sqSum = 0;
+  for (let i = 0; i < n; i++) {
+    const v = samples[i];
+    sum += v;
+    sqSum += v * v;
+  }
+  const mean = n > 0 ? sum / n : 0;
+  let acSqSum = 0;
+  for (let i = 0; i < n; i++) {
+    const d = samples[i] - mean;
+    acSqSum += d * d;
+  }
+  const signalRms = n > 0 ? Math.sqrt(sqSum / n) : 0;
+  const signalVariance = n > 1 ? acSqSum / (n - 1) : 0;
+
+  const welchPsd = computeWelchPsd(
+    samples,
+    safeFs,
+    params.nperseg,
+    params.overlapRatio,
+    undefined,
+    params.windowType,
+  );
+  const amplitudeSpectrum = computeAmplitudeSpectrumDetailed(
+    samples,
+    safeFs,
+    params.fftSize,
+    params.windowType,
+  );
+
+  // Use STFT FFT size >= 64 and hop derived from (1 - overlapRatio)
+  const stftFft = Math.max(64, Math.min(2048, params.fftSize));
+  const clampedOverlap = Math.max(0, Math.min(0.9, params.overlapRatio));
+  const stftHop = Math.max(16, Math.round(stftFft * (1 - clampedOverlap)));
+  const spectrogram = computeSpectrogram(samples, safeFs, stftFft, stftHop, params.windowType);
+
+  const bandPower = computeBandPower(welchPsd.points, welchPsd.df, bandMinHz, bandMaxHz);
+  const bandPowerSharePct =
+    welchPsd.totalIntegratedPower > 1e-15
+      ? (bandPower / welchPsd.totalIntegratedPower) * 100
+      : 0;
+
+  let weightedFreqSum = 0;
+  let psdSum = 0;
+  for (const pt of welchPsd.points) {
+    weightedFreqSum += pt.freq * pt.psd;
+    psdSum += pt.psd;
+  }
+  const spectralCentroidHz = psdSum > 1e-18 ? weightedFreqSum / psdSum : 0;
+  const topPeaks = extractSpectralPeaks(welchPsd.points, 5, 2);
+
+  return {
+    sampleRate: safeFs,
+    analyzedLength: n,
+    durationSec: safeFs > 0 ? n / safeFs : 0,
+    signalRms,
+    signalVariance,
+    amplitudeSpectrum,
+    welchPsd,
+    spectrogram,
+    bandMinHz,
+    bandMaxHz,
+    bandPower,
+    bandPowerSharePct,
+    spectralCentroidHz,
+    topPeaks,
   };
 }
 
