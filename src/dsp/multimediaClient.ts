@@ -1,9 +1,12 @@
 import {
   applyAudioNoise,
   applyImageNoise,
+  AudioAutocorrelationParams,
+  AudioAutocorrelationResult,
   AudioBufferData,
   AudioNoiseParams,
   AudioNoiseResult,
+  computeAudioAutocorrelation,
   computeSpectrogram,
   ImageBufferData,
   ImageNoiseResult,
@@ -82,6 +85,17 @@ export function runAudioNoiseAsync(
   return dispatchWorker(
     { type: 'audio_noise', source, params },
     () => applyAudioNoise(source, params),
+  );
+}
+
+export function runAudioAutocorrelationAsync(
+  samples: Float32Array,
+  sampleRate: number,
+  params: AudioAutocorrelationParams,
+): Promise<AudioAutocorrelationResult> {
+  return dispatchWorker(
+    { type: 'audio_acf', samples, sampleRate, params },
+    () => computeAudioAutocorrelation(samples, sampleRate, params),
   );
 }
 

@@ -1,8 +1,10 @@
 import {
   applyAudioNoise,
   applyImageNoise,
+  AudioAutocorrelationParams,
   AudioBufferData,
   AudioNoiseParams,
+  computeAudioAutocorrelation,
   computeSpectrogram,
   ImageBufferData,
   MediaTransmissionParams,
@@ -18,6 +20,13 @@ export type MultimediaWorkerRequest =
       type: 'audio_noise';
       source: AudioBufferData;
       params: AudioNoiseParams;
+    }
+  | {
+      id: number;
+      type: 'audio_acf';
+      samples: Float32Array;
+      sampleRate: number;
+      params: AudioAutocorrelationParams;
     }
   | {
       id: number;
@@ -55,6 +64,9 @@ self.onmessage = (e: MessageEvent<MultimediaWorkerRequest>) => {
   try {
     if (req.type === 'audio_noise') {
       const result = applyAudioNoise(req.source, req.params);
+      self.postMessage({ id: req.id, ok: true, result });
+    } else if (req.type === 'audio_acf') {
+      const result = computeAudioAutocorrelation(req.samples, req.sampleRate, req.params);
       self.postMessage({ id: req.id, ok: true, result });
     } else if (req.type === 'spectrogram') {
       const result = computeSpectrogram(req.samples, req.sampleRate, req.fftSize, req.hopSize);

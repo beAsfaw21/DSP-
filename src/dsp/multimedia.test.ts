@@ -6,10 +6,12 @@ import {
   AudioBufferData,
   bitsToBytes,
   bytesToBits,
+  computeAudioAutocorrelation,
   computeImageQualityMetrics,
   computeSpectrogram,
   decimateWaveformPoints,
   encodeWavBytes,
+  estimatePitchFromAcf,
   extractLuminance,
   formatImageSnrDb,
   formatPsnrDb,
@@ -23,7 +25,14 @@ import {
   transmitImageOverAwgn,
   transmitVideoFramesOverAwgn,
 } from './multimedia';
-import { runAudioNoiseAsync, runImageNoiseAsync, runSpectrogramAsync } from './multimediaClient';
+import {
+  runAudioAutocorrelationAsync,
+  runAudioNoiseAsync,
+  runImageNoiseAsync,
+  runSpectrogramAsync,
+} from './multimediaClient';
+import { computeAutocorrelation } from './autocorrelation';
+import { generateAR1Signal } from './signalGeneration';
 import { computeStatistics } from './statistics';
 import { qFunction } from './prng';
 
@@ -416,3 +425,150 @@ test('stage3 image: synthetic presets, constant image, seed reproducibility, his
     /Invalid image buffer/,
   );
 });
+
+test('stage4 audio ACF: detects harmonic & speech_formant pitch, preserves symmetry, and keeps peak ordering', async () => {
+  const fs = 16000;
+  const harmonic = generateSyntheticAudio('harmonic', fs, 1.0, 42);
+  const harmonicSnapshot = harmonic.samples.slice();
+
+  const res = await runAudioAutocorrelationAsync(harmonic.samples, fs, {
+    maxLag: 240,
+    normalization: 'biased',
+    minPitchHz: 50,
+    maxPitchHz: 1200,
+  });
+
+  // Never mutates input buffer
+  assert.deepEqual(harmonic.samples, harmonicSnapshot);
+  assert.equal(res.sampleRate, fs);
+  assert.equal(res.analyzedLength, fs);
+  assert.equal(res.acf.normalized[0], 1);
+  assert.equal(res.symmetric.lags[0], -240);
+  assert.equal(res.symmetric.lags[res.symmetric.zeroLagIndex], 0);
+  assert.equal(res.symmetric.lags[res.symmetric.lags.length - 1], 240);
+
+  // Harmonic fundamental is 220 Hz -> ~72.7 samples -> lag 73 (~219.18 Hz)
+  assert.equal(res.pitch.reliable, true);
+  assert.ok(
+    res.pitch.fundamentalLag !== null && Math.abs(res.pitch.fundamentalLag - 73) <= 1,
+    `Expected harmonic lag near 73, got ${res.pitch.fundamentalLag}`,
+  );
+  assert.ok(
+    res.pitch.estimatedFreqHz !== null && Math.abs(res.pitch.estimatedFreqHz - 220) < 4,
+    `Expected pitch near 220 Hz, got ${res.pitch.estimatedFreqHz}`,
+  );
+  assert.ok(res.pitch.peaks.length >= 2);
+  for (let i = 1; i < res.pitch.peaks.length; i++) {
+    assert.ok(res.pitch.peaks[i].lag > res.pitch.peaks[i - 1].lag);
+  }
+
+  // Speech formant preset has fundamental 140 Hz -> ~114.3 samples -> lag 114
+  const speech = generateSyntheticAudio('speech_formant', fs, 1.0, 42);
+  const speechRes = computeAudioAutocorrelation(speech.samples, fs, {
+    maxLag: 240,
+    normalization: 'unbiased',
+  });
+  assert.equal(speechRes.pitch.reliable, true);
+  assert.ok(
+    speechRes.pitch.fundamentalLag !== null && Math.abs(speechRes.pitch.fundamentalLag - 114) <= 1,
+    `Expected speech lag near 114, got ${speechRes.pitch.fundamentalLag}`,
+  );
+  assert.ok(
+    speechRes.pitch.estimatedFreqHz !== null && Math.abs(speechRes.pitch.estimatedFreqHz - 140) < 3,
+    `Expected speech pitch near 140 Hz, got ${speechRes.pitch.estimatedFreqHz}`,
+  );
+});
+
+test('stage4 audio ACF: rejects pitch on broadband noise, monotonic AR(1), silence, constant DC, and short windows', () => {
+  const fs = 16000;
+
+  // 1. Broadband nonperiodic noise
+  const noise = generateSyntheticAudio('nonperiodic_noise', fs, 1.0, 77);
+  const noiseRes = computeAudioAutocorrelation(noise.samples, fs, {
+    maxLag: 240,
+    normalization: 'biased',
+  });
+  assert.equal(noiseRes.pitch.reliable, false);
+  assert.equal(noiseRes.pitch.estimatedFreqHz, null);
+
+  // 2. Monotonic AR(1) random signal (a = 0.85) has high lag-1..5 correlation but no periodic peak
+  const ar1 = generateAR1Signal({ length: 8000, a: 0.85, innovationVariance: 0.04, seed: 31, steadyStateInit: true });
+  const ar1Res = computeAudioAutocorrelation(ar1, fs, {
+    maxLag: 240,
+    normalization: 'biased',
+    theoreticalA: 0.85,
+  });
+  assert.ok(ar1Res.acf.lag1Correlation > 0.75);
+  assert.equal(ar1Res.pitch.reliable, false);
+
+  // 3. Pure silence and constant DC signal
+  const silence = new Float32Array(2048);
+  const silenceRes = computeAudioAutocorrelation(silence, fs, { maxLag: 200, normalization: 'biased' });
+  assert.equal(silenceRes.pitch.reliable, false);
+  assert.equal(silenceRes.signalRms, 0);
+
+  const constantDc = new Float32Array(2048).fill(0.42);
+  const dcRes = computeAudioAutocorrelation(constantDc, fs, { maxLag: 200, normalization: 'biased' });
+  assert.equal(dcRes.pitch.reliable, false);
+  assert.ok(dcRes.signalVariance < 1e-12);
+
+  // 4. Short window (< 64 samples) and maxLag too short for minPitchHz
+  const shortBuf = new Float32Array(40).fill(0).map((_, i) => Math.sin((2 * Math.PI * 220 * i) / fs));
+  const shortRes = computeAudioAutocorrelation(shortBuf, fs, { maxLag: 30, normalization: 'biased' });
+  assert.equal(shortRes.pitch.reliable, false);
+
+  const acfLowLag = computeAutocorrelation(noise.samples.slice(0, 512), 10, 'biased', 0);
+  const shortLagPitch = estimatePitchFromAcf(acfLowLag, fs, 512, 0.1, 50, 1200);
+  assert.equal(shortLagPitch.reliable, false);
+});
+
+test('stage4 audio ACF: noise A/B comparison (white vs AR(1)) is seed-reproducible and reflects SNR degradation', () => {
+  const fs = 16000;
+  const source = generateSyntheticAudio('harmonic', fs, 0.75, 101);
+  const whiteA = applyAudioNoise(source, {
+    distribution: 'gaussian',
+    mean: 0,
+    noiseStd: 0.2,
+    correlated: false,
+    correlationA: 0,
+    seed: 505,
+  });
+  const whiteB = applyAudioNoise(source, {
+    distribution: 'gaussian',
+    mean: 0,
+    noiseStd: 0.2,
+    correlated: false,
+    correlationA: 0,
+    seed: 505,
+  });
+  assert.deepEqual(whiteA.noisySamples, whiteB.noisySamples);
+
+  const arNoise = applyAudioNoise(source, {
+    distribution: 'gaussian',
+    mean: 0,
+    noiseStd: 0.2,
+    correlated: true,
+    correlationA: 0.85,
+    seed: 505,
+  });
+
+  const whiteAcf = computeAudioAutocorrelation(whiteA.noisySamples, fs, { maxLag: 240, normalization: 'biased' });
+  const arAcf = computeAudioAutocorrelation(arNoise.noisySamples, fs, {
+    maxLag: 240,
+    normalization: 'biased',
+    theoreticalA: 0.85,
+  });
+  const noiseOnlyWhiteAcf = computeAudioAutocorrelation(whiteA.noiseOnly, fs, { maxLag: 60, normalization: 'biased' });
+  const noiseOnlyArAcf = computeAudioAutocorrelation(arNoise.noiseOnly, fs, {
+    maxLag: 60,
+    normalization: 'biased',
+    theoreticalA: 0.85,
+  });
+
+  // Both noisy mixtures preserve harmonic periodicity while AR(1) noise elevates lag-1 noise autocorrelation
+  assert.equal(whiteAcf.pitch.reliable, true);
+  assert.equal(arAcf.pitch.reliable, true);
+  assert.ok(Math.abs(noiseOnlyWhiteAcf.acf.lag1Correlation) < 0.08);
+  assert.ok(noiseOnlyArAcf.acf.lag1Correlation > 0.75);
+});
+

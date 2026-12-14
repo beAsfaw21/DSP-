@@ -755,6 +755,15 @@ interface AutocorrelationStemPlotProps {
   normalized: number[];
   theoreticalNormalized: number[];
   confidenceBound95: number;
+  raw?: number[];
+  valueMode?: 'normalized' | 'raw';
+  onValueModeChange?: (mode: 'normalized' | 'raw') => void;
+  rawUnitLabel?: string;
+  sampleRate?: number;
+  selectedLag?: number | null;
+  highlightLags?: number[];
+  onSelectLag?: (lag: number) => void;
+  hideTheoryCurve?: boolean;
   height?: number;
   testId?: string;
 }
@@ -765,43 +774,100 @@ export const AutocorrelationStemPlot: React.FC<AutocorrelationStemPlotProps> = (
   normalized,
   theoreticalNormalized,
   confidenceBound95,
+  raw,
+  valueMode: controlledValueMode,
+  onValueModeChange,
+  rawUnitLabel = 'unit^2',
+  sampleRate,
+  selectedLag = null,
+  highlightLags = [],
+  onSelectLag,
+  hideTheoryCurve = false,
   height = 250,
   testId,
 }) => {
   const svgRef = useRef<SVGSVGElement>(null);
   const [hoverIdx, setHoverIdx] = useState<number | null>(null);
   const [lagWindowMax, setLagWindowMax] = useState<number | null>(null);
+  const [internalMode, setInternalMode] = useState<'normalized' | 'raw'>('normalized');
+
+  const activeMode = controlledValueMode ?? (raw ? internalMode : 'normalized');
+  const isRawMode = activeMode === 'raw' && Boolean(raw && raw.length === lags.length);
+  const setMode = (next: 'normalized' | 'raw') => {
+    if (onValueModeChange) onValueModeChange(next);
+    else setInternalMode(next);
+  };
 
   const width = 680;
-  const pad = { top: 18, right: 20, bottom: 40, left: 54 };
+  const pad = { top: 18, right: 20, bottom: 40, left: 58 };
   const plotW = width - pad.left - pad.right;
   const plotH = height - pad.top - pad.bottom;
 
-  const yMin = -1.05;
-  const yMax = 1.08;
+  const fullMinLag = lags[0] ?? 0;
   const fullMaxLag = lags[lags.length - 1] || 1;
+  const isSymmetric = fullMinLag < 0;
   const activeMaxLag = lagWindowMax ? Math.min(fullMaxLag, Math.max(8, lagWindowMax)) : fullMaxLag;
+  const activeMinLag = isSymmetric ? -activeMaxLag : fullMinLag;
+  const lagSpan = Math.max(1, activeMaxLag - activeMinLag);
 
   const visibleIndices = useMemo(() => {
     const indices: number[] = [];
     for (let i = 0; i < lags.length; i++) {
-      if (lags[i] <= activeMaxLag) indices.push(i);
+      if (lags[i] >= activeMinLag && lags[i] <= activeMaxLag) indices.push(i);
     }
     return indices;
-  }, [lags, activeMaxLag]);
+  }, [lags, activeMinLag, activeMaxLag]);
 
-  const toY = (v: number) => pad.top + (1 - (v - yMin) / (yMax - yMin)) * plotH;
+  const seriesValues = isRawMode && raw ? raw : normalized;
+  const zeroLagIdx = lags.indexOf(0);
+  const r0 = zeroLagIdx >= 0 && raw ? Math.max(1e-12, raw[zeroLagIdx]) : 1;
+
+  let yMin = -1.05;
+  let yMax = 1.08;
+  if (isRawMode && raw) {
+    let minV = 0;
+    let maxV = 0;
+    for (const idx of visibleIndices) {
+      const v = raw[idx];
+      if (v < minV) minV = v;
+      if (v > maxV) maxV = v;
+    }
+    const span = Math.max(1e-6, maxV - minV);
+    yMin = minV - span * 0.1;
+    yMax = maxV + span * 0.1;
+  }
+
+  const toX = (lag: number) => pad.left + ((lag - activeMinLag) / lagSpan) * plotW;
+  const toY = (v: number) => pad.top + (1 - (v - yMin) / (yMax - yMin || 1)) * plotH;
   const zeroY = toY(0);
-  const posBoundY = toY(confidenceBound95);
-  const negBoundY = toY(-confidenceBound95);
+  const boundScaled = isRawMode ? confidenceBound95 * r0 : confidenceBound95;
+  const posBoundY = toY(boundScaled);
+  const negBoundY = toY(-boundScaled);
 
-  const theoryPath = visibleIndices
-    .map((idx, pos) => {
-      const sx = pad.left + (lags[idx] / activeMaxLag) * plotW;
-      const sy = toY(theoreticalNormalized[idx]);
-      return `${pos === 0 ? 'M' : 'L'}${sx.toFixed(1)},${sy.toFixed(1)}`;
-    })
-    .join(' ');
+  const theoryPath = hideTheoryCurve
+    ? ''
+    : visibleIndices
+        .map((idx, pos) => {
+          const sx = toX(lags[idx]);
+          const val = isRawMode ? theoreticalNormalized[idx] * r0 : theoreticalNormalized[idx];
+          const sy = toY(val);
+          return `${pos === 0 ? 'M' : 'L'}${sx.toFixed(1)},${sy.toFixed(1)}`;
+        })
+        .join(' ');
+
+  const highlightSet = useMemo(() => new Set(highlightLags), [highlightLags]);
+  const denseMode = visibleIndices.length > 150;
+  const yTicks = [0, 0.25, 0.5, 0.75, 1].map((frac) => yMin + frac * (yMax - yMin));
+  const xTicks = [0, 0.25, 0.5, 0.75, 1].map((frac) =>
+    Math.round(activeMinLag + frac * lagSpan),
+  );
+
+  const inspectedIdx =
+    hoverIdx !== null
+      ? hoverIdx
+      : selectedLag !== null
+        ? lags.indexOf(selectedLag)
+        : -1;
 
   return (
     <div
@@ -809,8 +875,24 @@ export const AutocorrelationStemPlot: React.FC<AutocorrelationStemPlotProps> = (
       className="bg-[#0D1422] border border-slate-800 rounded-lg p-3.5 flex flex-col gap-2"
     >
       <div className="flex items-start justify-between gap-2">
-        <h4 className="text-xs font-semibold text-slate-200 tracking-wide min-w-0 leading-snug">{title}</h4>
+        <h4 className="text-xs font-semibold text-slate-200 tracking-wide min-w-0 leading-snug">
+          {title}
+        </h4>
         <div className="flex items-center gap-1.5 shrink-0">
+          {raw && (
+            <button
+              type="button"
+              onClick={() => setMode(isRawMode ? 'normalized' : 'raw')}
+              aria-label={`Toggle ${title} normalization`}
+              className={`px-1.5 py-0.5 text-[10px] font-mono rounded border transition-colors ${
+                isRawMode
+                  ? 'border-amber-500/40 text-amber-300 bg-amber-500/10'
+                  : 'border-cyan-500/40 text-cyan-300 bg-cyan-500/10'
+              }`}
+            >
+              {isRawMode ? 'Raw R[k]' : 'Norm rho[k]'}
+            </button>
+          )}
           <button
             type="button"
             aria-label={`Zoom lag window ${title}`}
@@ -841,10 +923,22 @@ export const AutocorrelationStemPlot: React.FC<AutocorrelationStemPlotProps> = (
                     label: 'Estimated rho[k]',
                     points: lags.map((k, i) => ({ x: k, y: normalized[i] })),
                   },
-                  {
-                    label: 'Theoretical a^k',
-                    points: lags.map((k, i) => ({ x: k, y: theoreticalNormalized[i] })),
-                  },
+                  ...(raw
+                    ? [
+                        {
+                          label: `Raw R[k] (${rawUnitLabel})`,
+                          points: lags.map((k, i) => ({ x: k, y: raw[i] })),
+                        },
+                      ]
+                    : []),
+                  ...(!hideTheoryCurve
+                    ? [
+                        {
+                          label: 'Theoretical a^|k|',
+                          points: lags.map((k, i) => ({ x: k, y: theoreticalNormalized[i] })),
+                        },
+                      ]
+                    : []),
                 ]),
               )
             }
@@ -867,16 +961,23 @@ export const AutocorrelationStemPlot: React.FC<AutocorrelationStemPlotProps> = (
       <div className="flex flex-wrap items-center gap-3 text-[11px] text-slate-400">
         <span className="inline-flex items-center gap-1.5">
           <span className="inline-block w-2 h-2 rounded-full bg-cyan-400" />
-          <span>Estimated rho[k]</span>
+          <span>{isRawMode ? `Raw R_xx[k] (${rawUnitLabel})` : 'Normalized rho[k]'}</span>
         </span>
-        <span className="inline-flex items-center gap-1.5">
-          <span className="inline-block w-3 h-0.5 bg-amber-400" />
-          <span>Theoretical a^k</span>
-        </span>
+        {!hideTheoryCurve && (
+          <span className="inline-flex items-center gap-1.5">
+            <span className="inline-block w-3 h-0.5 bg-amber-400" />
+            <span>Theoretical a^|k|</span>
+          </span>
+        )}
         <span className="inline-flex items-center gap-1.5">
           <span className="inline-block w-3 h-0.5 border-t border-dashed border-rose-400" />
           <span>95% White-Noise Bound</span>
         </span>
+        {onSelectLag && (
+          <span className="ml-auto text-[10px] text-slate-500">
+            Click stem to inspect lag &amp; frequency
+          </span>
+        )}
       </div>
 
       <svg
@@ -892,7 +993,7 @@ export const AutocorrelationStemPlot: React.FC<AutocorrelationStemPlotProps> = (
             setHoverIdx(null);
             return;
           }
-          const targetLag = ((svgX - pad.left) / plotW) * activeMaxLag;
+          const targetLag = activeMinLag + ((svgX - pad.left) / plotW) * lagSpan;
           let best = visibleIndices[0] ?? 0;
           let bestDist = Infinity;
           for (const idx of visibleIndices) {
@@ -904,37 +1005,94 @@ export const AutocorrelationStemPlot: React.FC<AutocorrelationStemPlotProps> = (
           }
           setHoverIdx(best);
         }}
+        onClick={() => {
+          if (onSelectLag && hoverIdx !== null && lags[hoverIdx] !== undefined) {
+            onSelectLag(lags[hoverIdx]);
+          }
+        }}
         onMouseLeave={() => setHoverIdx(null)}
       >
-        {[-1, -0.5, 0, 0.5, 1].map((val) => {
+        {(isRawMode ? yTicks : [-1, -0.5, 0, 0.5, 1]).map((val, i) => {
           const y = toY(val);
           return (
-            <g key={val}>
+            <g key={i}>
               <line
                 x1={pad.left}
                 y1={y}
                 x2={width - pad.right}
                 y2={y}
-                stroke={val === 0 ? '#334155' : '#1E293B'}
+                stroke={Math.abs(val) < 1e-6 ? '#334155' : '#1E293B'}
                 strokeWidth={1}
               />
-              <text x={pad.left - 8} y={y + 3} textAnchor="end" className="fill-slate-400 text-[10px] font-mono tabular-nums">
-                {val.toFixed(1)}
+              <text
+                x={pad.left - 8}
+                y={y + 3}
+                textAnchor="end"
+                className="fill-slate-400 text-[10px] font-mono tabular-nums"
+              >
+                {isRawMode
+                  ? Math.abs(val) < 0.01 && val !== 0
+                    ? val.toExponential(1)
+                    : val.toFixed(3)
+                  : val.toFixed(1)}
               </text>
             </g>
           );
         })}
 
-        <line x1={pad.left} y1={posBoundY} x2={width - pad.right} y2={posBoundY} stroke="#F43F5E" strokeDasharray="4 4" strokeWidth={1.1} />
-        <line x1={pad.left} y1={negBoundY} x2={width - pad.right} y2={negBoundY} stroke="#F43F5E" strokeDasharray="4 4" strokeWidth={1.1} />
+        {isSymmetric && (
+          <line
+            x1={toX(0)}
+            y1={pad.top}
+            x2={toX(0)}
+            y2={pad.top + plotH}
+            stroke="#334155"
+            strokeDasharray="2 3"
+            strokeWidth={1}
+          />
+        )}
 
-        <path d={theoryPath} fill="none" stroke="#F59E0B" strokeWidth={1.7} strokeDasharray="5 3" />
+        {posBoundY >= pad.top && posBoundY <= pad.top + plotH && (
+          <line
+            x1={pad.left}
+            y1={posBoundY}
+            x2={width - pad.right}
+            y2={posBoundY}
+            stroke="#F43F5E"
+            strokeDasharray="4 4"
+            strokeWidth={1.1}
+          />
+        )}
+        {negBoundY >= pad.top && negBoundY <= pad.top + plotH && (
+          <line
+            x1={pad.left}
+            y1={negBoundY}
+            x2={width - pad.right}
+            y2={negBoundY}
+            stroke="#F43F5E"
+            strokeDasharray="4 4"
+            strokeWidth={1.1}
+          />
+        )}
+
+        {theoryPath && (
+          <path d={theoryPath} fill="none" stroke="#F59E0B" strokeWidth={1.7} strokeDasharray="5 3" />
+        )}
 
         {visibleIndices.map((idx) => {
           const lag = lags[idx];
-          const sx = pad.left + (lag / activeMaxLag) * plotW;
-          const sy = toY(normalized[idx]);
+          const sx = toX(lag);
+          const sy = toY(seriesValues[idx]);
           const isHov = hoverIdx === idx;
+          const isSelected = selectedLag !== null && lag === selectedLag;
+          const isPeak = highlightSet.has(lag);
+          const stroke = isHov
+            ? '#F8FAFC'
+            : isSelected
+              ? '#10B981'
+              : isPeak
+                ? '#F59E0B'
+                : '#06B6D4';
           return (
             <g key={lag}>
               <line
@@ -942,27 +1100,44 @@ export const AutocorrelationStemPlot: React.FC<AutocorrelationStemPlotProps> = (
                 y1={zeroY}
                 x2={sx}
                 y2={sy}
-                stroke={isHov ? '#F8FAFC' : '#06B6D4'}
-                strokeWidth={isHov ? 2.2 : 1.4}
-                strokeOpacity={isHov ? 1 : 0.85}
+                stroke={stroke}
+                strokeWidth={isHov || isSelected ? 2.2 : isPeak ? 1.8 : denseMode ? 1.0 : 1.4}
+                strokeOpacity={isHov || isSelected || isPeak ? 1 : denseMode ? 0.65 : 0.85}
               />
-              <circle cx={sx} cy={sy} r={isHov ? 4 : 2.5} fill={isHov ? '#F8FAFC' : '#06B6D4'} />
+              {(!denseMode || isHov || isSelected || isPeak) && (
+                <circle
+                  cx={sx}
+                  cy={sy}
+                  r={isHov || isSelected ? 4.2 : isPeak ? 3.5 : 2.4}
+                  fill={stroke}
+                />
+              )}
             </g>
           );
         })}
 
-        {[0, 0.25, 0.5, 0.75, 1].map((frac) => {
-          const lagVal = Math.round(frac * activeMaxLag);
-          const xPos = pad.left + frac * plotW;
+        {xTicks.map((lagVal, idx) => {
+          const xPos = pad.left + (idx / 4) * plotW;
           return (
-            <text key={frac} x={xPos} y={pad.top + plotH + 15} textAnchor="middle" className="fill-slate-400 text-[10px] font-mono tabular-nums">
+            <text
+              key={idx}
+              x={xPos}
+              y={pad.top + plotH + 15}
+              textAnchor="middle"
+              className="fill-slate-400 text-[10px] font-mono tabular-nums"
+            >
               {lagVal}
             </text>
           );
         })}
 
-        <text x={pad.left + plotW / 2} y={height - 6} textAnchor="middle" className="fill-slate-400 text-[11px]">
-          Lag k (samples)
+        <text
+          x={pad.left + plotW / 2}
+          y={height - 6}
+          textAnchor="middle"
+          className="fill-slate-400 text-[11px]"
+        >
+          {sampleRate ? `Lag k (samples · fs = ${sampleRate} Hz)` : 'Lag k (samples)'}
         </text>
         <text
           x={14}
@@ -971,15 +1146,28 @@ export const AutocorrelationStemPlot: React.FC<AutocorrelationStemPlotProps> = (
           transform={`rotate(-90 14 ${pad.top + plotH / 2})`}
           className="fill-slate-400 text-[11px]"
         >
-          Normalized ACF rho[k]
+          {isRawMode ? `Raw ACF (${rawUnitLabel})` : 'Normalized ACF rho[k]'}
         </text>
       </svg>
 
-      {hoverIdx !== null && lags[hoverIdx] !== undefined && (
+      {inspectedIdx >= 0 && lags[inspectedIdx] !== undefined && (
         <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono tabular-nums text-cyan-300 bg-[#080D18] border border-slate-800 rounded px-2.5 py-1">
-          <span>Lag k = {lags[hoverIdx]}</span>
-          <span>rho[k] = {normalized[hoverIdx].toFixed(4)}</span>
-          <span className="text-amber-300">a^k = {theoreticalNormalized[hoverIdx].toFixed(4)}</span>
+          <span>Lag k = {lags[inspectedIdx]}</span>
+          {sampleRate && (
+            <span>tau = {((lags[inspectedIdx] / sampleRate) * 1000).toFixed(2)} ms</span>
+          )}
+          {sampleRate && Math.abs(lags[inspectedIdx]) > 0 && (
+            <span className="text-emerald-300">
+              f = {(sampleRate / Math.abs(lags[inspectedIdx])).toFixed(1)} Hz
+            </span>
+          )}
+          <span>rho[k] = {normalized[inspectedIdx].toFixed(4)}</span>
+          {raw && <span>R[k] = {raw[inspectedIdx].toFixed(5)}</span>}
+          {!hideTheoryCurve && (
+            <span className="text-amber-300">
+              a^|k| = {theoreticalNormalized[inspectedIdx].toFixed(4)}
+            </span>
+          )}
           <span className="text-rose-300">95% = +/-{confidenceBound95.toFixed(4)}</span>
         </div>
       )}

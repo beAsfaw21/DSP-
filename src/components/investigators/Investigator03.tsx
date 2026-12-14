@@ -1,11 +1,34 @@
-import React, { useMemo } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { simulateMachineVibration, VibrationMode } from '../../applications/models';
 import { InvestigatorSpec } from '../../data/investigators';
-import { AcfNormalization, computeAutocorrelation, generateAR1Signal } from '../../dsp';
+import {
+  AcfNormalization,
+  AutocorrelationResult,
+  computeAutocorrelation,
+  generateAR1Signal,
+  lagToFrequencyHz,
+  lagToTimeMs,
+  NoiseDistribution,
+} from '../../dsp';
+import {
+  applyAudioNoise,
+  AudioAutocorrelationResult,
+  AudioBufferData,
+  AudioNoiseResult,
+  computeAudioAutocorrelation,
+  decimateWaveformPoints,
+  formatSnrDb,
+  generateSyntheticAudio,
+  MEDIA_LIMITS,
+  SyntheticAudioPreset,
+} from '../../dsp/multimedia';
+import { runAudioAutocorrelationAsync, runAudioNoiseAsync } from '../../dsp/multimediaClient';
 import { useExperimentState } from '../../hooks/useExperimentState';
-import { downloadBlob } from '../../utils/mediaBrowser';
+import { decodeUploadedAudioFile, downloadBlob, formatBytes } from '../../utils/mediaBrowser';
 import { ExperimentControlBar, PendingResultsBanner } from '../ExperimentControlBar';
 import { InvestigatorLayout, NumericalRow } from '../InvestigatorLayout';
+import { AudioPlayerBar, AudioTrackInput } from '../multimedia/AudioPlayerBar';
+import { MediaUploadDropzone } from '../multimedia/MediaUploadDropzone';
 import { AutocorrelationStemPlot, LineSeriesPlot } from '../plots/ScientificPlot';
 
 interface Props {
@@ -14,6 +37,11 @@ interface Props {
   onUpdateName: (name: string) => void;
   onOpenPresentation: () => void;
 }
+
+type ApplicationMode = 'vibration' | 'audio';
+type AudioSourceMode = SyntheticAudioPreset | 'uploaded';
+type AudioNoiseChoice = 'gaussian' | 'uniform' | 'correlated';
+type AudioAcfCompareMode = 'clean_vs_noisy' | 'white_vs_ar1' | 'dist' | 'realization';
 
 interface Inv3TheoryParams {
   corrA: number;
@@ -32,6 +60,38 @@ interface Inv3VibParams {
   vibCorrA: number;
 }
 
+interface Inv3AudioParams {
+  audioSourceMode: AudioSourceMode;
+  audioDurationSec: number;
+  compareMode: AudioAcfCompareMode;
+  noiseChoice: AudioNoiseChoice;
+  noiseStd: number;
+  noiseMean: number;
+  arCoef: number;
+  sampleCount: number;
+  maxLag: number;
+  normMode: AcfNormalization;
+  seedA: number;
+  seedB: number;
+  uploadVersion: number;
+}
+
+interface AudioAcfSimulationBundle {
+  params: Inv3AudioParams;
+  sourceLabel: string;
+  condA: AudioNoiseResult;
+  condB: AudioNoiseResult;
+  acfA: AudioAutocorrelationResult;
+  acfB: AudioAutocorrelationResult;
+  whiteNoiseAcf: AutocorrelationResult;
+  ar1NoiseAcf: AutocorrelationResult;
+  labelA: string;
+  labelB: string;
+}
+
+const DEFAULT_AUDIO_SAMPLE_RATE = 16000;
+const DEFAULT_AUDIO_DURATION_SEC = 1.5;
+
 const DEFAULT_INV3_THEORY: Inv3TheoryParams = {
   corrA: 0.8,
   thN: 1200,
@@ -49,25 +109,391 @@ const DEFAULT_INV3_VIB: Inv3VibParams = {
   vibCorrA: 0.45,
 };
 
+const DEFAULT_INV3_AUDIO: Inv3AudioParams = {
+  audioSourceMode: 'harmonic',
+  audioDurationSec: DEFAULT_AUDIO_DURATION_SEC,
+  compareMode: 'clean_vs_noisy',
+  noiseChoice: 'gaussian',
+  noiseStd: 0.14,
+  noiseMean: 0.0,
+  arCoef: 0.82,
+  sampleCount: Math.round(DEFAULT_AUDIO_SAMPLE_RATE * DEFAULT_AUDIO_DURATION_SEC),
+  maxLag: 240,
+  normMode: 'biased',
+  seedA: 601,
+  seedB: 702,
+  uploadVersion: 0,
+};
+
+function describeSourcePeriodicity(
+  mode: AudioSourceMode,
+  sampleRate: number,
+  sourceLabel: string,
+): { expectedFreqText: string; summary: string } {
+  if (mode === 'harmonic') {
+    return {
+      expectedFreqText: `220.0 Hz (~${(sampleRate / 220).toFixed(1)} samples)`,
+      summary: 'Periodic harmonic stack (220 Hz fundamental + 440/660 Hz harmonics).',
+    };
+  }
+  if (mode === 'speech_formant') {
+    return {
+      expectedFreqText: `140.0 Hz (~${(sampleRate / 140).toFixed(1)} samples)`,
+      summary: 'Speech-like voiced formant signal (140 Hz glottal pitch + 560/1400 Hz formants).',
+    };
+  }
+  if (mode === 'chirp') {
+    return {
+      expectedFreqText: 'Non-stationary sweep (180–1800 Hz)',
+      summary: 'Time-varying linear chirp; global autocorrelation smears period peaks across frequency.',
+    };
+  }
+  if (mode === 'nonperiodic_noise') {
+    return {
+      expectedFreqText: 'None (broadband nonperiodic)',
+      summary: 'Stochastic broadband burst without repeating fundamental period.',
+    };
+  }
+  return {
+    expectedFreqText: 'Unknown (uploaded audio)',
+    summary: `Uploaded mono recording (${sourceLabel}); pitch reliability depends on stationary voiced/tonal segments.`,
+  };
+}
+
 export const Investigator03: React.FC<Props> = ({
   spec,
   investigatorName,
   onUpdateName,
   onOpenPresentation,
 }) => {
+  const [appMode, setAppMode] = useState<ApplicationMode>('vibration');
+
   const thCtrl = useExperimentState<Inv3TheoryParams>(DEFAULT_INV3_THEORY, false);
   const vibCtrl = useExperimentState<Inv3VibParams>(DEFAULT_INV3_VIB, false);
+  const audioCtrl = useExperimentState<Inv3AudioParams>(DEFAULT_INV3_AUDIO, false);
 
   const thDraft = thCtrl.draft;
   const thExec = thCtrl.executed;
   const vibDraft = vibCtrl.draft;
   const vibExec = vibCtrl.executed;
+  const audioDraft = audioCtrl.draft;
+
+  // Audio upload & interactive inspection view controls
+  const [uploadedAudio, setUploadedAudio] = useState<AudioBufferData | null>(null);
+  const [uploadLoading, setUploadLoading] = useState(false);
+  const [uploadError, setUploadError] = useState<string | null>(null);
+  const [uploadNotice, setUploadNotice] = useState<string | null>(null);
+  const [audioWorkerError, setAudioWorkerError] = useState<string | null>(null);
+  const [waveformView, setWaveformView] = useState<'full' | 'zoom'>('full');
+  const [lagSymmetry, setLagSymmetry] = useState<'symmetric' | 'nonnegative'>('symmetric');
+  const [acfScaleMode, setAcfScaleMode] = useState<'normalized' | 'raw'>('normalized');
+  const [selectedLag, setSelectedLag] = useState<number | null>(null);
+
+  const resolveAudioSource = useCallback(
+    (params: Inv3AudioParams, uploadOverride?: AudioBufferData | null): AudioBufferData => {
+      const uploadBuf = uploadOverride !== undefined ? uploadOverride : uploadedAudio;
+      if (params.audioSourceMode === 'uploaded' && uploadBuf) {
+        return uploadBuf;
+      }
+      const preset: SyntheticAudioPreset =
+        params.audioSourceMode === 'uploaded' ? 'harmonic' : params.audioSourceMode;
+      return generateSyntheticAudio(
+        preset,
+        DEFAULT_AUDIO_SAMPLE_RATE,
+        params.audioDurationSec,
+        params.seedA,
+      );
+    },
+    [uploadedAudio],
+  );
+
+  const draftAudioSource = useMemo(
+    () => resolveAudioSource(audioDraft),
+    [audioDraft, resolveAudioSource],
+  );
+
+  const clampAudioSamples = (requested: number, sourceLen: number) =>
+    Math.max(
+      Math.min(512, sourceLen),
+      Math.min(requested, sourceLen, MEDIA_LIMITS.audio.maxSamples),
+    );
+
+  const draftEffectiveSamples = clampAudioSamples(
+    audioDraft.sampleCount,
+    draftAudioSource.samples.length,
+  );
+
+  // Build deterministic initial bundle so first paint is immediate & consistent
+  const [audioBundle, setAudioBundle] = useState<AudioAcfSimulationBundle>(() => {
+    const initialSource = generateSyntheticAudio(
+      'harmonic',
+      DEFAULT_AUDIO_SAMPLE_RATE,
+      DEFAULT_AUDIO_DURATION_SEC,
+      DEFAULT_INV3_AUDIO.seedA,
+    );
+    const condA = applyAudioNoise(initialSource, {
+      distribution: 'gaussian',
+      mean: 0,
+      noiseStd: 0,
+      correlated: false,
+      correlationA: DEFAULT_INV3_AUDIO.arCoef,
+      seed: DEFAULT_INV3_AUDIO.seedA,
+      maxSamples: initialSource.samples.length,
+    });
+    const condB = applyAudioNoise(initialSource, {
+      distribution: 'gaussian',
+      mean: DEFAULT_INV3_AUDIO.noiseMean,
+      noiseStd: DEFAULT_INV3_AUDIO.noiseStd,
+      correlated: false,
+      correlationA: DEFAULT_INV3_AUDIO.arCoef,
+      seed: DEFAULT_INV3_AUDIO.seedA,
+      maxSamples: initialSource.samples.length,
+    });
+    const acfA = computeAudioAutocorrelation(condA.noisySamples, condA.sampleRate, {
+      maxLag: DEFAULT_INV3_AUDIO.maxLag,
+      normalization: DEFAULT_INV3_AUDIO.normMode,
+    });
+    const acfB = computeAudioAutocorrelation(condB.noisySamples, condB.sampleRate, {
+      maxLag: DEFAULT_INV3_AUDIO.maxLag,
+      normalization: DEFAULT_INV3_AUDIO.normMode,
+    });
+    const whiteRef = generateAR1Signal({
+      length: condB.noiseOnly.length,
+      a: 0,
+      innovationVariance: Math.max(1e-4, DEFAULT_INV3_AUDIO.noiseStd ** 2),
+      seed: DEFAULT_INV3_AUDIO.seedA,
+      steadyStateInit: true,
+    });
+    const ar1Ref = generateAR1Signal({
+      length: condB.noiseOnly.length,
+      a: DEFAULT_INV3_AUDIO.arCoef,
+      innovationVariance: 1.0,
+      seed: DEFAULT_INV3_AUDIO.seedA,
+      steadyStateInit: true,
+    });
+    const refLag = Math.min(80, DEFAULT_INV3_AUDIO.maxLag);
+    return {
+      params: DEFAULT_INV3_AUDIO,
+      sourceLabel: initialSource.label,
+      condA,
+      condB,
+      acfA,
+      acfB,
+      whiteNoiseAcf: computeAutocorrelation(whiteRef, refLag, DEFAULT_INV3_AUDIO.normMode, 0),
+      ar1NoiseAcf: computeAutocorrelation(
+        ar1Ref,
+        refLag,
+        DEFAULT_INV3_AUDIO.normMode,
+        DEFAULT_INV3_AUDIO.arCoef,
+      ),
+      labelA: 'Cond A (Clean Original)',
+      labelB: 'Cond B (Gaussian sigma=0.14)',
+    };
+  });
+
+  const runSeqRef = useRef(0);
+
+  const executeAudioAcfSimulation = useCallback(
+    async (targetParams: Inv3AudioParams, uploadOverride?: AudioBufferData | null) => {
+      const reqId = ++runSeqRef.current;
+      const asyncToken = audioCtrl.beginAsyncRun();
+      setAudioWorkerError(null);
+
+      const source = resolveAudioSource(targetParams, uploadOverride);
+      const maxSamples = clampAudioSamples(targetParams.sampleCount, source.samples.length);
+      const effectiveMaxLag = Math.max(
+        20,
+        Math.min(targetParams.maxLag, Math.max(20, maxSamples - 2)),
+      );
+
+      let distA: NoiseDistribution =
+        targetParams.noiseChoice === 'uniform' ? 'uniform' : 'gaussian';
+      let distB: NoiseDistribution = distA;
+      let corrA = targetParams.noiseChoice === 'correlated';
+      let corrB = corrA;
+      let stdA = targetParams.noiseStd;
+      let stdB = targetParams.noiseStd;
+      let meanA = targetParams.noiseMean;
+      let meanB = targetParams.noiseMean;
+      let seedB = targetParams.seedA;
+      let labelA = '';
+      let labelB = '';
+
+      if (targetParams.compareMode === 'clean_vs_noisy') {
+        stdA = 0;
+        meanA = 0;
+        corrA = false;
+        labelA = 'Cond A (Clean Original)';
+        labelB =
+          targetParams.noiseChoice === 'correlated'
+            ? `Cond B (AR(1) a=${targetParams.arCoef.toFixed(2)}, sigma=${stdB.toFixed(2)})`
+            : `Cond B (${distB === 'gaussian' ? 'Gaussian' : 'Uniform'} sigma=${stdB.toFixed(2)})`;
+      } else if (targetParams.compareMode === 'white_vs_ar1') {
+        distA = targetParams.noiseChoice === 'uniform' ? 'uniform' : 'gaussian';
+        distB = distA;
+        corrA = false;
+        corrB = true;
+        labelA = `Cond A (White ${distA === 'gaussian' ? 'Gaussian' : 'Uniform'})`;
+        labelB = `Cond B (AR(1) a=${targetParams.arCoef.toFixed(2)})`;
+      } else if (targetParams.compareMode === 'dist') {
+        distA = targetParams.noiseChoice === 'uniform' ? 'uniform' : 'gaussian';
+        distB = distA === 'gaussian' ? 'uniform' : 'gaussian';
+        corrA = false;
+        corrB = false;
+        labelA = `Cond A (${distA === 'gaussian' ? 'Gaussian' : 'Uniform'})`;
+        labelB = `Cond B (${distB === 'gaussian' ? 'Gaussian' : 'Uniform'})`;
+      } else {
+        seedB = targetParams.seedB;
+        labelA = `Cond A (Seed ${targetParams.seedA})`;
+        labelB = `Cond B (Seed ${targetParams.seedB})`;
+      }
+
+      try {
+        const [condA, condB] = await Promise.all([
+          runAudioNoiseAsync(source, {
+            distribution: distA,
+            mean: meanA,
+            noiseStd: stdA,
+            correlated: corrA,
+            correlationA: targetParams.arCoef,
+            seed: targetParams.seedA,
+            maxSamples,
+          }),
+          runAudioNoiseAsync(source, {
+            distribution: distB,
+            mean: meanB,
+            noiseStd: stdB,
+            correlated: corrB,
+            correlationA: targetParams.arCoef,
+            seed: seedB,
+            maxSamples,
+          }),
+        ]);
+
+        const [acfA, acfB] = await Promise.all([
+          runAudioAutocorrelationAsync(condA.noisySamples, condA.sampleRate, {
+            maxLag: effectiveMaxLag,
+            normalization: targetParams.normMode,
+          }),
+          runAudioAutocorrelationAsync(condB.noisySamples, condB.sampleRate, {
+            maxLag: effectiveMaxLag,
+            normalization: targetParams.normMode,
+          }),
+        ]);
+
+        const refMaxLag = Math.min(80, effectiveMaxLag);
+        const whiteRef = generateAR1Signal({
+          length: maxSamples,
+          a: 0,
+          innovationVariance: Math.max(1e-4, targetParams.noiseStd * targetParams.noiseStd),
+          seed: targetParams.seedA,
+          steadyStateInit: true,
+        });
+        const ar1Ref = generateAR1Signal({
+          length: maxSamples,
+          a: targetParams.arCoef,
+          innovationVariance: 1.0,
+          seed: targetParams.seedA,
+          steadyStateInit: true,
+        });
+        const whiteNoiseAcf = computeAutocorrelation(whiteRef, refMaxLag, targetParams.normMode, 0);
+        const ar1NoiseAcf = computeAutocorrelation(
+          ar1Ref,
+          refMaxLag,
+          targetParams.normMode,
+          targetParams.arCoef,
+        );
+
+        if (runSeqRef.current !== reqId) return;
+
+        setAudioBundle({
+          params: targetParams,
+          sourceLabel: source.label,
+          condA,
+          condB,
+          acfA,
+          acfB,
+          whiteNoiseAcf,
+          ar1NoiseAcf,
+          labelA,
+          labelB,
+        });
+        const nextDefaultLag = acfA.pitch.fundamentalLag ?? acfB.pitch.fundamentalLag ?? null;
+        setSelectedLag(nextDefaultLag);
+        audioCtrl.finishAsyncRun(asyncToken, targetParams);
+      } catch (err) {
+        if (runSeqRef.current !== reqId) return;
+        audioCtrl.cancelAsyncRun();
+        setAudioWorkerError(
+          err instanceof Error ? err.message : 'Audio autocorrelation simulation failed.',
+        );
+      }
+    },
+    [audioCtrl, resolveAudioSource],
+  );
+
+  // When Auto-run is enabled on the Audio tab, execute automatically on draft change
+  useEffect(() => {
+    if (appMode !== 'audio' || !audioCtrl.autoRun) return;
+    if (audioCtrl.executed === audioCtrl.draft) return;
+    void executeAudioAcfSimulation(audioCtrl.draft);
+  }, [appMode, audioCtrl.autoRun, audioCtrl.draft, audioCtrl.executed, executeAudioAcfSimulation]);
+
+  const handleAudioFileSelected = async (file: File) => {
+    setUploadLoading(true);
+    setUploadError(null);
+    setUploadNotice(null);
+    try {
+      const { audio, notice } = await decodeUploadedAudioFile(file);
+      setUploadedAudio(audio);
+      const nextParams: Inv3AudioParams = {
+        ...audioDraft,
+        audioSourceMode: 'uploaded',
+        sampleCount: audio.samples.length,
+        uploadVersion: audioDraft.uploadVersion + 1,
+      };
+      audioCtrl.updateDraft(nextParams);
+      const summary = `Loaded "${file.name}" (${audio.durationSec.toFixed(2)}s · ${audio.sampleRate} Hz mono · ${formatBytes(file.size)}).`;
+      setUploadNotice(notice ? `${summary} ${notice}` : summary);
+      await executeAudioAcfSimulation(nextParams, audio);
+    } catch (err) {
+      setUploadError(
+        err instanceof Error ? err.message : 'Could not decode the selected audio file.',
+      );
+    } finally {
+      setUploadLoading(false);
+    }
+  };
+
+  const handleCancelOrRevertAudio = () => {
+    if (audioCtrl.status === 'running') {
+      runSeqRef.current += 1;
+      audioCtrl.cancelAsyncRun();
+    } else {
+      audioCtrl.cancelOrRevert();
+    }
+  };
+
+  const handleRestoreAudioDefaults = () => {
+    setUploadedAudio(null);
+    setUploadError(null);
+    setUploadNotice(null);
+    setAudioWorkerError(null);
+    setWaveformView('full');
+    setLagSymmetry('symmetric');
+    setAcfScaleMode('normalized');
+    setSelectedLag(null);
+    audioCtrl.restoreDefaults();
+    void executeAudioAcfSimulation(DEFAULT_INV3_AUDIO, null);
+  };
 
   const handleReset = () => {
     thCtrl.restoreDefaults();
     vibCtrl.restoreDefaults();
+    handleRestoreAudioDefaults();
   };
 
+  // Theoretical AR(1) vs White Noise computations (strictly from thExec)
   const theoretical = useMemo(() => {
     const white = generateAR1Signal({
       length: thExec.thN,
@@ -93,6 +519,7 @@ export const Investigator03: React.FC<Props> = ({
     return { white, correlated, whiteAcf, corrAcf };
   }, [thExec]);
 
+  // Machine Vibration computations (strictly from vibExec)
   const vibData = useMemo(() => {
     const fs = 600;
     const condA = simulateMachineVibration({
@@ -121,6 +548,49 @@ export const Investigator03: React.FC<Props> = ({
     });
     return { condA, condB };
   }, [vibExec, thExec.normMode]);
+
+  // Decimated audio waveforms from executed bundle
+  const audioWaveforms = useMemo(() => {
+    const fs = audioBundle.condA.sampleRate;
+    const zoomSamples = Math.min(audioBundle.condA.cleanSamples.length, Math.round(fs * 0.03));
+    const sliceLen =
+      waveformView === 'zoom' ? zoomSamples : audioBundle.condA.cleanSamples.length;
+    return {
+      cleanPts: decimateWaveformPoints(audioBundle.condA.cleanSamples.subarray(0, sliceLen), fs),
+      condAPts: decimateWaveformPoints(audioBundle.condA.noisySamples.subarray(0, sliceLen), fs),
+      condBPts: decimateWaveformPoints(audioBundle.condB.noisySamples.subarray(0, sliceLen), fs),
+    };
+  }, [audioBundle, waveformView]);
+
+  const audioTracks: AudioTrackInput[] = useMemo(
+    () => [
+      {
+        id: 'orig',
+        label: `Original (${audioBundle.sourceLabel})`,
+        samples: audioBundle.condA.cleanSamples,
+        sampleRate: audioBundle.condA.sampleRate,
+        filename: 'inv03_original_audio.wav',
+        accent: 'emerald',
+      },
+      {
+        id: 'condA',
+        label: audioBundle.labelA,
+        samples: audioBundle.condA.noisySamples,
+        sampleRate: audioBundle.condA.sampleRate,
+        filename: 'inv03_condition_a_audio.wav',
+        accent: 'cyan',
+      },
+      {
+        id: 'condB',
+        label: audioBundle.labelB,
+        samples: audioBundle.condB.noisySamples,
+        sampleRate: audioBundle.condB.sampleRate,
+        filename: 'inv03_condition_b_audio.wav',
+        accent: 'amber',
+      },
+    ],
+    [audioBundle],
+  );
 
   const handleExportTheoryJson = () => {
     downloadBlob(
@@ -180,7 +650,56 @@ export const Investigator03: React.FC<Props> = ({
     );
   };
 
-  const numericalRows: NumericalRow[] = [
+  const handleExportAudioAcfJson = () => {
+    const p = audioBundle.params;
+    downloadBlob(
+      'inv03_audio_autocorrelation_results.json',
+      new Blob(
+        [
+          JSON.stringify(
+            {
+              investigation: 'Investigator 03 — Audio Autocorrelation & Pitch Analysis',
+              runNumber: audioCtrl.runNumber,
+              source: {
+                label: audioBundle.sourceLabel,
+                sampleRateHz: audioBundle.acfA.sampleRate,
+                analyzedSamples: audioBundle.acfA.analyzedLength,
+                durationSec: audioBundle.acfA.durationSec,
+              },
+              parameters: p,
+              results: {
+                conditionA: {
+                  label: audioBundle.labelA,
+                  snrDb: audioBundle.condA.snrDb,
+                  r0Variance: audioBundle.acfA.acf.r0,
+                  lag1Correlation: audioBundle.acfA.acf.lag1Correlation,
+                  pitchEstimate: audioBundle.acfA.pitch,
+                },
+                conditionB: {
+                  label: audioBundle.labelB,
+                  snrDb: audioBundle.condB.snrDb,
+                  r0Variance: audioBundle.acfB.acf.r0,
+                  lag1Correlation: audioBundle.acfB.acf.lag1Correlation,
+                  pitchEstimate: audioBundle.acfB.pitch,
+                },
+                noiseComparison: {
+                  whiteLag1: audioBundle.whiteNoiseAcf.lag1Correlation,
+                  ar1Lag1: audioBundle.ar1NoiseAcf.lag1Correlation,
+                  confidenceBound95: audioBundle.acfA.acf.confidenceBound95,
+                },
+              },
+            },
+            null,
+            2,
+          ),
+        ],
+        { type: 'application/json' },
+      ),
+    );
+  };
+
+  // Numerical comparison rows strictly reading active tab's executed outputs
+  const vibNumericalRows: NumericalRow[] = [
     {
       metric: 'AR(1) Theoretical Lag-1 ACF (a)',
       theoretical: thExec.corrA.toFixed(3),
@@ -218,6 +737,76 @@ export const Investigator03: React.FC<Props> = ({
     },
   ];
 
+  const audioExec = audioBundle.params;
+  const sourcePeriodInfo = describeSourcePeriodicity(
+    audioExec.audioSourceMode,
+    audioBundle.acfA.sampleRate,
+    audioBundle.sourceLabel,
+  );
+
+  const audioNumericalRows: NumericalRow[] = [
+    {
+      metric: 'Zero-Lag Autocovariance R[0] (AC Power)',
+      theoretical: 'sigma_x^2',
+      conditionA: audioBundle.acfA.acf.r0.toFixed(5),
+      conditionB: audioBundle.acfB.acf.r0.toFixed(5),
+      unit: 'FS^2',
+    },
+    {
+      metric: 'Lag-1 Normalized ACF rho[1]',
+      theoretical: `${audioExec.normMode} (N=${audioBundle.acfA.analyzedLength})`,
+      conditionA: audioBundle.acfA.acf.lag1Correlation.toFixed(4),
+      conditionB: audioBundle.acfB.acf.lag1Correlation.toFixed(4),
+      unit: 'ratio',
+    },
+    {
+      metric: 'Estimated Fundamental Pitch (Hz)',
+      theoretical: sourcePeriodInfo.expectedFreqText,
+      conditionA: audioBundle.acfA.pitch.reliable
+        ? `${audioBundle.acfA.pitch.estimatedFreqHz!.toFixed(1)} Hz`
+        : 'Unreliable / None',
+      conditionB: audioBundle.acfB.pitch.reliable
+        ? `${audioBundle.acfB.pitch.estimatedFreqHz!.toFixed(1)} Hz`
+        : 'Unreliable / None',
+      unit: 'Hz',
+    },
+    {
+      metric: 'Fundamental Lag & Period',
+      theoretical: 'tau = k / fs',
+      conditionA:
+        audioBundle.acfA.pitch.fundamentalLag !== null
+          ? `k=${audioBundle.acfA.pitch.fundamentalLag} (${audioBundle.acfA.pitch.fundamentalPeriodMs!.toFixed(2)} ms)`
+          : '—',
+      conditionB:
+        audioBundle.acfB.pitch.fundamentalLag !== null
+          ? `k=${audioBundle.acfB.pitch.fundamentalLag} (${audioBundle.acfB.pitch.fundamentalPeriodMs!.toFixed(2)} ms)`
+          : '—',
+      unit: 'ms',
+    },
+    {
+      metric: 'Audio SNR (Signal / Added Noise)',
+      theoretical: formatSnrDb(audioBundle.condB.expectedSnrDb),
+      conditionA: formatSnrDb(audioBundle.condA.snrDb),
+      conditionB: formatSnrDb(audioBundle.condB.snrDb),
+      unit: 'dB',
+    },
+    {
+      metric: 'Noise Reference Lag-1 (White vs AR(1))',
+      theoretical: `0.000 vs ${audioExec.arCoef.toFixed(2)}`,
+      conditionA: `White: ${audioBundle.whiteNoiseAcf.lag1Correlation.toFixed(4)}`,
+      conditionB: `AR(1): ${audioBundle.ar1NoiseAcf.lag1Correlation.toFixed(4)}`,
+      unit: 'ratio',
+    },
+    {
+      metric: '95% White-Noise Confidence Bound',
+      theoretical: `+/- ${audioBundle.acfA.acf.confidenceBound95.toFixed(4)}`,
+      conditionA: `+/- ${audioBundle.acfA.acf.confidenceBound95.toFixed(4)}`,
+      conditionB: `+/- ${audioBundle.acfB.acf.confidenceBound95.toFixed(4)}`,
+      unit: 'ratio',
+    },
+  ];
+
+  // Theoretical workbench controls & plots (always preserved)
   const theoreticalControls = (
     <div className="space-y-4 text-xs">
       <div className="space-y-1">
@@ -347,6 +936,8 @@ export const Investigator03: React.FC<Props> = ({
           title={`Correlated AR(1) ACF (${thExec.normMode})`}
           lags={theoretical.corrAcf.lags}
           normalized={theoretical.corrAcf.normalized}
+          raw={theoretical.corrAcf.raw}
+          rawUnitLabel="var"
           theoreticalNormalized={theoretical.corrAcf.theoreticalNormalized}
           confidenceBound95={theoretical.corrAcf.confidenceBound95}
           testId="inv3-acf-ar1"
@@ -355,6 +946,8 @@ export const Investigator03: React.FC<Props> = ({
           title={`White Noise ACF (${thExec.normMode}, nonzero lag fluctuations)`}
           lags={theoretical.whiteAcf.lags}
           normalized={theoretical.whiteAcf.normalized}
+          raw={theoretical.whiteAcf.raw}
+          rawUnitLabel="var"
           theoreticalNormalized={theoretical.whiteAcf.theoreticalNormalized}
           confidenceBound95={theoretical.whiteAcf.confidenceBound95}
         />
@@ -362,7 +955,8 @@ export const Investigator03: React.FC<Props> = ({
     </div>
   );
 
-  const applicationControls = (
+  // Tab 1: Preserved Industrial Machine Vibration controls & plots
+  const vibApplicationControls = (
     <div className="space-y-4 text-xs">
       <div className="grid grid-cols-2 gap-2">
         <div className="space-y-1">
@@ -493,7 +1087,7 @@ export const Investigator03: React.FC<Props> = ({
     </div>
   );
 
-  const applicationPlots = (
+  const vibApplicationPlots = (
     <div className="space-y-4">
       <LineSeriesPlot
         title="Machine Vibration Waveform (fs = 600 Hz)"
@@ -525,6 +1119,9 @@ export const Investigator03: React.FC<Props> = ({
           title={`Scenario A (${vibExec.vibModeA}) ACF`}
           lags={vibData.condA.acf.lags}
           normalized={vibData.condA.acf.normalized}
+          raw={vibData.condA.acf.raw}
+          rawUnitLabel="(mm/s)^2"
+          sampleRate={600}
           theoreticalNormalized={vibData.condA.acf.theoreticalNormalized}
           confidenceBound95={vibData.condA.acf.confidenceBound95}
         />
@@ -532,12 +1129,667 @@ export const Investigator03: React.FC<Props> = ({
           title={`Scenario B (${vibExec.vibModeB}) ACF (Period ~ ${vibData.condB.expectedPeriodSamples.toFixed(1)} samples)`}
           lags={vibData.condB.acf.lags}
           normalized={vibData.condB.acf.normalized}
+          raw={vibData.condB.acf.raw}
+          rawUnitLabel="(mm/s)^2"
+          sampleRate={600}
           theoreticalNormalized={vibData.condB.acf.theoreticalNormalized}
           confidenceBound95={vibData.condB.acf.confidenceBound95}
         />
       </div>
     </div>
   );
+
+  // Tab 2: Audio Autocorrelation & Pitch Analysis controls & plots
+  const audioApplicationControls = (
+    <div className="space-y-4 text-xs">
+      <div className="space-y-1.5">
+        <label htmlFor="audio-acf-source-select" className="block text-slate-300 font-medium">
+          Audio Signal Source
+        </label>
+        <select
+          id="audio-acf-source-select"
+          value={audioDraft.audioSourceMode}
+          onChange={(e) => {
+            const nextSource = e.target.value as AudioSourceMode;
+            const nextLen =
+              nextSource === 'uploaded' && uploadedAudio
+                ? uploadedAudio.samples.length
+                : Math.round(DEFAULT_AUDIO_SAMPLE_RATE * audioDraft.audioDurationSec);
+            audioCtrl.updateDraft({ audioSourceMode: nextSource, sampleCount: nextLen });
+          }}
+          className="w-full bg-[#080D18] border border-slate-700 rounded px-2.5 py-1.5 text-slate-100"
+        >
+          <option value="harmonic">Synthetic Harmonic Stack (220 + 440 + 660 Hz)</option>
+          <option value="speech_formant">Speech-Like Formant Signal (140 Hz Pitch)</option>
+          <option value="chirp">Non-Stationary Linear Chirp (180–1800 Hz)</option>
+          <option value="nonperiodic_noise">Broadband Nonperiodic Noise Burst</option>
+          {uploadedAudio && (
+            <option value="uploaded">Uploaded: {uploadedAudio.label}</option>
+          )}
+        </select>
+      </div>
+
+      <MediaUploadDropzone
+        label="Upload Audio File (.wav, .mp3, .ogg, .m4a)"
+        accept=".wav,.mp3,.ogg,.m4a,.aac,.webm,audio/*"
+        hint="Max 20 MB · capped at 8s mono, max 24 kHz"
+        loading={uploadLoading}
+        error={uploadError}
+        notice={uploadNotice}
+        onFileSelected={handleAudioFileSelected}
+      />
+
+      <div className="space-y-1.5">
+        <label className="block text-slate-300 font-medium">Condition A vs B Comparison</label>
+        <div className="grid grid-cols-2 gap-1 bg-[#080D18] p-1 rounded-md border border-slate-800">
+          {(
+            [
+              { id: 'clean_vs_noisy', label: 'Clean vs Noisy' },
+              { id: 'white_vs_ar1', label: 'White vs AR(1)' },
+              { id: 'dist', label: 'Gauss vs Unif' },
+              { id: 'realization', label: 'Seed A vs B' },
+            ] as const
+          ).map((mode) => (
+            <button
+              key={mode.id}
+              type="button"
+              onClick={() => audioCtrl.updateDraft({ compareMode: mode.id })}
+              className={`py-1.5 px-2 rounded text-[11px] font-medium transition-colors whitespace-nowrap ${
+                audioDraft.compareMode === mode.id
+                  ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/40'
+                  : 'text-slate-400 hover:text-slate-200'
+              }`}
+            >
+              {mode.label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div className="space-y-1">
+        <label htmlFor="audio-acf-noise-choice" className="block text-slate-300">
+          Added Noise Model
+        </label>
+        <select
+          id="audio-acf-noise-choice"
+          value={audioDraft.noiseChoice}
+          onChange={(e) =>
+            audioCtrl.updateDraft({ noiseChoice: e.target.value as AudioNoiseChoice })
+          }
+          className="w-full bg-[#080D18] border border-slate-700 rounded px-2.5 py-1.5 text-slate-100"
+        >
+          <option value="gaussian">Independent Gaussian Noise</option>
+          <option value="uniform">Independent Uniform Noise</option>
+          <option value="correlated">Correlated AR(1) Noise</option>
+        </select>
+      </div>
+
+      <div className="space-y-1">
+        <div className="flex justify-between">
+          <label htmlFor="audio-acf-std" className="text-slate-300">
+            Noise Intensity (sigma)
+          </label>
+          <span className="font-mono tabular-nums text-cyan-300">
+            {audioDraft.noiseStd.toFixed(2)} FS
+          </span>
+        </div>
+        <input
+          id="audio-acf-std"
+          type="range"
+          min={0}
+          max={0.5}
+          step={0.02}
+          value={audioDraft.noiseStd}
+          onChange={(e) => audioCtrl.updateDraft({ noiseStd: Number(e.target.value) })}
+          className="w-full"
+        />
+      </div>
+
+      {(audioDraft.noiseChoice === 'correlated' || audioDraft.compareMode === 'white_vs_ar1') && (
+        <div className="space-y-1">
+          <div className="flex justify-between">
+            <label htmlFor="audio-acf-ar" className="text-slate-300">
+              AR(1) Noise Parameter (a)
+            </label>
+            <span className="font-mono tabular-nums text-amber-300">
+              {audioDraft.arCoef.toFixed(2)}
+            </span>
+          </div>
+          <input
+            id="audio-acf-ar"
+            type="range"
+            min={-0.95}
+            max={0.95}
+            step={0.05}
+            value={audioDraft.arCoef}
+            onChange={(e) => audioCtrl.updateDraft({ arCoef: Number(e.target.value) })}
+            className="w-full"
+          />
+        </div>
+      )}
+
+      <div className="space-y-1">
+        <div className="flex justify-between">
+          <label htmlFor="audio-acf-maxlag" className="text-slate-300">
+            Max Autocorrelation Lag (k_max)
+          </label>
+          <span className="font-mono tabular-nums text-cyan-300">
+            {audioDraft.maxLag} samples ({lagToTimeMs(audioDraft.maxLag, draftAudioSource.sampleRate).toFixed(1)} ms)
+          </span>
+        </div>
+        <input
+          id="audio-acf-maxlag"
+          type="range"
+          min={60}
+          max={480}
+          step={20}
+          value={audioDraft.maxLag}
+          onChange={(e) => audioCtrl.updateDraft({ maxLag: Number(e.target.value) })}
+          className="w-full"
+        />
+      </div>
+
+      <div className="space-y-1.5">
+        <label className="block text-slate-300 font-medium">ACF Estimator Normalization</label>
+        <div className="grid grid-cols-2 gap-1.5 bg-[#080D18] p-1 rounded-md border border-slate-800">
+          {(['biased', 'unbiased'] as const).map((m) => (
+            <button
+              key={m}
+              type="button"
+              onClick={() => audioCtrl.updateDraft({ normMode: m })}
+              className={`py-1.5 rounded text-xs font-medium capitalize transition-colors ${
+                audioDraft.normMode === m
+                  ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/40'
+                  : 'text-slate-400 hover:text-slate-200'
+              }`}
+            >
+              {m}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div className="space-y-1">
+        <div className="flex justify-between">
+          <label htmlFor="audio-acf-samples" className="text-slate-300">
+            Analyzed Sample Count (N)
+          </label>
+          <span className="font-mono tabular-nums text-cyan-300">
+            {draftEffectiveSamples.toLocaleString()}
+          </span>
+        </div>
+        <input
+          id="audio-acf-samples"
+          type="range"
+          min={Math.min(512, draftAudioSource.samples.length)}
+          max={Math.min(MEDIA_LIMITS.audio.maxSamples, draftAudioSource.samples.length)}
+          step={Math.max(128, Math.floor(draftAudioSource.samples.length / 20))}
+          value={draftEffectiveSamples}
+          onChange={(e) => audioCtrl.updateDraft({ sampleCount: Number(e.target.value) })}
+          className="w-full"
+        />
+      </div>
+
+      <div className="grid grid-cols-2 gap-2.5">
+        <div className="space-y-1">
+          <label htmlFor="audio-acf-seeda" className="block text-slate-300">
+            Seed A
+          </label>
+          <input
+            id="audio-acf-seeda"
+            type="number"
+            value={audioDraft.seedA}
+            onChange={(e) => audioCtrl.updateDraft({ seedA: Number(e.target.value) || 1 })}
+            className="w-full bg-[#080D18] border border-slate-700 rounded px-2.5 py-1.5 font-mono text-slate-100"
+          />
+        </div>
+        <div className="space-y-1">
+          <label htmlFor="audio-acf-seedb" className="block text-slate-300">
+            Seed B
+          </label>
+          <input
+            id="audio-acf-seedb"
+            type="number"
+            value={audioDraft.seedB}
+            onChange={(e) => audioCtrl.updateDraft({ seedB: Number(e.target.value) || 2 })}
+            className="w-full bg-[#080D18] border border-slate-700 rounded px-2.5 py-1.5 font-mono text-slate-100"
+          />
+        </div>
+      </div>
+
+      <ExperimentControlBar
+        status={audioCtrl.status}
+        runNumber={audioCtrl.runNumber}
+        isDirty={audioCtrl.isDirty}
+        autoRun={audioCtrl.autoRun}
+        onToggleAutoRun={audioCtrl.setAutoRun}
+        onRun={() => void executeAudioAcfSimulation(audioDraft)}
+        onCancel={handleCancelOrRevertAudio}
+        onRestoreDefaults={handleRestoreAudioDefaults}
+        onExportJson={handleExportAudioAcfJson}
+        canCancel={audioCtrl.status === 'running' || audioCtrl.isDirty}
+        runLabel="Run Audio ACF"
+      />
+
+      {audioWorkerError && (
+        <div
+          role="alert"
+          className="bg-rose-950/40 border border-rose-500/40 rounded px-3 py-2 text-xs text-rose-200"
+        >
+          {audioWorkerError}
+        </div>
+      )}
+    </div>
+  );
+
+  // Pick the primary ACF result to inspect peaks from (Cond A if clean/reliable, else Cond B)
+  const inspectedAcfBundle =
+    audioBundle.acfA.pitch.peaks.length > 0 ? audioBundle.acfA : audioBundle.acfB;
+  const inspectedPitch = inspectedAcfBundle.pitch;
+  const activeLagIdx =
+    selectedLag !== null
+      ? inspectedAcfBundle.acf.lags.indexOf(Math.abs(selectedLag))
+      : -1;
+  const activeLagFreq =
+    selectedLag !== null ? lagToFrequencyHz(selectedLag, inspectedAcfBundle.sampleRate) : null;
+
+  const audioApplicationPlots = (
+    <div className="space-y-4">
+      <AudioPlayerBar tracks={audioTracks} />
+
+      {/* Interactive Pitch & Peak Periodicity Workbench */}
+      <div
+        data-testid="inv3-pitch-inspector"
+        className="bg-[#080D18] border border-slate-800 rounded-lg p-3.5 space-y-3 text-xs"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h4 className="text-xs font-semibold text-slate-100">
+              Interactive Pitch &amp; Periodicity Peak Inspector
+            </h4>
+            <p className="text-[11px] text-slate-400">
+              Select a detected peak below or click any stem on the autocorrelation plots to convert lag{' '}
+              <span className="font-mono text-slate-200">k</span> to period{' '}
+              <span className="font-mono text-slate-200">tau = k / fs</span> and frequency{' '}
+              <span className="font-mono text-slate-200">f = fs / |k|</span>.
+            </p>
+          </div>
+          <span
+            className={`px-2 py-0.5 rounded font-mono text-[11px] border ${
+              inspectedPitch.reliable
+                ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300'
+                : 'border-amber-500/40 bg-amber-500/10 text-amber-300'
+            }`}
+          >
+            {inspectedPitch.reliable
+              ? `Estimated Pitch: ${inspectedPitch.estimatedFreqHz!.toFixed(1)} Hz`
+              : 'No Reliable Pitch'}
+          </span>
+        </div>
+
+        <p className="text-[11px] text-slate-300 leading-relaxed">{inspectedPitch.reason}</p>
+
+        {inspectedPitch.peaks.length > 0 && (
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="text-[11px] text-slate-400 mr-1">Detected Peaks:</span>
+            {inspectedPitch.peaks.map((pk) => {
+              const isSelected = selectedLag !== null && Math.abs(selectedLag) === pk.lag;
+              return (
+                <button
+                  key={pk.lag}
+                  type="button"
+                  onClick={() => setSelectedLag(pk.lag)}
+                  className={`px-2 py-1 rounded text-[11px] font-mono tabular-nums border transition-colors ${
+                    isSelected
+                      ? 'bg-emerald-500/20 text-emerald-200 border-emerald-500/50'
+                      : 'bg-[#0F1624] text-slate-300 border-slate-700 hover:border-cyan-500/50'
+                  }`}
+                >
+                  k={pk.lag} · {pk.timeMs.toFixed(2)} ms · {pk.frequencyHz.toFixed(1)} Hz (rho=
+                  {pk.normalizedAcf.toFixed(2)})
+                </button>
+              );
+            })}
+          </div>
+        )}
+
+        {selectedLag !== null && activeLagIdx >= 0 && (
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-2 border-t border-slate-800/80 font-mono tabular-nums">
+            <div className="bg-[#0F1624] rounded p-2">
+              <div className="text-[10px] text-slate-400">Selected Lag k</div>
+              <div className="text-xs text-cyan-300 font-semibold">{selectedLag} samples</div>
+            </div>
+            <div className="bg-[#0F1624] rounded p-2">
+              <div className="text-[10px] text-slate-400">Lag Time (tau = k/fs)</div>
+              <div className="text-xs text-slate-100 font-semibold">
+                {lagToTimeMs(selectedLag, inspectedAcfBundle.sampleRate).toFixed(3)} ms
+              </div>
+            </div>
+            <div className="bg-[#0F1624] rounded p-2">
+              <div className="text-[10px] text-slate-400">Implied Freq (fs / |k|)</div>
+              <div className="text-xs text-emerald-300 font-semibold">
+                {activeLagFreq !== null ? `${activeLagFreq.toFixed(2)} Hz` : 'DC / Inf'}
+              </div>
+            </div>
+            <div className="bg-[#0F1624] rounded p-2">
+              <div className="text-[10px] text-slate-400">Normalized / Raw</div>
+              <div className="text-xs text-amber-300 font-semibold">
+                {inspectedAcfBundle.acf.normalized[activeLagIdx].toFixed(3)} /{' '}
+                {inspectedAcfBundle.acf.raw[activeLagIdx].toFixed(4)}
+              </div>
+            </div>
+          </div>
+        )}
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-2 border-t border-slate-800/80 text-[11px] text-slate-400 leading-relaxed">
+          <div>
+            <strong className="text-slate-200">Autocorrelation vs. Cross-Correlation: </strong>
+            Autocorrelation <span className="font-mono text-slate-300">R_xx[k]</span> compares a signal
+            with its own shifted copy, producing even symmetry{' '}
+            <span className="font-mono text-slate-300">R_xx[-k] = R_xx[k]</span> and global peak at{' '}
+            <span className="font-mono text-slate-300">k = 0</span>. Cross-correlation{' '}
+            <span className="font-mono text-slate-300">R_xy[k]</span> compares two distinct signals{' '}
+            <span className="font-mono text-slate-300">x</span> and{' '}
+            <span className="font-mono text-slate-300">y</span>, is generally asymmetric, and peaks at
+            the inter-signal delay.
+          </div>
+          <div>
+            <strong className="text-slate-200">Pitch Limitations &amp; Finite-Sample Reality: </strong>
+            Broadband noise, non-stationary chirps, subharmonic multiples{' '}
+            <span className="font-mono text-slate-300">2T_0, 3T_0</span>, and short windows limit
+            pitch accuracy. Finite-sample white-noise ACF is never identically zero at every nonzero lag;
+            sample values fluctuate around <span className="font-mono text-slate-300">+/- 1.96/sqrt(N)</span>.
+          </div>
+        </div>
+      </div>
+
+      {/* Waveform View Switcher & Audio Waveforms */}
+      <div className="flex flex-wrap items-center justify-between gap-2 bg-[#080D18] border border-slate-800 rounded-lg px-3.5 py-2 text-xs">
+        <span className="text-slate-300 font-medium">
+          Audio Waveform Display ({audioWaveforms.cleanPts.length.toLocaleString()} plotted pts max 2,000)
+        </span>
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => setWaveformView('full')}
+            className={`px-2.5 py-1 rounded text-[11px] font-medium transition-colors ${
+              waveformView === 'full'
+                ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/40'
+                : 'text-slate-400 hover:text-slate-200'
+            }`}
+          >
+            Full Clip ({audioBundle.condA.durationSec.toFixed(2)}s)
+          </button>
+          <button
+            type="button"
+            onClick={() => setWaveformView('zoom')}
+            className={`px-2.5 py-1 rounded text-[11px] font-medium transition-colors ${
+              waveformView === 'zoom'
+                ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/40'
+                : 'text-slate-400 hover:text-slate-200'
+            }`}
+          >
+            Zoom First 30 ms
+          </button>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
+        <LineSeriesPlot
+          title={`Original Audio Waveform (${audioBundle.sourceLabel})`}
+          xLabel="Time (s)"
+          yLabel="Amplitude (FS)"
+          height={200}
+          series={[
+            {
+              id: 'orig',
+              label: 'Original Signal',
+              color: '#10B981',
+              points: audioWaveforms.cleanPts,
+            },
+          ]}
+          testId="inv3-audio-clean-waveform"
+        />
+        <LineSeriesPlot
+          title="Processed Audio Waveforms (Condition A vs. Condition B)"
+          xLabel="Time (s)"
+          yLabel="Amplitude (FS)"
+          height={200}
+          series={[
+            {
+              id: 'procA',
+              label: `${audioBundle.labelA} (SNR ${formatSnrDb(audioBundle.condA.snrDb)} dB)`,
+              color: '#06B6D4',
+              points: audioWaveforms.condAPts,
+            },
+            {
+              id: 'procB',
+              label: `${audioBundle.labelB} (SNR ${formatSnrDb(audioBundle.condB.snrDb)} dB)`,
+              color: '#F59E0B',
+              dashed: waveformView === 'zoom',
+              points: audioWaveforms.condBPts,
+            },
+          ]}
+          testId="inv3-audio-processed-waveform"
+        />
+      </div>
+
+      {/* Autocorrelation Display Toolbar: Symmetric vs Positive Lags & Normalized vs Raw */}
+      <div className="flex flex-wrap items-center justify-between gap-2 bg-[#080D18] border border-slate-800 rounded-lg px-3.5 py-2 text-xs">
+        <span className="text-slate-300 font-medium">
+          Autocorrelation View ({audioExec.normMode} estimator ·{' '}
+          {lagSymmetry === 'symmetric' ? `-${audioBundle.acfA.maxLag}..+${audioBundle.acfA.maxLag}` : `0..+${audioBundle.acfA.maxLag}`}{' '}
+          lags)
+        </span>
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex items-center gap-1 bg-[#0F1624] p-0.5 rounded border border-slate-800">
+            <button
+              type="button"
+              onClick={() => setLagSymmetry('symmetric')}
+              className={`px-2 py-0.5 rounded text-[11px] font-medium ${
+                lagSymmetry === 'symmetric'
+                  ? 'bg-cyan-500/20 text-cyan-300'
+                  : 'text-slate-400 hover:text-slate-200'
+              }`}
+            >
+              Symmetric (-K..+K)
+            </button>
+            <button
+              type="button"
+              onClick={() => setLagSymmetry('nonnegative')}
+              className={`px-2 py-0.5 rounded text-[11px] font-medium ${
+                lagSymmetry === 'nonnegative'
+                  ? 'bg-cyan-500/20 text-cyan-300'
+                  : 'text-slate-400 hover:text-slate-200'
+              }`}
+            >
+              Nonnegative (0..+K)
+            </button>
+          </div>
+
+          <div className="flex items-center gap-1 bg-[#0F1624] p-0.5 rounded border border-slate-800">
+            <button
+              type="button"
+              onClick={() => setAcfScaleMode('normalized')}
+              className={`px-2 py-0.5 rounded text-[11px] font-medium ${
+                acfScaleMode === 'normalized'
+                  ? 'bg-cyan-500/20 text-cyan-300'
+                  : 'text-slate-400 hover:text-slate-200'
+              }`}
+            >
+              Normalized rho[k]
+            </button>
+            <button
+              type="button"
+              onClick={() => setAcfScaleMode('raw')}
+              className={`px-2 py-0.5 rounded text-[11px] font-medium ${
+                acfScaleMode === 'raw'
+                  ? 'bg-amber-500/20 text-amber-300'
+                  : 'text-slate-400 hover:text-slate-200'
+              }`}
+            >
+              Raw R_xx[k]
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
+        <AutocorrelationStemPlot
+          title={`${audioBundle.labelA} Autocorrelation`}
+          lags={
+            lagSymmetry === 'symmetric'
+              ? audioBundle.acfA.symmetric.lags
+              : audioBundle.acfA.acf.lags
+          }
+          normalized={
+            lagSymmetry === 'symmetric'
+              ? audioBundle.acfA.symmetric.normalized
+              : audioBundle.acfA.acf.normalized
+          }
+          raw={
+            lagSymmetry === 'symmetric'
+              ? audioBundle.acfA.symmetric.raw
+              : audioBundle.acfA.acf.raw
+          }
+          valueMode={acfScaleMode}
+          onValueModeChange={setAcfScaleMode}
+          rawUnitLabel="FS^2"
+          sampleRate={audioBundle.acfA.sampleRate}
+          selectedLag={selectedLag}
+          highlightLags={audioBundle.acfA.pitch.peaks.map((p) => p.lag)}
+          onSelectLag={(k) => setSelectedLag(k)}
+          hideTheoryCurve
+          theoreticalNormalized={
+            lagSymmetry === 'symmetric'
+              ? audioBundle.acfA.symmetric.theoreticalNormalized
+              : audioBundle.acfA.acf.theoreticalNormalized
+          }
+          confidenceBound95={audioBundle.acfA.acf.confidenceBound95}
+          testId="inv3-audio-acf-a"
+        />
+
+        <AutocorrelationStemPlot
+          title={`${audioBundle.labelB} Autocorrelation`}
+          lags={
+            lagSymmetry === 'symmetric'
+              ? audioBundle.acfB.symmetric.lags
+              : audioBundle.acfB.acf.lags
+          }
+          normalized={
+            lagSymmetry === 'symmetric'
+              ? audioBundle.acfB.symmetric.normalized
+              : audioBundle.acfB.acf.normalized
+          }
+          raw={
+            lagSymmetry === 'symmetric'
+              ? audioBundle.acfB.symmetric.raw
+              : audioBundle.acfB.acf.raw
+          }
+          valueMode={acfScaleMode}
+          onValueModeChange={setAcfScaleMode}
+          rawUnitLabel="FS^2"
+          sampleRate={audioBundle.acfB.sampleRate}
+          selectedLag={selectedLag}
+          highlightLags={audioBundle.acfB.pitch.peaks.map((p) => p.lag)}
+          onSelectLag={(k) => setSelectedLag(k)}
+          hideTheoryCurve
+          theoreticalNormalized={
+            lagSymmetry === 'symmetric'
+              ? audioBundle.acfB.symmetric.theoreticalNormalized
+              : audioBundle.acfB.acf.theoreticalNormalized
+          }
+          confidenceBound95={audioBundle.acfB.acf.confidenceBound95}
+          testId="inv3-audio-acf-b"
+        />
+      </div>
+
+      {/* White Noise vs AR(1) Isolated Noise Reference Comparison */}
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <AutocorrelationStemPlot
+          title={`White Noise Reference ACF (a = 0, N = ${audioBundle.acfA.analyzedLength.toLocaleString()})`}
+          lags={audioBundle.whiteNoiseAcf.lags}
+          normalized={audioBundle.whiteNoiseAcf.normalized}
+          raw={audioBundle.whiteNoiseAcf.raw}
+          rawUnitLabel="FS^2"
+          theoreticalNormalized={audioBundle.whiteNoiseAcf.theoreticalNormalized}
+          confidenceBound95={audioBundle.whiteNoiseAcf.confidenceBound95}
+          height={210}
+          testId="inv3-audio-white-ref"
+        />
+        <AutocorrelationStemPlot
+          title={`Correlated AR(1) Noise Reference ACF (a = ${audioExec.arCoef.toFixed(2)})`}
+          lags={audioBundle.ar1NoiseAcf.lags}
+          normalized={audioBundle.ar1NoiseAcf.normalized}
+          raw={audioBundle.ar1NoiseAcf.raw}
+          rawUnitLabel="FS^2"
+          theoreticalNormalized={audioBundle.ar1NoiseAcf.theoreticalNormalized}
+          confidenceBound95={audioBundle.ar1NoiseAcf.confidenceBound95}
+          height={210}
+          testId="inv3-audio-ar1-ref"
+        />
+      </div>
+    </div>
+  );
+
+  const switcherHeader = (
+    <div
+      role="tablist"
+      aria-label="Investigator 03 Real-World Engineering Applications"
+      className="flex flex-wrap items-center gap-2 bg-[#080D18] border border-slate-800 rounded-lg p-1.5"
+    >
+      <button
+        id="inv3-tab-vibration"
+        type="button"
+        role="tab"
+        aria-selected={appMode === 'vibration'}
+        onClick={() => setAppMode('vibration')}
+        className={`px-3.5 py-2 rounded-md text-xs font-semibold transition-colors whitespace-nowrap focus-visible:outline-2 focus-visible:outline-cyan-400 ${
+          appMode === 'vibration'
+            ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/40'
+            : 'text-slate-400 hover:text-slate-200'
+        }`}
+      >
+        1. Industrial Machine Vibration Analysis
+      </button>
+      <button
+        id="inv3-tab-audio"
+        type="button"
+        role="tab"
+        aria-selected={appMode === 'audio'}
+        onClick={() => setAppMode('audio')}
+        className={`px-3.5 py-2 rounded-md text-xs font-semibold transition-colors whitespace-nowrap focus-visible:outline-2 focus-visible:outline-cyan-400 ${
+          appMode === 'audio'
+            ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/40'
+            : 'text-slate-400 hover:text-slate-200'
+        }`}
+      >
+        2. Audio Autocorrelation &amp; Pitch Analysis
+      </button>
+      <span className="ml-auto text-[11px] text-slate-400 px-2 hidden sm:inline">
+        {appMode === 'vibration'
+          ? 'Rotating shaft periodicity & correlated vibration diagnostics'
+          : 'Audio playback, symmetric/raw ACF, white vs AR(1) & pitch period estimation'}
+      </span>
+    </div>
+  );
+
+  const activeApplicationBanner =
+    appMode === 'vibration'
+      ? vibCtrl.isDirty && (
+          <PendingResultsBanner
+            runNumber={vibCtrl.runNumber}
+            onRun={vibCtrl.runExperiment}
+            onRevert={vibCtrl.cancelOrRevert}
+          />
+        )
+      : audioCtrl.isDirty && (
+          <PendingResultsBanner
+            runNumber={audioCtrl.runNumber}
+            onRun={() => void executeAudioAcfSimulation(audioDraft)}
+            onRevert={handleCancelOrRevertAudio}
+          />
+        );
 
   return (
     <InvestigatorLayout
@@ -546,7 +1798,17 @@ export const Investigator03: React.FC<Props> = ({
       onUpdateName={onUpdateName}
       onOpenPresentation={onOpenPresentation}
       onReset={handleReset}
-      disclaimer="Autocorrelation reveals temporal dependence and periodic repetition periods in vibration signals, but autocorrelation alone does not diagnose specific mechanical faults without spectral and physical inspection."
+      applicationTitleOverride={
+        appMode === 'vibration'
+          ? spec.applicationTitle
+          : 'Audio Autocorrelation & Pitch Analysis Laboratory'
+      }
+      applicationHeaderSlot={switcherHeader}
+      disclaimer={
+        appMode === 'vibration'
+          ? 'Autocorrelation reveals temporal dependence and periodic repetition periods in vibration signals, but autocorrelation alone does not diagnose specific mechanical faults without spectral and physical inspection.'
+          : 'Autocorrelation reveals self-similarity across lag tau = k / fs, not inter-signal cross-correlation or fault cause. Pitch estimates are withheld whenever periodicity is weak, broadband, or non-stationary, and finite-sample white-noise lags fluctuate within +/- 1.96/sqrt(N) rather than vanishing identically.'
+      }
       theoreticalControls={theoreticalControls}
       theoreticalBanner={
         thCtrl.isDirty ? (
@@ -558,30 +1820,44 @@ export const Investigator03: React.FC<Props> = ({
         ) : undefined
       }
       theoreticalPlots={theoreticalPlots}
-      applicationControls={applicationControls}
-      applicationBanner={
-        vibCtrl.isDirty ? (
-          <PendingResultsBanner
-            runNumber={vibCtrl.runNumber}
-            onRun={vibCtrl.runExperiment}
-            onRevert={vibCtrl.cancelOrRevert}
-          />
-        ) : undefined
+      applicationControls={
+        appMode === 'vibration' ? vibApplicationControls : audioApplicationControls
       }
-      applicationPlots={applicationPlots}
-      numericalRows={numericalRows}
-      conditionALabel={`Scenario A (${vibExec.vibModeA})`}
-      conditionBLabel={`Scenario B (${vibExec.vibModeB})`}
-      comparisonAnalysis={{
-        whatChanged: `Scenario A simulates ${vibExec.vibModeA} machine vibration (RMS = ${vibData.condA.rmsVibration.toFixed(3)} mm/s) while Scenario B simulates ${vibExec.vibModeB} vibration at ${vibExec.rpm} RPM (${(vibExec.rpm / 60).toFixed(1)} Hz, RMS = ${vibData.condB.rmsVibration.toFixed(3)} mm/s).`,
-        whyItChanged:
-          'Random background correlation decays monotonically across lags, whereas periodic machine motion preserves phase-locked similarity every T = fs / f0 samples, producing recurring ACF peaks even amid noise.',
-        mathProperty:
-          'AR(1) autocorrelation decays exponentially as rho[k] = a^|k|, while additive periodic components contribute cosine terms cos(2*pi*f0*k/fs) that do not decay to zero at large lags.',
-        engineeringConclusion:
-          'Autocorrelation separates uncorrelated noise from persistent temporal memory and extracts hidden shaft repetition periods without requiring prior phase alignment.',
-      }}
-      interpretationText={`In the theoretical AR(1) simulation (a = ${thExec.corrA.toFixed(2)}), the estimated lag-1 autocorrelation is ${theoretical.corrAcf.lag1Correlation.toFixed(4)} (matching theoretical ${thExec.corrA.toFixed(2)}), whereas white noise (a = 0) yields lag-1 = ${theoretical.whiteAcf.lag1Correlation.toFixed(4)} inside the 95% confidence bound +/- ${theoretical.whiteAcf.confidenceBound95.toFixed(4)}. In the machine simulator at ${vibExec.rpm} RPM, periodic vibration produces repeating ACF peaks near multiples of ${vibData.condB.expectedPeriodSamples.toFixed(1)} samples.`}
+      applicationBanner={activeApplicationBanner || undefined}
+      applicationPlots={appMode === 'vibration' ? vibApplicationPlots : audioApplicationPlots}
+      numericalRows={appMode === 'vibration' ? vibNumericalRows : audioNumericalRows}
+      conditionALabel={
+        appMode === 'vibration' ? `Scenario A (${vibExec.vibModeA})` : audioBundle.labelA
+      }
+      conditionBLabel={
+        appMode === 'vibration' ? `Scenario B (${vibExec.vibModeB})` : audioBundle.labelB
+      }
+      comparisonAnalysis={
+        appMode === 'vibration'
+          ? {
+              whatChanged: `Scenario A simulates ${vibExec.vibModeA} machine vibration (RMS = ${vibData.condA.rmsVibration.toFixed(3)} mm/s) while Scenario B simulates ${vibExec.vibModeB} vibration at ${vibExec.rpm} RPM (${(vibExec.rpm / 60).toFixed(1)} Hz, RMS = ${vibData.condB.rmsVibration.toFixed(3)} mm/s).`,
+              whyItChanged:
+                'Random background correlation decays monotonically across lags, whereas periodic machine motion preserves phase-locked similarity every T = fs / f0 samples, producing recurring ACF peaks even amid noise.',
+              mathProperty:
+                'AR(1) autocorrelation decays exponentially as rho[k] = a^|k|, while additive periodic components contribute cosine terms cos(2*pi*f0*k/fs) that do not decay to zero at large lags.',
+              engineeringConclusion:
+                'Autocorrelation separates uncorrelated noise from persistent temporal memory and extracts hidden shaft repetition periods without requiring prior phase alignment.',
+            }
+          : {
+              whatChanged: `${audioBundle.labelA} (lag-1 rho[1] = ${audioBundle.acfA.acf.lag1Correlation.toFixed(3)}) vs ${audioBundle.labelB} (lag-1 rho[1] = ${audioBundle.acfB.acf.lag1Correlation.toFixed(3)}) on "${audioBundle.sourceLabel}" (${audioBundle.acfA.sampleRate} Hz, ${audioBundle.acfA.analyzedLength.toLocaleString()} samples).`,
+              whyItChanged:
+                'Additive white noise boosts zero-lag variance R[0] without adding periodic correlation at k >= 1, lowering normalized pitch peaks proportionally to SNR/(SNR+1), whereas AR(1) noise adds exponentially decaying correlation a^|k| across short lags.',
+              mathProperty:
+                'Normalized autocorrelation rho[k] = R[k] / R[0] satisfies rho[-k] = rho[k] and |rho[k]| <= 1, mapping periodic lag peaks k_p directly to fundamental period tau = k_p / fs and frequency f0 = fs / k_p.',
+              engineeringConclusion:
+                'Time-domain autocorrelation isolates periodic pitch structure in harmonic/voiced audio and distinguishes short-memory AR(1) noise from broadband stochastic waveforms.',
+            }
+      }
+      interpretationText={
+        appMode === 'vibration'
+          ? `In the theoretical AR(1) simulation (a = ${thExec.corrA.toFixed(2)}), the estimated lag-1 autocorrelation is ${theoretical.corrAcf.lag1Correlation.toFixed(4)} (matching theoretical ${thExec.corrA.toFixed(2)}), whereas white noise (a = 0) yields lag-1 = ${theoretical.whiteAcf.lag1Correlation.toFixed(4)} inside the 95% confidence bound +/- ${theoretical.whiteAcf.confidenceBound95.toFixed(4)}. In the machine simulator at ${vibExec.rpm} RPM, periodic vibration produces repeating ACF peaks near multiples of ${vibData.condB.expectedPeriodSamples.toFixed(1)} samples.`
+          : `${sourcePeriodInfo.summary} Under ${audioBundle.labelA}, ${audioBundle.acfA.pitch.reliable ? `fundamental periodicity appears at k = ${audioBundle.acfA.pitch.fundamentalLag} samples (${audioBundle.acfA.pitch.fundamentalPeriodMs!.toFixed(2)} ms -> ${audioBundle.acfA.pitch.estimatedFreqHz!.toFixed(1)} Hz)` : 'no reliable stationary pitch peak exceeded threshold'}. Under ${audioBundle.labelB} (SNR = ${formatSnrDb(audioBundle.condB.snrDb)} dB), ${audioBundle.acfB.pitch.reliable ? `periodicity remains detectable at ${audioBundle.acfB.pitch.estimatedFreqHz!.toFixed(1)} Hz (rho = ${audioBundle.acfB.pitch.peakNormalizedAcf!.toFixed(3)})` : 'broadband or correlated noise masked periodic peak structure'}.`
+      }
       directAnswerText={`The correlation parameter a directly governs how strongly past samples influence future samples: for x[n] = a*x[n-1] + w[n] (|a| < 1), normalized autocorrelation follows rho[k] = a^|k|. Larger |a| extends temporal memory across many lags (measured lag-1 = ${theoretical.corrAcf.lag1Correlation.toFixed(3)} at a = ${thExec.corrA.toFixed(2)}), positive a creates smooth slow trends, negative a creates alternating oscillations, and a = 0 reduces to white noise whose finite-sample lags fluctuate within +/- 1.96/sqrt(N).`}
     />
   );

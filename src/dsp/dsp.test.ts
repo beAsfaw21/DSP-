@@ -5,12 +5,16 @@ import {
   computeNormalizedHistogram,
   computeSampleSizeConvergence,
   computeStatistics,
+  computeSymmetricAutocorrelation,
   computeWelchPsd,
   generateAR1Signal,
   generateRandomSignal,
+  lagToFrequencyHz,
+  lagToTimeMs,
   qFunction,
   runDigitalCommSimulation,
   theoreticalBerAwgn,
+  toSymmetricAutocorrelation,
 } from './index';
 
 test('seeded signal generation is bit-reproducible and distinct across seeds', () => {
@@ -105,3 +109,35 @@ test('BPSK and QPSK communication simulations match theoretical AWGN BER curves'
   });
   assert.ok(qpskHighSnr.empiricalBer < 0.001, `Expected near-zero BER at 12 dB, got ${qpskHighSnr.empiricalBer}`);
 });
+
+test('symmetric two-sided ACF preserves even symmetry, biased vs unbiased normalization, negative AR(1), and lag conversions', () => {
+  const arNeg = generateAR1Signal({ length: 4000, a: -0.75, innovationVariance: 1, seed: 88, steadyStateInit: true });
+  const biased = computeAutocorrelation(arNeg, 12, 'biased', -0.75);
+  const unbiased = computeAutocorrelation(arNeg, 12, 'unbiased', -0.75);
+
+  assert.equal(biased.normalized[0], 1);
+  assert.equal(unbiased.normalized[0], 1);
+  assert.ok(biased.normalized[1] < -0.65 && biased.normalized[1] > -0.85);
+  assert.ok(biased.normalized[2] > 0.45 && biased.normalized[2] < 0.7);
+  // Biased R^(b)[k] = ((N - k)/N) * R^(u)[k]
+  assert.ok(Math.abs(biased.raw[5] - unbiased.raw[5] * ((4000 - 5) / 4000)) < 1e-12);
+
+  const sym = toSymmetricAutocorrelation(biased);
+  assert.equal(sym.lags.length, 25);
+  assert.equal(sym.zeroLagIndex, 12);
+  assert.equal(sym.lags[sym.zeroLagIndex], 0);
+  for (let k = 1; k <= 12; k++) {
+    assert.equal(sym.lags[sym.zeroLagIndex - k], -k);
+    assert.equal(sym.lags[sym.zeroLagIndex + k], k);
+    assert.equal(sym.raw[sym.zeroLagIndex - k], sym.raw[sym.zeroLagIndex + k]);
+    assert.equal(sym.normalized[sym.zeroLagIndex - k], sym.normalized[sym.zeroLagIndex + k]);
+  }
+
+  const directSym = computeSymmetricAutocorrelation(arNeg, 12, 'biased', -0.75);
+  assert.deepEqual(directSym, sym);
+
+  assert.ok(Math.abs(lagToTimeMs(80, 16000) - 5) < 1e-12);
+  assert.equal(lagToFrequencyHz(0, 16000), null);
+  assert.ok(Math.abs((lagToFrequencyHz(73, 16000) ?? 0) - 16000 / 73) < 1e-9);
+});
+

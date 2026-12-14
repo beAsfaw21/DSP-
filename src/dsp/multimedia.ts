@@ -1,3 +1,12 @@
+import {
+  AcfNormalization,
+  AutocorrelationResult,
+  computeAutocorrelation,
+  lagToFrequencyHz,
+  lagToTimeMs,
+  SymmetricAutocorrelationResult,
+  toSymmetricAutocorrelation,
+} from './autocorrelation';
 import { qFunction, SeededRNG, uniformBoundsFromMoments } from './prng';
 import { fftRadix2 } from './psd';
 import { computeNormalizedHistogram, computeStatistics, HistogramBin, PdfCurvePoint, StatisticalSummary } from './statistics';
@@ -420,6 +429,227 @@ export function computeSpectrogram(
     magnitudesDb,
     minDb: Number.isFinite(minDb) ? minDb : -120,
     maxDb: Number.isFinite(maxDb) ? maxDb : 0,
+  };
+}
+
+export interface AudioAcfPeak {
+  lag: number;
+  timeMs: number;
+  frequencyHz: number;
+  normalizedAcf: number;
+  rawAcf: number;
+  prominence: number;
+}
+
+export interface PitchEstimateResult {
+  reliable: boolean;
+  reason: string;
+  fundamentalLag: number | null;
+  fundamentalPeriodMs: number | null;
+  estimatedFreqHz: number | null;
+  peakNormalizedAcf: number | null;
+  peaks: AudioAcfPeak[];
+  confidenceBound95: number;
+}
+
+export interface AudioAutocorrelationParams {
+  maxLag: number;
+  normalization: AcfNormalization;
+  theoreticalA?: number;
+  minPitchHz?: number;
+  maxPitchHz?: number;
+}
+
+export interface AudioAutocorrelationResult {
+  sampleRate: number;
+  analyzedLength: number;
+  durationSec: number;
+  maxLag: number;
+  normalization: AcfNormalization;
+  signalRms: number;
+  signalVariance: number;
+  acf: AutocorrelationResult;
+  symmetric: SymmetricAutocorrelationResult;
+  pitch: PitchEstimateResult;
+}
+
+/**
+ * Estimates periodicity and fundamental pitch from normalized autocorrelation peaks,
+ * refusing to force an estimate for silence, constant signals, insufficient samples,
+ * monotonic AR(1) decay, or broadband/non-stationary waveforms.
+ */
+export function estimatePitchFromAcf(
+  acf: AutocorrelationResult,
+  sampleRate: number,
+  analyzedLength: number,
+  signalVariance: number,
+  minPitchHz = 50,
+  maxPitchHz = 1200,
+): PitchEstimateResult {
+  const bound = acf.confidenceBound95;
+
+  if (analyzedLength < 64) {
+    return {
+      reliable: false,
+      reason: `Window too short (${analyzedLength} samples) for reliable pitch periodicity estimation.`,
+      fundamentalLag: null,
+      fundamentalPeriodMs: null,
+      estimatedFreqHz: null,
+      peakNormalizedAcf: null,
+      peaks: [],
+      confidenceBound95: bound,
+    };
+  }
+
+  if (signalVariance <= 1e-12) {
+    return {
+      reliable: false,
+      reason: 'Signal is silent or constant (zero AC variance); periodicity and pitch are undefined.',
+      fundamentalLag: null,
+      fundamentalPeriodMs: null,
+      estimatedFreqHz: null,
+      peakNormalizedAcf: null,
+      peaks: [],
+      confidenceBound95: bound,
+    };
+  }
+
+  const maxAvailLag = acf.lags[acf.lags.length - 1] ?? 0;
+  const minLag = Math.max(2, Math.floor(sampleRate / Math.max(100, maxPitchHz)));
+  const maxSearchLag = Math.min(maxAvailLag - 1, Math.ceil(sampleRate / Math.max(20, minPitchHz)));
+
+  if (maxSearchLag <= minLag + 1) {
+    return {
+      reliable: false,
+      reason: `Max lag (${maxAvailLag} samples = ${lagToTimeMs(maxAvailLag, sampleRate).toFixed(2)} ms) is too short to resolve ${minPitchHz}–${maxPitchHz} Hz periodicity.`,
+      fundamentalLag: null,
+      fundamentalPeriodMs: null,
+      estimatedFreqHz: null,
+      peakNormalizedAcf: null,
+      peaks: [],
+      confidenceBound95: bound,
+    };
+  }
+
+  const minStrength = Math.max(0.25, bound * 3);
+  const minProminence = 0.15;
+
+  let runningMin = 1.0;
+  for (let k = 1; k < minLag; k++) {
+    runningMin = Math.min(runningMin, acf.normalized[k]);
+  }
+
+  const candidates: AudioAcfPeak[] = [];
+  for (let k = minLag; k <= maxSearchLag; k++) {
+    const cur = acf.normalized[k];
+    runningMin = Math.min(runningMin, cur);
+    const prev = acf.normalized[k - 1];
+    const next = acf.normalized[k + 1];
+    if (cur > prev && cur >= next) {
+      const prominence = cur - runningMin;
+      if (cur >= Math.max(0.12, bound * 2.5) && prominence >= minProminence) {
+        const freq = lagToFrequencyHz(k, sampleRate);
+        if (freq !== null) {
+          candidates.push({
+            lag: k,
+            timeMs: lagToTimeMs(k, sampleRate),
+            frequencyHz: freq,
+            normalizedAcf: cur,
+            rawAcf: acf.raw[k],
+            prominence,
+          });
+        }
+      }
+      runningMin = cur;
+    }
+  }
+
+  const sortedByStrength = [...candidates].sort((a, b) => b.normalizedAcf - a.normalizedAcf);
+  const strongest = sortedByStrength[0] ?? null;
+
+  if (!strongest || strongest.normalizedAcf < minStrength) {
+    const maxNonZeroRho =
+      strongest?.normalizedAcf ??
+      Math.max(...acf.normalized.slice(minLag, maxSearchLag + 1).map((v) => v));
+    return {
+      reliable: false,
+      reason: `No dominant periodic peak exceeds reliability threshold (max rho = ${Number.isFinite(maxNonZeroRho) ? maxNonZeroRho.toFixed(3) : '0.000'}, threshold = ${minStrength.toFixed(3)}); signal behaves as broadband, AR(1) monotonic, or non-stationary audio.`,
+      fundamentalLag: null,
+      fundamentalPeriodMs: null,
+      estimatedFreqHz: null,
+      peakNormalizedAcf: null,
+      peaks: sortedByStrength.slice(0, 6),
+      confidenceBound95: bound,
+    };
+  }
+
+  // Prefer the earliest lag peak achieving at least 85% of the strongest peak to avoid octave-doubling
+  const fundamentalCutoff = Math.max(minStrength, 0.85 * strongest.normalizedAcf);
+  const fundamentalPeak =
+    candidates.find((p) => p.normalizedAcf >= fundamentalCutoff) ?? strongest;
+
+  // Keep up to 6 peaks sorted by lag so harmonics T0, 2*T0, 3*T0 appear cleanly for inspection
+  const peaks = [...candidates]
+    .sort((a, b) => b.normalizedAcf - a.normalizedAcf)
+    .slice(0, 6)
+    .sort((a, b) => a.lag - b.lag);
+
+  return {
+    reliable: true,
+    reason: `Detected periodic repetition at lag k = ${fundamentalPeak.lag} samples (${fundamentalPeak.timeMs.toFixed(2)} ms -> ${fundamentalPeak.frequencyHz.toFixed(1)} Hz, rho = ${fundamentalPeak.normalizedAcf.toFixed(3)}).`,
+    fundamentalLag: fundamentalPeak.lag,
+    fundamentalPeriodMs: fundamentalPeak.timeMs,
+    estimatedFreqHz: fundamentalPeak.frequencyHz,
+    peakNormalizedAcf: fundamentalPeak.normalizedAcf,
+    peaks,
+    confidenceBound95: bound,
+  };
+}
+
+/**
+ * Computes non-negative & symmetric two-sided autocorrelation and pitch periodicity metrics
+ * for an immutable mono audio sample buffer.
+ */
+export function computeAudioAutocorrelation(
+  samples: ArrayLike<number>,
+  sampleRate: number,
+  params: AudioAutocorrelationParams,
+): AudioAutocorrelationResult {
+  const n = samples.length;
+  const maxLag = Math.max(1, Math.min(Math.round(params.maxLag), Math.max(1, n - 1)));
+  const acf = computeAutocorrelation(
+    samples,
+    maxLag,
+    params.normalization,
+    params.theoreticalA ?? 0,
+  );
+  const symmetric = toSymmetricAutocorrelation(acf);
+
+  let sqSum = 0;
+  for (let i = 0; i < n; i++) sqSum += samples[i] * samples[i];
+  const signalRms = n > 0 ? Math.sqrt(sqSum / n) : 0;
+  const signalVariance = acf.r0;
+
+  const pitch = estimatePitchFromAcf(
+    acf,
+    sampleRate,
+    n,
+    signalVariance,
+    params.minPitchHz ?? 50,
+    params.maxPitchHz ?? 1200,
+  );
+
+  return {
+    sampleRate,
+    analyzedLength: n,
+    durationSec: sampleRate > 0 ? n / sampleRate : 0,
+    maxLag: acf.lags[acf.lags.length - 1] ?? 0,
+    normalization: params.normalization,
+    signalRms,
+    signalVariance,
+    acf,
+    symmetric,
+    pitch,
   };
 }
 
