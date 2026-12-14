@@ -4,6 +4,7 @@ import { InvestigatorSpec } from '../../data/investigators';
 import {
   AcfNormalization,
   AutocorrelationResult,
+  compareAcfEstimators,
   computeAutocorrelation,
   generateAR1Signal,
   lagToFrequencyHz,
@@ -36,6 +37,7 @@ import { InvestigatorLayout, NumericalRow } from '../InvestigatorLayout';
 import { AudioPlayerBar, AudioTrackInput } from '../multimedia/AudioPlayerBar';
 import { MediaUploadDropzone } from '../multimedia/MediaUploadDropzone';
 import { AutocorrelationStemPlot, LineSeriesPlot } from '../plots/ScientificPlot';
+import { MachineVibrationRig } from '../workbenches/MachineVibrationRig';
 
 interface Props {
   spec: InvestigatorSpec;
@@ -552,8 +554,19 @@ export const Investigator03: React.FC<Props> = ({
       normalization: thExec.normMode,
       seed: 707,
     });
-    return { condA, condB };
+    const acfComparison = compareAcfEstimators(condB.waveform, 60, vibExec.vibCorrA);
+    return { condA, condB, acfComparison };
   }, [vibExec, thExec.normMode]);
+
+  const audioAcfComparison = useMemo(
+    () =>
+      compareAcfEstimators(
+        audioBundle.condB.noisySamples,
+        audioBundle.params.maxLag,
+        audioBundle.params.arCoef,
+      ),
+    [audioBundle],
+  );
 
   // Decimated audio waveforms from executed bundle
   const audioWaveforms = useMemo(() => {
@@ -1957,6 +1970,31 @@ export const Investigator03: React.FC<Props> = ({
         appMode === 'vibration' ? vibApplicationControls : audioApplicationControls
       }
       applicationBanner={activeApplicationBanner || undefined}
+      applicationWorkbench={
+        <MachineVibrationRig
+          mode={appMode}
+          rpm={vibExec.rpm}
+          vibModeA={vibExec.vibModeA}
+          vibModeB={vibExec.vibModeB}
+          rmsA={vibData.condA.rmsVibration}
+          rmsB={vibData.condB.rmsVibration}
+          periodicAmp={vibExec.periodicAmp}
+          bgNoiseStd={vibExec.bgNoiseStd}
+          vibCorrA={vibExec.vibCorrA}
+          expectedPeriodSamples={vibData.condB.expectedPeriodSamples}
+          fs={appMode === 'vibration' ? 600 : audioBundle.acfA.sampleRate}
+          acfComparison={
+            appMode === 'vibration' ? vibData.acfComparison : audioAcfComparison
+          }
+          audioSourceLabel={audioBundle.sourceLabel}
+          audioReliableA={audioBundle.acfA.pitch.reliable}
+          audioFreqA={audioBundle.acfA.pitch.estimatedFreqHz}
+          audioLagA={audioBundle.acfA.pitch.fundamentalLag}
+          audioReliableB={audioBundle.acfB.pitch.reliable}
+          audioFreqB={audioBundle.acfB.pitch.estimatedFreqHz}
+          audioLagB={audioBundle.acfB.pitch.fundamentalLag}
+        />
+      }
       applicationPlots={appMode === 'vibration' ? vibApplicationPlots : audioApplicationPlots}
       numericalRows={appMode === 'vibration' ? vibNumericalRows : audioNumericalRows}
       conditionALabel={

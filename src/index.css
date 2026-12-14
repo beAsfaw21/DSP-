@@ -10,7 +10,7 @@
 
   body {
     font-family: var(--font-sans);
-    background-color: #070b14;
+    background-color: #060a12;
     color: #f1f5f9;
     letter-spacing: 0.005em;
     line-height: 1.55;
@@ -41,6 +41,31 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* Precision instrument coordinate grid strictly for schematic viewports */
+.lab-grid-surface {
+  background-color: #070b14;
+  background-image:
+    linear-gradient(to right, rgba(148, 163, 184, 0.055) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(148, 163, 184, 0.055) 1px, transparent 1px);
+  background-size: 24px 24px;
+}
+
+/* Subtle oscilloscope / rotor motion for live coupled rigs */
+@keyframes rotor-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.animate-rotor {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: rotor-spin var(--rotor-period, 2s) linear infinite;
+}
+
 /* Custom scientific range slider styling */
 input[type="range"] {
   accent-color: #06b6d4;
@@ -49,6 +74,7 @@ input[type="range"] {
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
   }
 }

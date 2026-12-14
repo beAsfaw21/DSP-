@@ -36,6 +36,7 @@ import { AudioPlayerBar, AudioTrackInput } from '../multimedia/AudioPlayerBar';
 import { MediaUploadDropzone } from '../multimedia/MediaUploadDropzone';
 import { SpectrogramCanvas } from '../multimedia/SpectrogramCanvas';
 import { HistogramPdfPlot, LineSeriesPlot } from '../plots/ScientificPlot';
+import { SensorMeasurementBench } from '../workbenches/SensorMeasurementBench';
 
 interface Props {
   spec: InvestigatorSpec;
@@ -1830,6 +1831,35 @@ export const Investigator01: React.FC<Props> = ({
         appMode === 'medical' ? medicalApplicationControls : audioApplicationControls
       }
       applicationBanner={activeAppBanner || undefined}
+      applicationWorkbench={
+        <SensorMeasurementBench
+          mode={appMode}
+          noiseStd={appMode === 'medical' ? medExec.medNoiseStd : audioBundle.params.audioNoiseStd}
+          dcOffset={appMode === 'medical' ? medExec.medOffset : audioBundle.params.audioNoiseMean}
+          numSamples={appMode === 'medical' ? medExec.medSamples : audioBundle.condA.cleanSamples.length}
+          correlatedNoise={appMode === 'medical' ? medExec.medCorrelated : audioBundle.corrB}
+          correlationA={appMode === 'medical' ? 0.78 : audioBundle.params.audioArCoef}
+          distALabel={appMode === 'medical' ? medicalData.labelA : audioBundle.labelA}
+          distBLabel={appMode === 'medical' ? medicalData.labelB : audioBundle.labelB}
+          peakAbsA={
+            appMode === 'medical'
+              ? Math.max(Math.abs(medicalData.condA.noiseStats.min), Math.abs(medicalData.condA.noiseStats.max))
+              : Math.max(Math.abs(audioBundle.condA.noiseStats.min), Math.abs(audioBundle.condA.noiseStats.max))
+          }
+          peakAbsB={
+            appMode === 'medical'
+              ? Math.max(Math.abs(medicalData.condB.noiseStats.min), Math.abs(medicalData.condB.noiseStats.max))
+              : Math.max(Math.abs(audioBundle.condB.noiseStats.min), Math.abs(audioBundle.condB.noiseStats.max))
+          }
+          snrA={appMode === 'medical' ? medicalData.condA.snrDb : audioBundle.condA.snrDb}
+          snrB={appMode === 'medical' ? medicalData.condB.snrDb : audioBundle.condB.snrDb}
+          rmseA={appMode === 'medical' ? medicalData.condA.rmse : undefined}
+          rmseB={appMode === 'medical' ? medicalData.condB.rmse : undefined}
+          interRunRms={appMode === 'medical' ? medicalData.interRunRms : undefined}
+          unitLabel={appMode === 'medical' ? 'mV' : 'FS'}
+          sourceName={appMode === 'medical' ? 'Synthetic Test Waveform (100 Hz)' : audioBundle.sourceLabel}
+        />
+      }
       applicationPlots={
         appMode === 'medical' ? medicalApplicationPlots : audioApplicationPlots
       }

@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { InterferenceMode, simulateWirelessInterference } from '../../applications/models';
 import { InvestigatorSpec } from '../../data/investigators';
 import {
+  compareSpectralMethods,
   computeAmplitudeSpectrum,
   computeBandPower,
   computeStatistics,
@@ -36,6 +37,7 @@ import { AudioPlayerBar, AudioTrackInput } from '../multimedia/AudioPlayerBar';
 import { MediaUploadDropzone } from '../multimedia/MediaUploadDropzone';
 import { SpectrogramCanvas } from '../multimedia/SpectrogramCanvas';
 import { LineSeriesPlot } from '../plots/ScientificPlot';
+import { WirelessSpectrumBench } from '../workbenches/WirelessSpectrumBench';
 
 interface Props {
   spec: InvestigatorSpec;
@@ -812,8 +814,28 @@ export const Investigator04: React.FC<Props> = ({
       overlapRatio: rxExec.rxOverlap,
     });
 
-    return { condA, condB };
+    const spectralComparison = compareSpectralMethods(
+      condB.signal,
+      rxExec.rxFs,
+      rxExec.rxNperseg,
+      rxExec.rxOverlap,
+      rxExec.rxWindow,
+    );
+
+    return { condA, condB, spectralComparison };
   }, [rxExec]);
+
+  const audioSpectralComparison = useMemo(
+    () =>
+      compareSpectralMethods(
+        audioBundle.noiseB.noisySamples,
+        audioBundle.noiseB.sampleRate,
+        audioBundle.freqB.welchPsd.nperseg,
+        audioBundle.freqB.welchPsd.overlapRatio,
+        audioBundle.freqB.welchPsd.windowType,
+      ),
+    [audioBundle],
+  );
 
   // Live band power & frequency cursor inspection on executed Wireless data
   const rxNyquist = rxExec.rxFs / 2;
@@ -2803,6 +2825,53 @@ export const Investigator04: React.FC<Props> = ({
         </div>
       }
       applicationBanner={activeApplicationBanner || undefined}
+      applicationWorkbench={
+        <WirelessSpectrumBench
+          mode={appMode}
+          fs={appMode === 'wireless' ? rxExec.rxFs : audioBundle.freqB.sampleRate}
+          nperseg={
+            appMode === 'wireless'
+              ? wirelessData.condB.welchPsd.nperseg
+              : audioBundle.freqB.welchPsd.nperseg
+          }
+          overlapRatio={
+            appMode === 'wireless'
+              ? wirelessData.condB.welchPsd.overlapRatio
+              : audioBundle.freqB.welchPsd.overlapRatio
+          }
+          windowType={
+            appMode === 'wireless'
+              ? wirelessData.condB.welchPsd.windowType
+              : audioBundle.freqB.welchPsd.windowType
+          }
+          spectralComparison={
+            appMode === 'wireless' ? wirelessData.spectralComparison : audioSpectralComparison
+          }
+          desiredPower={wirelessData.condB.desiredSignalPower}
+          noisePower={wirelessData.condB.noisePower}
+          interferencePower={wirelessData.condB.interferencePower}
+          sinrDb={wirelessData.condB.sinrDb}
+          snrDb={wirelessData.condB.snrDb}
+          peakFreqHz={
+            appMode === 'wireless'
+              ? wirelessData.condB.welchPsd.peakFreq
+              : audioBundle.freqB.welchPsd.peakFreq
+          }
+          peakPsdDb={
+            appMode === 'wireless'
+              ? wirelessData.condB.welchPsd.peakPsdDb
+              : audioBundle.freqB.welchPsd.peakPsdDb
+          }
+          condALabel={appMode === 'wireless' ? 'Cond A (Clean White)' : audioBundle.labelA}
+          condBLabel={
+            appMode === 'wireless'
+              ? `Cond B (${rxExec.noiseModeB} / ${rxExec.intModeB})`
+              : audioBundle.labelB
+          }
+          centroidA={audioBundle.freqA.spectralCentroidHz}
+          centroidB={audioBundle.freqB.spectralCentroidHz}
+        />
+      }
       applicationPlots={appMode === 'wireless' ? wirelessPlots : audioPlots}
       numericalRows={appMode === 'wireless' ? wirelessNumericalRows : audioNumericalRows}
       conditionALabel={

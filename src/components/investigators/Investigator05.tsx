@@ -48,6 +48,7 @@ import { ImageCanvasPair } from '../multimedia/ImageCanvasPair';
 import { MediaUploadDropzone } from '../multimedia/MediaUploadDropzone';
 import { VideoFrameComparer } from '../multimedia/VideoFrameComparer';
 import { ConstellationPlot, LineSeriesPlot } from '../plots/ScientificPlot';
+import { CommPipelineBench } from '../workbenches/CommPipelineBench';
 
 interface Props {
   spec: InvestigatorSpec;
@@ -2552,6 +2553,98 @@ export const Investigator05: React.FC<Props> = ({
             : videoApplicationControls
       }
       applicationBanner={activeMeta.appBanner}
+      applicationWorkbench={
+        <CommPipelineBench
+          mode={appMode}
+          modulationA={
+            appMode === 'comm'
+              ? commExec.modulationA
+              : appMode === 'image'
+                ? imageBundle.params.modulationA
+                : videoBundle.params.modulationA
+          }
+          modulationB={
+            appMode === 'comm'
+              ? commExec.modulationB
+              : appMode === 'image'
+                ? imageBundle.params.modulationB
+                : videoBundle.params.modulationB
+          }
+          snrA={
+            appMode === 'comm'
+              ? commExec.snrA
+              : appMode === 'image'
+                ? imageBundle.params.snrA
+                : videoBundle.params.snrA
+          }
+          snrB={
+            appMode === 'comm'
+              ? commExec.snrB
+              : appMode === 'image'
+                ? imageBundle.params.snrB
+                : videoBundle.params.snrB
+          }
+          noiseVarA={
+            appMode === 'comm'
+              ? commSim.condA.noiseVariancePerDim
+              : appMode === 'image'
+                ? imageBundle.resA.comm.noiseVariancePerDim
+                : 1 / (2 * Math.pow(10, videoBundle.params.snrA / 10))
+          }
+          noiseVarB={
+            appMode === 'comm'
+              ? commSim.condB.noiseVariancePerDim
+              : appMode === 'image'
+                ? imageBundle.resB.comm.noiseVariancePerDim
+                : 1 / (2 * Math.pow(10, videoBundle.params.snrB / 10))
+          }
+          evmPctA={
+            appMode === 'comm'
+              ? commSim.condA.constellationStats.rmsEvmPct
+              : appMode === 'image'
+                ? imageBundle.resA.comm.constellationStats.rmsEvmPct
+                : 100 / Math.sqrt(2 * Math.pow(10, videoBundle.params.snrA / 10))
+          }
+          evmPctB={
+            appMode === 'comm'
+              ? commSim.condB.constellationStats.rmsEvmPct
+              : appMode === 'image'
+                ? imageBundle.resB.comm.constellationStats.rmsEvmPct
+                : 100 / Math.sqrt(2 * Math.pow(10, videoBundle.params.snrB / 10))
+          }
+          berSummaryA={
+            appMode === 'comm'
+              ? formatObservedBer(commSim.condA.bitErrors, commSim.condA.numBits, commSim.condA.theoreticalBer)
+              : appMode === 'image'
+                ? formatObservedBer(imageBundle.resA.comm.bitErrors, imageBundle.resA.comm.totalBits, imageBundle.resA.comm.theoreticalBer)
+                : formatObservedBer(videoBundle.resA.totalBitErrors, videoBundle.resA.totalBits, videoBundle.resA.theoreticalBer)
+          }
+          berSummaryB={
+            appMode === 'comm'
+              ? formatObservedBer(commSim.condB.bitErrors, commSim.condB.numBits, commSim.condB.theoreticalBer)
+              : appMode === 'image'
+                ? formatObservedBer(imageBundle.resB.comm.bitErrors, imageBundle.resB.comm.totalBits, imageBundle.resB.comm.theoreticalBer)
+                : formatObservedBer(videoBundle.resB.totalBitErrors, videoBundle.resB.totalBits, videoBundle.resB.theoreticalBer)
+          }
+          txBitsSample={appMode === 'comm' ? commSim.condA.txBits : undefined}
+          rxBitsSampleA={appMode === 'comm' ? commSim.condA.rxBits : undefined}
+          rxBitsSampleB={appMode === 'comm' ? commSim.condB.rxBits : undefined}
+          mediaQualitySummaryA={
+            appMode === 'image'
+              ? `MSE=${imageBundle.resA.quality.mse.toFixed(1)} · PSNR=${formatPsnrDb(imageBundle.resA.quality.psnrDb)} dB · ${imageBundle.resA.corruptedPixels} px err`
+              : appMode === 'video'
+                ? `Mean PSNR=${formatPsnrDb(videoBundle.resA.meanPsnrDb)} dB (${videoBundle.resA.txFrames.length} frames)`
+                : undefined
+          }
+          mediaQualitySummaryB={
+            appMode === 'image'
+              ? `MSE=${imageBundle.resB.quality.mse.toFixed(1)} · PSNR=${formatPsnrDb(imageBundle.resB.quality.psnrDb)} dB · ${imageBundle.resB.corruptedPixels} px err`
+              : appMode === 'video'
+                ? `Mean PSNR=${formatPsnrDb(videoBundle.resB.meanPsnrDb)} dB (${videoBundle.resB.txFrames.length} frames)`
+                : undefined
+          }
+        />
+      }
       applicationPlots={
         appMode === 'comm'
           ? commApplicationPlots

@@ -203,3 +203,46 @@ export function computeSampleSizeConvergence(
     };
   });
 }
+
+export interface VarianceEstimatorComparison {
+  n: number;
+  sampleMean: number;
+  unbiasedVariance: number;
+  biasedVariance: number;
+  besselRatio: number;
+  relativeBiasPct: number;
+}
+
+/** Compares Bessel-corrected (N - 1) vs naive (N) variance estimators on the same sample vector. */
+export function compareVarianceEstimators(samples: ArrayLike<number>): VarianceEstimatorComparison {
+  const n = samples.length;
+  if (n === 0) {
+    return {
+      n: 0,
+      sampleMean: 0,
+      unbiasedVariance: 0,
+      biasedVariance: 0,
+      besselRatio: 1,
+      relativeBiasPct: 0,
+    };
+  }
+  let sum = 0;
+  for (let i = 0; i < n; i++) sum += samples[i];
+  const sampleMean = sum / n;
+  let m2 = 0;
+  for (let i = 0; i < n; i++) {
+    const d = samples[i] - sampleMean;
+    m2 += d * d;
+  }
+  const biasedVariance = m2 / n;
+  const unbiasedVariance = n > 1 ? m2 / (n - 1) : biasedVariance;
+  return {
+    n,
+    sampleMean,
+    unbiasedVariance,
+    biasedVariance,
+    besselRatio: n > 1 ? n / (n - 1) : 1,
+    relativeBiasPct: 100 / n,
+  };
+}
+

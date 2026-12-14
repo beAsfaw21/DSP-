@@ -41,20 +41,19 @@ export const OverviewDashboard: React.FC<NavProps> = ({
 
   return (
     <div className="space-y-8 pb-12">
-      {/* Hero Banner */}
-      <section className="bg-[#0F1624] border border-slate-800 rounded-lg p-6 lg:p-8 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-6">
+      {/* Hero Instrument Overview */}
+      <section className="lab-grid-surface border border-slate-800 rounded-lg p-6 lg:p-8 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-6">
         <div className="space-y-3 max-w-3xl">
           <div className="text-xs text-cyan-400 font-mono">
-            Digital Signal Processing & Stochastic Systems · Engineering Research Laboratory
+            Digital Signal Processing &amp; Stochastic Systems · Engineering Research Laboratory
           </div>
           <h1 className="text-2xl sm:text-4xl font-semibold tracking-tight text-slate-50">
             Random Signal Analysis Laboratory
           </h1>
           <p className="text-sm sm:text-base text-slate-300 leading-relaxed">
-            Interactive simulation and real-world applications of random signals across five
-            coordinated engineering investigations—connecting probability distributions, finite-sample
-            statistics, temporal autocorrelation, Welch power spectral density, and digital
-            communication reliability over AWGN channels.
+            Interactive engineering workbenches uniting deterministic seeded stochastic engines,
+            animated physical/system rigs, live spectral &amp; autocorrelation comparisons, and digital
+            communication links over AWGN channels.
           </p>
           <div className="flex flex-wrap items-center gap-3 pt-2">
             <button
@@ -62,8 +61,15 @@ export const OverviewDashboard: React.FC<NavProps> = ({
               onClick={() => onNavigate('inv01')}
               className="inline-flex items-center gap-2 px-4 py-2.5 text-xs font-semibold bg-cyan-400 text-slate-950 rounded-md hover:bg-cyan-300 transition-colors whitespace-nowrap shrink-0"
             >
-              Start Investigation 01
+              Open Investigation 01
               <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              onClick={() => onNavigate('comparison')}
+              className="inline-flex items-center gap-2 px-4 py-2.5 text-xs font-semibold bg-[#0B1220] text-cyan-200 border border-cyan-500/40 rounded-md hover:border-cyan-400 transition-colors whitespace-nowrap shrink-0"
+            >
+              Cross-Domain Synthesis Lab
             </button>
             <button
               type="button"
@@ -73,23 +79,19 @@ export const OverviewDashboard: React.FC<NavProps> = ({
               <Presentation className="w-3.5 h-3.5 text-cyan-400" aria-hidden="true" />
               Launch Group Presentation
             </button>
-            <button
-              type="button"
-              onClick={() => onNavigate('gallery')}
-              className="inline-flex items-center gap-2 px-4 py-2.5 text-xs font-medium text-slate-300 hover:text-white transition-colors whitespace-nowrap shrink-0"
-            >
-              Applications Gallery
-            </button>
           </div>
         </div>
 
-        {/* Progress Summary */}
-        <div className="border-t lg:border-t-0 lg:border-l border-slate-800 pt-5 lg:pt-0 lg:pl-6 min-w-[230px] space-y-3">
+        {/* Laboratory Progress & System Summary */}
+        <div className="bg-[#0B1220] border border-slate-800 rounded-lg p-5 min-w-[240px] space-y-3">
           <div className="text-xs font-semibold uppercase tracking-wider text-slate-400">
-            Laboratory Coverage
+            Session Coverage
           </div>
-          <div className="text-3xl font-mono font-bold tabular-nums text-slate-50">
-            {visitedCount} / 5
+          <div className="flex items-baseline gap-2">
+            <span className="text-3xl font-mono font-bold tabular-nums text-slate-50">
+              {visitedCount} / 5
+            </span>
+            <span className="text-xs font-mono text-slate-400">workbenches</span>
           </div>
           <div className="w-full h-1.5 bg-slate-800 rounded-full overflow-hidden">
             <div
@@ -97,20 +99,20 @@ export const OverviewDashboard: React.FC<NavProps> = ({
               style={{ width: `${(visitedCount / 5) * 100}%` }}
             />
           </div>
-          <p className="text-xs text-slate-400">
-            Investigations explored in current session. All math engines execute deterministically live.
+          <p className="text-xs text-slate-400 leading-relaxed">
+            Every plot, machine rig, spectrum analyzer, and link simulation executes live in-browser.
           </p>
         </div>
       </section>
 
-      {/* Five Investigator Cards */}
+      {/* Five Investigator Workbenches */}
       <section className="space-y-4">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <h2 className="text-lg font-semibold text-slate-100">
-            Five Coordinated Engineering Investigations
+            Five Interactive Engineering Workbenches
           </h2>
           <span className="text-xs text-slate-400">
-            Select any investigator to run theoretical simulations and real-world scenarios
+            Select any module to inspect live telemetry, physical/system rigs, and before/after trade-offs
           </span>
         </div>
 
@@ -121,12 +123,12 @@ export const OverviewDashboard: React.FC<NavProps> = ({
             return (
               <article
                 key={inv.id}
-                className="bg-[#0F1624] border border-slate-800 rounded-lg p-5 flex flex-col justify-between gap-4 hover:border-slate-700 transition-colors"
+                className="bg-[#0B1220] border border-slate-800 rounded-lg p-5 flex flex-col justify-between gap-4 hover:border-cyan-500/40 transition-colors"
               >
                 <div className="space-y-2.5">
                   <div className="flex items-center justify-between text-xs text-slate-400">
-                    <span>
-                      Inv {inv.number} · {name}
+                    <span className="font-mono text-cyan-400">
+                      Workbench {inv.number} · {name}
                     </span>
                     {visited && (
                       <span className="inline-flex items-center gap-1 text-emerald-400 font-medium">
@@ -138,12 +140,13 @@ export const OverviewDashboard: React.FC<NavProps> = ({
                   <h3 className="text-base font-semibold text-slate-100 leading-snug">
                     {inv.shortTitle}
                   </h3>
-                  <p className="text-xs text-cyan-300 leading-relaxed">
+                  <p className="text-xs text-cyan-200/90 leading-relaxed">
                     {inv.investigationQuestion}
                   </p>
-                  <p className="text-xs text-slate-400 leading-relaxed">
-                    Application: <span className="text-slate-200">{inv.applicationTitle}</span>
-                  </p>
+                  <div className="bg-[#070B14] border border-slate-800/90 rounded px-3 py-2 text-xs text-slate-300">
+                    <span className="text-slate-400">Engineering Rig: </span>
+                    <span className="text-slate-100 font-medium">{inv.applicationTitle}</span>
+                  </div>
                 </div>
 
                 <div className="pt-3 border-t border-slate-800 flex items-center justify-between">
@@ -152,10 +155,10 @@ export const OverviewDashboard: React.FC<NavProps> = ({
                     onClick={() => onNavigate(inv.id)}
                     className="inline-flex items-center gap-1.5 text-xs font-semibold text-cyan-400 hover:text-cyan-300 transition-colors"
                   >
-                    Open Workspace
+                    Launch Workbench
                     <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
                   </button>
-                  <span className="text-[11px] font-mono text-slate-500">18-Section Lab</span>
+                  <span className="text-xs font-mono text-slate-400">Cond A vs B</span>
                 </div>
               </article>
             );

@@ -3,6 +3,7 @@ import { Download } from 'lucide-react';
 import { simulateTemperatureMonitoring, TempRegime } from '../../applications/models';
 import { InvestigatorSpec } from '../../data/investigators';
 import {
+  compareVarianceEstimators,
   computeNormalizedHistogram,
   computeSampleSizeConvergence,
   computeStatistics,
@@ -37,6 +38,7 @@ import { InvestigatorLayout, NumericalRow } from '../InvestigatorLayout';
 import { ImageCanvasPair } from '../multimedia/ImageCanvasPair';
 import { MediaUploadDropzone } from '../multimedia/MediaUploadDropzone';
 import { HistogramPdfPlot, LineSeriesPlot } from '../plots/ScientificPlot';
+import { ProcessConvergenceBench } from '../workbenches/ProcessConvergenceBench';
 
 interface Props {
   spec: InvestigatorSpec;
@@ -503,7 +505,8 @@ export const Investigator02: React.FC<Props> = ({
       thExec.thSeed,
       [100, 1000, 10000],
     );
-    return { samples, stats, hist, convergence };
+    const besselCheck = compareVarianceEstimators(samples);
+    return { samples, stats, hist, convergence, besselCheck };
   }, [thExec]);
 
   // Temperature monitoring computations (strictly from tempExec)
@@ -1606,6 +1609,28 @@ export const Investigator02: React.FC<Props> = ({
         appMode === 'temperature' ? tempApplicationControls : imageApplicationControls
       }
       applicationBanner={activeAppBanner || undefined}
+      applicationWorkbench={
+        <ProcessConvergenceBench
+          mode={appMode}
+          convergence={theoretical.convergence}
+          besselCheck={theoretical.besselCheck}
+          nominalTempC={tempExec.nominalTempC}
+          alarmThresholdC={tempData.condA.alarmThresholdC}
+          meanA={tempData.condA.stats.sampleMean}
+          meanB={tempData.condB.stats.sampleMean}
+          exceedA={tempData.condA.exceedanceCount}
+          exceedB={tempData.condB.exceedanceCount}
+          condALabel={appMode === 'temperature' ? tempData.labelA : imgBundle.labelA}
+          condBLabel={appMode === 'temperature' ? tempData.labelB : imgBundle.labelB}
+          lumaMeanA={imgBundle.condA.noisyLumaStats.sampleMean}
+          lumaMeanB={imgBundle.condB.noisyLumaStats.sampleMean}
+          clippedA={imgBundle.condA.clippedChannelCount}
+          clippedB={imgBundle.condB.clippedChannelCount}
+          totalChannels={imgBundle.condA.totalChannels}
+          psnrA={formatPsnrDb(imgBundle.condA.quality.psnrDb)}
+          psnrB={formatPsnrDb(imgBundle.condB.quality.psnrDb)}
+        />
+      }
       applicationPlots={appMode === 'temperature' ? tempApplicationPlots : imageApplicationPlots}
       numericalRows={appMode === 'temperature' ? tempNumericalRows : imageNumericalRows}
       conditionALabel={appMode === 'temperature' ? tempData.labelA : imgBundle.labelA}

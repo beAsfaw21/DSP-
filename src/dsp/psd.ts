@@ -497,3 +497,96 @@ export function extractSpectralPeaks(
   }
   return picked;
 }
+
+export interface SpectralMethodComparison {
+  welchActive: WelchPsdResult;
+  singlePeriodogram: WelchPsdResult;
+  welchHann: WelchPsdResult;
+  welchRect: WelchPsdResult;
+  welchFloorRippleStdDb: number;
+  periodogramFloorRippleStdDb: number;
+  hannSidelobeFloorDb: number;
+  rectSidelobeFloorDb: number;
+  sidelobeSuppressionGainDb: number;
+}
+
+function computeFloorRippleStdDb(points: readonly PsdPoint[], peakFreq: number, df: number): number {
+  if (points.length < 6) return 0;
+  const bg = points.filter((p) => p.freq > 0 && Math.abs(p.freq - peakFreq) > Math.max(df * 4, 25));
+  const subset = bg.length >= 4 ? bg : points;
+  let mean = 0;
+  for (let i = 0; i < subset.length; i++) mean += subset[i].psdDb;
+  mean /= subset.length;
+  let m2 = 0;
+  for (let i = 0; i < subset.length; i++) {
+    const d = subset[i].psdDb - mean;
+    m2 += d * d;
+  }
+  return Math.sqrt(m2 / subset.length);
+}
+
+function medianSidelobeNearPeakDb(points: readonly PsdPoint[], peakFreq: number, df: number): number {
+  if (points.length < 8) return -180;
+  // Inspect spectral skirt 4..10 bins away from dominant peak to capture window leakage
+  const skirt = points.filter((p) => {
+    const distBins = Math.abs(p.freq - peakFreq) / Math.max(df, 1e-9);
+    return distBins >= 4 && distBins <= 10;
+  });
+  if (skirt.length === 0) return computeFloorRippleStdDb(points, peakFreq, df);
+  const vals = skirt.map((p) => p.psdDb).sort((a, b) => a - b);
+  return vals[Math.floor(vals.length / 2)];
+}
+
+/**
+ * Computes real computational alternatives on the exact same signal:
+ * 1) Active Welch PSD vs Single-Segment Unaveraged Periodogram (K=1)
+ * 2) Hann Window vs Rectangular Window spectral leakage & ENBW comparison
+ */
+export function compareSpectralMethods(
+  samples: ArrayLike<number>,
+  fs: number,
+  nperseg = 256,
+  overlapRatio = 0.5,
+  activeWindow: WindowType = 'hann',
+): SpectralMethodComparison {
+  const welchHann = computeWelchPsd(samples, fs, nperseg, overlapRatio, undefined, 'hann');
+  const welchRect = computeWelchPsd(samples, fs, nperseg, overlapRatio, undefined, 'rectangular');
+  const welchActive = activeWindow === 'hann' ? welchHann : welchRect;
+  const singleSegLen = Math.min(Math.max(16, samples.length), 2048);
+  const singlePeriodogram = computeWelchPsd(samples, fs, singleSegLen, 0, undefined, activeWindow);
+
+  const welchFloorRippleStdDb = computeFloorRippleStdDb(
+    welchActive.points,
+    welchActive.peakFreq,
+    welchActive.df,
+  );
+  const periodogramFloorRippleStdDb = computeFloorRippleStdDb(
+    singlePeriodogram.points,
+    singlePeriodogram.peakFreq,
+    singlePeriodogram.df,
+  );
+
+  const hannSidelobeFloorDb = medianSidelobeNearPeakDb(
+    welchHann.points,
+    welchHann.peakFreq,
+    welchHann.df,
+  );
+  const rectSidelobeFloorDb = medianSidelobeNearPeakDb(
+    welchRect.points,
+    welchRect.peakFreq,
+    welchRect.df,
+  );
+
+  return {
+    welchActive,
+    singlePeriodogram,
+    welchHann,
+    welchRect,
+    welchFloorRippleStdDb,
+    periodogramFloorRippleStdDb,
+    hannSidelobeFloorDb,
+    rectSidelobeFloorDb,
+    sidelobeSuppressionGainDb: rectSidelobeFloorDb - hannSidelobeFloorDb,
+  };
+}
+

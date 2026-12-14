@@ -160,3 +160,45 @@ export function lagToFrequencyHz(lagSamples: number, sampleRate: number): number
   if (absLag <= 0 || sampleRate <= 0) return null;
   return sampleRate / absLag;
 }
+
+export interface AcfEstimatorComparison {
+  biased: AutocorrelationResult;
+  unbiased: AutocorrelationResult;
+  tailLag: number;
+  biasedTailRms: number;
+  unbiasedTailRms: number;
+  tailAmplificationFactor: number;
+}
+
+/** Computes biased (1/N) and unbiased (1/(N-k)) ACF side-by-side on the exact same signal. */
+export function compareAcfEstimators(
+  samples: ArrayLike<number>,
+  maxLag: number,
+  theoreticalA = 0,
+): AcfEstimatorComparison {
+  const biased = computeAutocorrelation(samples, maxLag, 'biased', theoreticalA);
+  const unbiased = computeAutocorrelation(samples, maxLag, 'unbiased', theoreticalA);
+  const kEnd = biased.lags.length - 1;
+  const kStart = Math.max(1, Math.floor(kEnd * 0.65));
+  let sumB = 0;
+  let sumU = 0;
+  let count = 0;
+  for (let k = kStart; k <= kEnd; k++) {
+    const rb = biased.normalized[k] ?? 0;
+    const ru = unbiased.normalized[k] ?? 0;
+    sumB += rb * rb;
+    sumU += ru * ru;
+    count++;
+  }
+  const biasedTailRms = count > 0 ? Math.sqrt(sumB / count) : 0;
+  const unbiasedTailRms = count > 0 ? Math.sqrt(sumU / count) : 0;
+  return {
+    biased,
+    unbiased,
+    tailLag: kEnd,
+    biasedTailRms,
+    unbiasedTailRms,
+    tailAmplificationFactor: biasedTailRms > 1e-12 ? unbiasedTailRms / biasedTailRms : 1,
+  };
+}
+

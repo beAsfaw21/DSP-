@@ -1,6 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  compareAcfEstimators,
+  compareSpectralMethods,
+  compareVarianceEstimators,
   computeAmplitudeSpectrumDetailed,
   computeAutocorrelation,
   computeBandPower,
@@ -330,6 +333,30 @@ test('stage6 digital comm: statistical BER improvement across SNR sweeps average
     }
   }
 });
+
+test('comparative DSP helpers compute genuine estimator tradeoffs on shared signals', () => {
+  const white = generateRandomSignal({ distribution: 'gaussian', length: 200, mean: 0, variance: 1.5, seed: 303 });
+  const varCmp = compareVarianceEstimators(white);
+  assert.equal(varCmp.n, 200);
+  assert.ok(varCmp.unbiasedVariance > varCmp.biasedVariance);
+  assert.ok(Math.abs(varCmp.besselRatio - 200 / 199) < 1e-12);
+
+  const shortAr = generateAR1Signal({ length: 160, a: 0.7, innovationVariance: 0.51, seed: 404, steadyStateInit: true });
+  const acfCmp = compareAcfEstimators(shortAr, 80, 0.7);
+  assert.equal(acfCmp.tailLag, 80);
+  assert.ok(acfCmp.unbiasedTailRms > acfCmp.biasedTailRms);
+
+  const fs = 8000;
+  const offBin = new Float64Array(2048);
+  const bg = generateRandomSignal({ distribution: 'gaussian', length: 2048, mean: 0, variance: 0.1, seed: 505 });
+  for (let i = 0; i < 2048; i++) {
+    offBin[i] = bg[i] + 1.4 * Math.sin((2 * Math.PI * 515.625 * i) / fs);
+  }
+  const specCmp = compareSpectralMethods(offBin, fs, 256, 0.5, 'hann');
+  assert.ok(specCmp.periodogramFloorRippleStdDb > specCmp.welchFloorRippleStdDb);
+  assert.ok(specCmp.sidelobeSuppressionGainDb > 5, `Expected Hann sidelobe suppression > 5 dB, got ${specCmp.sidelobeSuppressionGainDb}`);
+});
+
 
 
 
