@@ -1,17 +1,13 @@
 import React, { useMemo, useState } from 'react';
 import {
-  Activity,
-  ArrowLeft,
-  ArrowRight,
   ChevronDown,
   ChevronUp,
   Cpu,
   FlaskConical,
-  Play,
   Presentation,
   RotateCcw,
+  Scale,
   ShieldCheck,
-  Sigma,
   Sliders,
 } from 'lucide-react';
 import { InvestigatorId, InvestigatorSpec } from '../data/investigators';
@@ -26,19 +22,18 @@ import {
   EngineeringAlert,
   ProposedAdjustment,
 } from '../dsp/engineeringIntelligence';
-import { ApplicationBriefCard } from './engineering/ApplicationBriefCard';
-import { AudienceQuestionsPanel } from './engineering/AudienceQuestionsPanel';
 import {
   BeforeAfterVerification,
   EngineeringAlertsPanel,
 } from './engineering/EngineeringAlertsPanel';
 import { EquationsGuideGrid, LiveEquationBinding } from './engineering/EquationsGuideGrid';
-import { FinalInvestigationAnswerPanel } from './engineering/FinalInvestigationAnswerPanel';
 import { FormattedMathText } from './engineering/FormattedMathText';
 import { MainAndExpectedQaPanel } from './engineering/MainAndExpectedQaPanel';
+import { MathFormula } from './engineering/MathFormula';
 import { MethodComparisonGuide } from './engineering/MethodComparisonGuide';
 import { OutputExplanationsPanel } from './engineering/OutputExplanationsPanel';
 import { ResultsEvidencePanel } from './engineering/ResultsEvidencePanel';
+import { TechnicalDefensePanel } from './engineering/TechnicalDefensePanel';
 import { TroubleshootingPanel } from './engineering/TroubleshootingPanel';
 
 export interface NumericalRow {
@@ -58,50 +53,34 @@ export interface ComparisonAnalysis {
   whatEngineerShouldDo?: string;
 }
 
-type ConsoleFocusMode = 'all' | 'demo' | 'application' | 'theory' | 'analysis';
-
-const DEMO_STEPS = [
-  { id: 'ab', shortLabel: '1. Problem & Question (A–B)', summary: 'Introduce the real-world problem and investigation question.' },
-  { id: 'cd', shortLabel: '2. App & Method (C–D)', summary: 'Explain why this application and signal method were chosen.' },
-  { id: 'e', shortLabel: '3. Interactive Simulation (E)', summary: 'Demonstrate Condition A vs B live and vary parameters.' },
-  { id: 'f', shortLabel: '4. Results & Evidence (F)', summary: 'Point to calculated values, math formulas, and scope limits.' },
-  { id: 'g', shortLabel: '5. Problem & Solution (G)', summary: 'Investigate an engineering fault, test a fix, and compare trade-offs.' },
-  { id: 'h', shortLabel: '6. Final Answer & Q&A (H)', summary: 'Deliver the evidence-backed conclusion and answer audience questions.' },
-] as const;
-
 const INVESTIGATOR_THEMES: Record<
   InvestigatorId,
-  { accentText: string; accentBorder: string; activeTab: string; domainTag: string }
+  { accentText: string; accentBorder: string; domainTag: string }
 > = {
   inv01: {
     accentText: 'text-cyan-300',
     accentBorder: 'border-cyan-500/40',
-    activeTab: 'bg-cyan-500/15 border-cyan-400/70 text-cyan-200',
-    domainTag: 'Sensor Signals & Measurement Noise',
+    domainTag: 'Audio, Electronic & Sensor Noise Generation',
   },
   inv02: {
     accentText: 'text-emerald-300',
     accentBorder: 'border-emerald-500/40',
-    activeTab: 'bg-emerald-500/15 border-emerald-400/70 text-emerald-200',
-    domainTag: 'Sample Averages & Quality Control',
+    domainTag: 'Image Noise, Camera Sensors & Sample Convergence',
   },
   inv03: {
     accentText: 'text-teal-300',
     accentBorder: 'border-teal-500/40',
-    activeTab: 'bg-teal-500/15 border-teal-400/70 text-teal-200',
-    domainTag: 'Time Patterns, Vibration & Pitch',
+    domainTag: 'Audio Pitch, Speech, Vibration & Video Periodicity',
   },
   inv04: {
     accentText: 'text-sky-300',
     accentBorder: 'border-sky-500/40',
-    activeTab: 'bg-sky-500/15 border-sky-400/70 text-sky-200',
-    domainTag: 'Frequency Analysis & Signal Interference',
+    domainTag: 'Audio Spectra, Interference & Frequency Analysis',
   },
   inv05: {
     accentText: 'text-sky-300',
     accentBorder: 'border-sky-500/40',
-    activeTab: 'bg-sky-500/15 border-sky-400/70 text-sky-200',
-    domainTag: 'Digital Communication & Media Links',
+    domainTag: 'Audio, Image, Video & Wireless Digital Communication',
   },
 };
 
@@ -171,11 +150,7 @@ export const InvestigatorLayout: React.FC<InvestigatorLayoutProps> = ({
   finalAnswer,
 }) => {
   const [editingName, setEditingName] = useState(false);
-  const [notesOpen, setNotesOpen] = useState(true);
-  const [briefExpanded, setBriefExpanded] = useState(false);
-  const [theoryOpen, setTheoryOpen] = useState(true);
-  const [focusMode, setFocusMode] = useState<ConsoleFocusMode>('all');
-  const [demoStep, setDemoStep] = useState<number>(0);
+  const [theoryOpen, setTheoryOpen] = useState(false);
   const [baselineSnapshot, setBaselineSnapshot] = useState<{
     adjustmentLabel: string;
     rows: NumericalRow[];
@@ -219,14 +194,14 @@ export const InvestigatorLayout: React.FC<InvestigatorLayoutProps> = ({
     () =>
       finalAnswer ?? {
         question: activeBrief?.practicalQuestion ?? spec.investigationQuestion,
-        whatWeDid: `Compared ${conditionALabel} against ${conditionBLabel} inside the ${applicationTitleOverride ?? spec.applicationTitle} workbench.`,
+        whatWeDid: `Compared ${conditionALabel} against ${conditionBLabel} inside ${applicationTitleOverride ?? spec.applicationTitle}.`,
         whatWeObserved: directAnswerText,
         whyItHappened: comparisonAnalysis.whyItChanged,
         whatResultsMean: comparisonAnalysis.engineeringConclusion,
         recommendation:
           comparisonAnalysis.whatEngineerShouldDo ??
           activeBrief?.proposedImprovements ??
-          'Apply the cleaner operating configuration verified in Section G.',
+          'Apply the lower-error configuration verified in the simulation.',
         limitations: activeBrief?.limitations ?? spec.limitations.join(' '),
         finalConclusion: `${comparisonAnalysis.engineeringConclusion} ${interpretationText}`,
         supportingFormulaLatex: activeBrief?.keyFormulaLatex,
@@ -245,46 +220,15 @@ export const InvestigatorLayout: React.FC<InvestigatorLayoutProps> = ({
     ],
   );
 
-  // Section visibility matrix across Full Investigation, Live Demo Walkthrough, Simulation Only, Theory, and Math
-  const isDemo = focusMode === 'demo';
-  const showMainAndExpectedQa =
-    focusMode === 'all' ||
-    focusMode === 'analysis' ||
-    (isDemo && (demoStep === 0 || demoStep === 5));
-  const showApplicationHeader =
-    focusMode === 'all' ||
-    focusMode === 'application' ||
-    (isDemo && demoStep <= 4);
-  const showBriefAB = focusMode === 'all' || (isDemo && demoStep === 0);
-  const showBriefCD = isDemo && demoStep === 1;
-  const showWorkbenchAndSim =
-    focusMode === 'all' ||
-    focusMode === 'application' ||
-    (isDemo && demoStep === 2);
-  const showWorkbenchForProblemStep = isDemo && demoStep === 4;
-  const showTheory = focusMode === 'all' || focusMode === 'theory';
-  const showNumbersAndEvidence =
-    focusMode === 'all' ||
-    focusMode === 'application' ||
-    focusMode === 'analysis' ||
-    (isDemo && demoStep === 3);
-  const showOutputAndEquations =
-    focusMode === 'all' || focusMode === 'analysis' || (isDemo && demoStep === 3);
-  const showProblemAndSolutions =
-    focusMode === 'all' || focusMode === 'analysis' || (isDemo && demoStep === 4);
-  const showFinalAnswerAndQa =
-    focusMode === 'all' || focusMode === 'analysis' || (isDemo && demoStep === 5);
-  const showPresenterNotes = focusMode === 'all' || (isDemo && demoStep === 5);
-
   return (
-    <div className="space-y-7 pb-12">
-      {/* 1. Instrument Console Header + Live Headline Telemetry Strip */}
+    <div className="space-y-8 pb-12">
+      {/* Focused Investigator Header + Headline Live Measurements + Quick Section Navigation */}
       <header className="border-b border-slate-800 pb-6 space-y-5">
         <div className="flex flex-col lg:flex-row lg:items-end lg:justify-between gap-4">
           <div className="space-y-2 max-w-4xl min-w-0">
             <div className="flex flex-wrap items-center gap-2 text-xs text-slate-400">
               <span className={`font-mono font-semibold ${theme.accentText}`}>
-                Investigation {spec.number}
+                Investigator {spec.number}
               </span>
               <span aria-hidden="true">·</span>
               {editingName ? (
@@ -331,12 +275,17 @@ export const InvestigatorLayout: React.FC<InvestigatorLayoutProps> = ({
             <h1 className="text-2xl sm:text-3xl font-semibold tracking-tight text-slate-50">
               {spec.title}
             </h1>
-            <p className="text-sm sm:text-base text-slate-200 leading-snug">
-              {spec.investigationQuestion}
-            </p>
+            <p className="text-sm text-slate-300 leading-relaxed">{spec.problemStatement}</p>
           </div>
 
           <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <a
+              href={`#${spec.id}-demo`}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-cyan-200 bg-cyan-500/15 border border-cyan-500/40 rounded-md hover:bg-cyan-500/25 transition-colors whitespace-nowrap shrink-0"
+            >
+              <Cpu className="w-3.5 h-3.5" aria-hidden="true" />
+              Interactive Apps
+            </a>
             <button
               type="button"
               onClick={() => {
@@ -346,7 +295,7 @@ export const InvestigatorLayout: React.FC<InvestigatorLayoutProps> = ({
               className="inline-flex items-center gap-2 px-3.5 py-2 text-xs font-medium text-slate-200 bg-[#0F172A] border border-slate-700 rounded-md hover:border-slate-500 hover:text-white transition-colors whitespace-nowrap shrink-0"
             >
               <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
-              Reset All
+              Reset
             </button>
             {onOpenUnifiedPresentation && (
               <button
@@ -369,9 +318,9 @@ export const InvestigatorLayout: React.FC<InvestigatorLayoutProps> = ({
           </div>
         </div>
 
-        {/* Live 4-Channel Headline Telemetry Strip */}
+        {/* Live 4-Channel Telemetry Readout Strip */}
         <div
-          aria-label="Key Executed Telemetry Readouts"
+          aria-label="Live Condition Comparison Metrics"
           className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3"
         >
           {headlineMetrics.map((m) => (
@@ -401,170 +350,42 @@ export const InvestigatorLayout: React.FC<InvestigatorLayoutProps> = ({
           ))}
         </div>
 
-        {/* Problem Scope, Objectives & Console Mode Switcher */}
-        <div className="bg-[#0B1220] border border-slate-800 rounded-lg px-5 py-4 space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <p className="text-sm text-slate-300 leading-relaxed max-w-4xl">
-              <strong className="text-slate-100 font-semibold">Engineering Scope: </strong>
-              {spec.problemStatement}
-            </p>
-            <button
-              type="button"
-              onClick={() => setBriefExpanded((v) => !v)}
-              aria-expanded={briefExpanded}
-              className="inline-flex items-center gap-1 text-xs font-medium text-cyan-300 hover:text-cyan-200 whitespace-nowrap shrink-0"
-            >
-              {briefExpanded ? 'Hide Objectives & Hypothesis' : 'Objectives & Hypothesis'}
-              {briefExpanded ? (
-                <ChevronUp className="w-3.5 h-3.5" aria-hidden="true" />
-              ) : (
-                <ChevronDown className="w-3.5 h-3.5" aria-hidden="true" />
-              )}
-            </button>
-          </div>
-
-          {briefExpanded && (
-            <div className="pt-3 border-t border-slate-800 grid grid-cols-1 lg:grid-cols-12 gap-5 text-sm">
-              <div className="lg:col-span-7 space-y-2">
-                <div className="font-semibold uppercase tracking-wider text-slate-400 text-xs">
-                  Research Objectives
-                </div>
-                <ul className="space-y-1.5 text-slate-200">
-                  {spec.objectives.map((obj, idx) => (
-                    <li key={idx} className="flex items-start gap-2">
-                      <span className="font-mono text-cyan-400 tabular-nums">0{idx + 1}.</span>
-                      <span>{obj}</span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-              <div className="lg:col-span-5 lg:border-l lg:border-slate-800 lg:pl-5 space-y-2">
-                <div className="font-semibold uppercase tracking-wider text-amber-300 text-xs">
-                  Hypothesis
-                </div>
-                <p className="text-slate-300 leading-relaxed">{spec.hypothesis}</p>
-              </div>
-            </div>
-          )}
-
-          {/* Workspace Console View Focus Bar */}
-          <div className="pt-3 border-t border-slate-800/80 flex flex-wrap items-center justify-between gap-3">
-            <div
-              role="tablist"
-              aria-label="Laboratory Console Focus Mode"
-              className="flex flex-wrap items-center gap-1.5"
-            >
-              {[
-                { id: 'all' as ConsoleFocusMode, label: 'Full Investigation (A–H)', Icon: Activity },
-                { id: 'demo' as ConsoleFocusMode, label: 'Live Demo Walkthrough', Icon: Play },
-                { id: 'application' as ConsoleFocusMode, label: 'E. Simulation Only', Icon: Cpu },
-                { id: 'theory' as ConsoleFocusMode, label: 'Theory Sandbox', Icon: FlaskConical },
-                { id: 'analysis' as ConsoleFocusMode, label: 'Math, Methods & Answers', Icon: Sigma },
-              ].map((tab) => {
-                const TabIcon = tab.Icon;
-                const active = focusMode === tab.id;
-                return (
-                  <button
-                    key={tab.id}
-                    type="button"
-                    role="tab"
-                    aria-selected={active}
-                    onClick={() => setFocusMode(tab.id)}
-                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md border transition-colors whitespace-nowrap ${
-                      active
-                        ? theme.activeTab
-                        : 'bg-[#070B14] border-slate-800 text-slate-400 hover:text-slate-100 hover:border-slate-600'
-                    }`}
-                  >
-                    <TabIcon className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                    <span>{tab.label}</span>
-                  </button>
-                );
-              })}
-            </div>
-
-            {focusMode === 'all' && (
-              <nav
-                aria-label="Investigation sections"
-                className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-400"
-              >
-                <a href={`#${spec.id}-main-qa`} className="hover:text-cyan-300 transition-colors">
-                  1–2. Main Q&amp;A
-                </a>
-                <a href={`#${spec.id}-expected-qa`} className="hover:text-cyan-300 transition-colors">
-                  3–4. Expected Q&amp;A
-                </a>
-                <a href={`#${spec.id}-application`} className="hover:text-cyan-300 transition-colors">
-                  5. Application &amp; Sim
-                </a>
-                <a href={`#${spec.id}-metrics`} className="hover:text-cyan-300 transition-colors">
-                  6. Evidence
-                </a>
-                <a href={`#${spec.id}-diagnostics`} className="hover:text-cyan-300 transition-colors">
-                  7. Interpretation &amp; Fixes
-                </a>
-                <a href={`#${spec.id}-answer`} className="hover:text-cyan-300 transition-colors">
-                  8. Conclusion &amp; Limits
-                </a>
-              </nav>
-            )}
-          </div>
-
-          {/* Dedicated Live Demo Walkthrough Stepper */}
-          {isDemo && (
-            <div
-              className="pt-3 border-t border-slate-800 space-y-2.5"
-              data-testid="live-demo-walkthrough-bar"
-            >
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="text-xs text-slate-300">
-                  <strong className="text-cyan-300">Live Presenter Guide: </strong>
-                  {DEMO_STEPS[demoStep].summary}
-                </div>
-                <div className="flex items-center gap-1.5">
-                  <button
-                    type="button"
-                    onClick={() => setDemoStep((s) => Math.max(0, s - 1))}
-                    disabled={demoStep === 0}
-                    className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium rounded border border-slate-700 bg-[#070B14] text-slate-200 hover:border-cyan-500/50 disabled:opacity-40 whitespace-nowrap"
-                  >
-                    <ArrowLeft className="w-3 h-3" aria-hidden="true" />
-                    Prev Step
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setDemoStep((s) => Math.min(DEMO_STEPS.length - 1, s + 1))}
-                    disabled={demoStep === DEMO_STEPS.length - 1}
-                    className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold rounded bg-cyan-400 text-slate-950 hover:bg-cyan-300 disabled:opacity-40 whitespace-nowrap"
-                  >
-                    Next Step
-                    <ArrowRight className="w-3 h-3" aria-hidden="true" />
-                  </button>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-1.5">
-                {DEMO_STEPS.map((st, idx) => {
-                  const active = demoStep === idx;
-                  return (
-                    <button
-                      key={st.id}
-                      type="button"
-                      onClick={() => setDemoStep(idx)}
-                      className={`px-2.5 py-1.5 rounded border text-left text-[11px] font-medium transition-colors ${
-                        active
-                          ? 'bg-cyan-500/20 border-cyan-400 text-cyan-200'
-                          : 'bg-[#070B14] border-slate-800 text-slate-400 hover:text-slate-200 hover:border-slate-600'
-                      }`}
-                    >
-                      {st.shortLabel}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          )}
-        </div>
+        {/* Clean 11-Section Jump Navigation */}
+        <nav
+          aria-label="Investigation sections"
+          className="bg-[#0B1220] border border-slate-800 rounded-lg px-4 py-2.5 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-slate-400"
+        >
+          <a href={`#${spec.id}-main-qa`} className="hover:text-cyan-300 transition-colors">
+            1. Main Q&amp;A
+          </a>
+          <a href={`#${spec.id}-expected-qa`} className="hover:text-cyan-300 transition-colors">
+            2. Expected Q&amp;A
+          </a>
+          <a href={`#${spec.id}-application`} className="hover:text-cyan-300 transition-colors">
+            3. Assigned Apps
+          </a>
+          <a href={`#${spec.id}-demo`} className="text-cyan-300 font-semibold hover:text-cyan-200 transition-colors">
+            4–5. Interactive Apps &amp; Controls
+          </a>
+          <a href={`#${spec.id}-metrics`} className="hover:text-cyan-300 transition-colors">
+            6. Live Evidence
+          </a>
+          <a href={`#${spec.id}-outputs`} className="hover:text-cyan-300 transition-colors">
+            7. Outputs &amp; Equations
+          </a>
+          <a href={`#${spec.id}-significance`} className="hover:text-cyan-300 transition-colors">
+            8. Significance
+          </a>
+          <a href={`#${spec.id}-methods`} className="hover:text-cyan-300 transition-colors">
+            9. Methods &amp; Limits
+          </a>
+          <a href={`#${spec.id}-technical-defense`} className="hover:text-cyan-300 transition-colors">
+            10. Technical Defense Q&amp;A
+          </a>
+          <a href={`#${spec.id}-conclusion`} className="hover:text-cyan-300 transition-colors">
+            11. Conclusion
+          </a>
+        </nav>
       </header>
 
       {disclaimer && (
@@ -577,118 +398,150 @@ export const InvestigatorLayout: React.FC<InvestigatorLayoutProps> = ({
         </div>
       )}
 
-      {/* 1-4. Main Investigation Question + Direct Answer + Individual Expected Questions + Answers */}
-      {showMainAndExpectedQa && (
-        <MainAndExpectedQaPanel
-          investigatorId={spec.id}
-          activeAppBriefKey={activeAppBriefKey}
-          onSelectAppBriefKey={onSelectAppBriefKey}
-          conditionALabel={conditionALabel}
-          conditionBLabel={conditionBLabel}
-          numericalRows={numericalRows}
-          directAnswerText={directAnswerText}
-          comparisonAnalysis={comparisonAnalysis}
-          alerts={alerts}
-          onApplyAdjustment={onApplyAdjustment ? handleApplyWithBaseline : undefined}
-        />
-      )}
+      {/* 1. Investigation Question & Direct Answer + 2. Expected Questions & Individual Answers */}
+      <MainAndExpectedQaPanel
+        investigatorId={spec.id}
+        activeAppBriefKey={activeAppBriefKey}
+        onSelectAppBriefKey={onSelectAppBriefKey}
+        conditionALabel={conditionALabel}
+        conditionBLabel={conditionBLabel}
+        numericalRows={numericalRows}
+        directAnswerText={directAnswerText}
+        comparisonAnalysis={comparisonAnalysis}
+        alerts={alerts}
+        onApplyAdjustment={onApplyAdjustment ? handleApplyWithBaseline : undefined}
+      />
 
-      {/* 5. Relevant Interactive Application or Experiment (Sections A-D + E Simulation) */}
-      {(showApplicationHeader || showBriefAB || showBriefCD || showWorkbenchAndSim) && (
-        <section id={`${spec.id}-application`} className="space-y-4 scroll-mt-16">
-          <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-slate-800 pb-2.5">
-            <div className="flex items-center gap-2">
-              <Cpu className={`w-4 h-4 ${theme.accentText} shrink-0`} aria-hidden="true" />
-              <h2 className="text-lg font-semibold text-slate-100">
-                5. Relevant Interactive Application: {applicationTitleOverride ?? spec.applicationTitle}
-              </h2>
+      {/* 3. Assigned Real-World Applications */}
+      <section
+        id={`${spec.id}-application`}
+        aria-label="Assigned Real-World Applications"
+        className="bg-[#0F1624] border border-slate-800 rounded-lg p-5 space-y-4 scroll-mt-16"
+      >
+        <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-slate-800 pb-3">
+          <div className="flex items-center gap-2">
+            <Cpu className={`w-4 h-4 ${theme.accentText} shrink-0`} aria-hidden="true" />
+            <h2 className="text-base sm:text-lg font-semibold text-slate-100">
+              3. Assigned Real-World Applications: {applicationTitleOverride ?? spec.applicationTitle}
+            </h2>
+          </div>
+          <span className="text-xs text-slate-400">
+            Select an application domain below to drive live simulations
+          </span>
+        </div>
+
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 text-xs leading-relaxed">
+          <div className="lg:col-span-5 bg-[#080D18] border border-slate-800 rounded-md p-3.5 space-y-2">
+            <div className="font-semibold uppercase tracking-wider text-cyan-300 text-[11px]">
+              Owned Application Domains
             </div>
+            <ul className="space-y-1 text-slate-200 list-disc pl-4">
+              {spec.assignedApplications.map((app) => (
+                <li key={app}>{app}</li>
+              ))}
+            </ul>
+          </div>
+
+          {activeBrief && (
+            <div className="lg:col-span-7 bg-[#080D18] border border-slate-800 rounded-md p-3.5 space-y-2">
+              <div className="font-semibold uppercase tracking-wider text-emerald-300 text-[11px]">
+                Active Problem Context: {activeBrief.title}
+              </div>
+              <p className="text-slate-200">{activeBrief.context}</p>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1 text-[11px] text-slate-300">
+                <div>
+                  <strong className="text-slate-100">Where used: </strong>
+                  {activeBrief.whereUsed}
+                </div>
+                <div>
+                  <strong className="text-amber-300">Risk if ignored: </strong>
+                  {activeBrief.whatFailsWithoutIt}
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+
+        {applicationHeaderSlot}
+      </section>
+
+      {/* 4. Interactive Application Demonstrations & 5. Important Controls & Experimental Conditions */}
+      <section
+        id={`${spec.id}-demo`}
+        aria-label="Interactive Application Demonstration and Experimental Controls"
+        className="bg-[#0A101D] border border-cyan-500/40 rounded-xl p-5 sm:p-6 space-y-6 scroll-mt-16"
+      >
+        <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-slate-800 pb-3">
+          <h2 className="text-lg sm:text-xl font-semibold text-slate-50">
+            4. Interactive Application Demonstration: {applicationTitleOverride ?? spec.applicationTitle}
+          </h2>
+          <span className="text-xs font-mono text-cyan-300">
+            Live Simulation Centerpiece · {conditionALabel} vs. {conditionBLabel}
+          </span>
+        </div>
+
+        {/* Interactive Rig / Multimedia Workbench */}
+        {applicationWorkbench}
+
+        {/* 5. Important Controls & Experimental Conditions */}
+        <div className="space-y-3 pt-2 border-t border-slate-800/80">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 className="text-sm font-semibold uppercase tracking-wider text-cyan-300">
+              5. Important Controls &amp; Experimental Conditions
+            </h3>
             <span className="text-xs text-slate-400">
-              Real-World Problem → Method → Live Condition A vs. Condition B Simulation
+              Vary parameters directly to inspect real-time Condition A vs. Condition B changes
             </span>
           </div>
 
-          {applicationHeaderSlot}
-
-          {activeBrief && (showBriefAB || showBriefCD) && (
-            <ApplicationBriefCard
-              brief={activeBrief}
-              sectionFilter={showBriefCD ? 'cd' : showBriefAB && isDemo ? 'ab' : 'all'}
-            />
-          )}
-
-          {showWorkbenchAndSim && (
-            <>
-              {/* E1. Interactive System Diagram + Challenge Rig */}
-              {applicationWorkbench}
-
-              {/* E2. Interactive Engineering Simulation Controls & Plots */}
-              <div className="space-y-3">
-                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800/80 pb-2">
-                  <h3 className="text-sm font-semibold uppercase tracking-wider text-cyan-300">
-                    E2. Interactive Operating Conditions, Controls &amp; Live Plots
-                  </h3>
-                  <span className="text-xs text-slate-400">
-                    Change settings to compare Condition A and Condition B live
-                  </span>
-                </div>
-
-                <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-                  <aside className="lg:col-span-4 bg-[#0F1624] border border-slate-800 rounded-lg p-4 space-y-4">
-                    <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-slate-300">
-                      <Sliders className="w-3.5 h-3.5 text-cyan-400 shrink-0" aria-hidden="true" />
-                      <span>Operating Controls</span>
-                    </div>
-                    {applicationControls}
-                  </aside>
-                  <div className="lg:col-span-8 space-y-4 min-w-0">
-                    {applicationBanner}
-                    {applicationPlots}
-                  </div>
-                </div>
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+            <aside className="lg:col-span-4 bg-[#0F1624] border border-slate-800 rounded-lg p-4 space-y-4">
+              <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-slate-300">
+                <Sliders className="w-3.5 h-3.5 text-cyan-400 shrink-0" aria-hidden="true" />
+                <span>Experimental Conditions</span>
               </div>
-            </>
-          )}
-        </section>
-      )}
+              {applicationControls}
+            </aside>
+            <div className="lg:col-span-8 space-y-4 min-w-0">
+              {applicationBanner}
+              {applicationPlots}
+            </div>
+          </div>
+        </div>
 
-      {/* 3. Theoretical Simulation Sandbox (collapsible in Full View, dedicated in Theory Sandbox tab) */}
-      {showTheory && (
-        <section
+        {/* Optional Ideal Signal Verification Sandbox (Compact Toggle Below Real-World Demo) */}
+        <div
           id={`${spec.id}-workbench`}
-          className="bg-[#0B1220] border border-slate-800 rounded-lg overflow-hidden scroll-mt-16"
+          className="bg-[#080D18] border border-slate-800 rounded-lg overflow-hidden"
         >
           <button
             type="button"
             onClick={() => setTheoryOpen((v) => !v)}
-            aria-expanded={focusMode === 'theory' ? true : theoryOpen}
-            className="w-full px-5 py-3.5 flex flex-wrap items-center justify-between gap-2 text-left hover:bg-slate-900/40 transition-colors"
+            aria-expanded={theoryOpen}
+            className="w-full px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-left hover:bg-slate-900/40 transition-colors"
           >
             <div className="flex items-center gap-2">
               <FlaskConical className={`w-4 h-4 ${theme.accentText} shrink-0`} aria-hidden="true" />
-              <span className="text-base sm:text-lg font-semibold text-slate-100">
-                Theory Sandbox (Test Ideal Random Signal Math)
+              <span className="text-xs sm:text-sm font-semibold text-slate-200">
+                Theoretical Benchmark Sandbox (Verify Ideal Distribution / Process Math)
               </span>
             </div>
             <div className="flex items-center gap-2 text-xs text-slate-400">
-              <span className="hidden sm:inline">
-                Repeatable random seeds · Drag to zoom · CSV &amp; PNG export
-              </span>
-              {focusMode !== 'theory' &&
-                (theoryOpen ? (
-                  <ChevronUp className="w-4 h-4 text-slate-400" aria-hidden="true" />
-                ) : (
-                  <ChevronDown className="w-4 h-4 text-slate-400" aria-hidden="true" />
-                ))}
+              <span className="hidden sm:inline">Seeded math traces · Drag to zoom · CSV/PNG</span>
+              {theoryOpen ? (
+                <ChevronUp className="w-4 h-4 text-slate-400" aria-hidden="true" />
+              ) : (
+                <ChevronDown className="w-4 h-4 text-slate-400" aria-hidden="true" />
+              )}
             </div>
           </button>
 
-          {(focusMode === 'theory' || theoryOpen) && (
-            <div className="p-5 pt-4 border-t border-slate-800 grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+          {theoryOpen && (
+            <div className="p-4 pt-3 border-t border-slate-800 grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
               <aside className="lg:col-span-4 bg-[#0F1624] border border-slate-800 rounded-lg p-4 space-y-4">
-                <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-300">
-                  Math Parameters
-                </h3>
+                <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-300">
+                  Ideal Process Parameters
+                </h4>
                 {theoreticalControls}
               </aside>
               <div className="lg:col-span-8 space-y-4 min-w-0">
@@ -697,256 +550,294 @@ export const InvestigatorLayout: React.FC<InvestigatorLayoutProps> = ({
               </div>
             </div>
           )}
-        </section>
-      )}
+        </div>
+      </section>
 
-      {/* 6. Experimental Evidence Supporting the Answer */}
-      {showNumbersAndEvidence && (
-        <div className="space-y-5">
-          {/* Numerical Telemetry Table */}
-          <section
-            id={`${spec.id}-metrics`}
-            className="bg-[#0F1624] border border-slate-800 rounded-lg p-5 space-y-3 scroll-mt-16"
+      {/* 6. Live Results, Graphs & Measurable Evidence */}
+      <div className="space-y-5">
+        <section
+          id={`${spec.id}-metrics`}
+          aria-label="Live Results and Measurable Evidence"
+          className="bg-[#0F1624] border border-slate-800 rounded-lg p-5 space-y-3 scroll-mt-16"
+        >
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <h2 className="text-sm font-semibold uppercase tracking-wider text-slate-200">
+              6. Live Results, Graphs &amp; Measurable Evidence
+            </h2>
+            <span className="text-xs font-mono text-slate-400">
+              Calculated directly from your active simulation
+            </span>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full text-left border-collapse text-xs sm:text-sm">
+              <thead>
+                <tr className="border-b border-slate-800 text-slate-400 text-xs">
+                  <th className="py-2.5 pr-4 font-semibold">Measurement</th>
+                  <th className="py-2.5 px-4 font-semibold">Target / Expected</th>
+                  <th className="py-2.5 px-4 font-semibold text-cyan-300">{conditionALabel}</th>
+                  <th className="py-2.5 px-4 font-semibold text-amber-300">{conditionBLabel}</th>
+                  <th className="py-2.5 pl-4 font-semibold">Unit</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-800/70">
+                {numericalRows.map((row) => (
+                  <tr key={row.metric} className="hover:bg-slate-900/40">
+                    <td className="py-2.5 pr-4 font-medium text-slate-200">{row.metric}</td>
+                    <td className="py-2.5 px-4 font-mono tabular-nums text-slate-300">
+                      {row.theoretical}
+                    </td>
+                    <td className="py-2.5 px-4 font-mono tabular-nums text-cyan-200">
+                      {row.conditionA}
+                    </td>
+                    <td className="py-2.5 px-4 font-mono tabular-nums text-amber-200">
+                      {row.conditionB}
+                    </td>
+                    <td className="py-2.5 pl-4 text-slate-400 font-mono text-xs">{row.unit}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <ResultsEvidencePanel
+          directAnswerText={directAnswerText}
+          interpretationText={interpretationText}
+          comparisonAnalysis={comparisonAnalysis}
+          resultsEvidence={resultsEvidence}
+          accentTextClass={theme.accentText}
+          fallbackInvestigateNext={comparativeDecision?.sensitivityToChange}
+          fallbackEngineerAction={
+            alerts && alerts.length > 0 && alerts[0].proposedAdjustment
+              ? `${alerts[0].proposedAdjustment.label}: ${alerts[0].proposedAdjustment.whyItHelps}`
+              : undefined
+          }
+        />
+
+        {alerts && (
+          <EngineeringAlertsPanel
+            alerts={alerts}
+            onApplyAdjustment={onApplyAdjustment ? handleApplyWithBaseline : undefined}
+            verification={verification}
+          />
+        )}
+      </div>
+
+      {/* 7. Explanations of Every Important Output */}
+      <div id={`${spec.id}-outputs`} className="space-y-5 scroll-mt-16">
+        <div className="border-b border-slate-800 pb-2">
+          <h2 className="text-sm font-semibold uppercase tracking-wider text-cyan-300">
+            7. Explanations of Every Important Output &amp; Governing Equations
+          </h2>
+        </div>
+        <OutputExplanationsPanel outputs={intel.outputs} />
+        <section className="bg-[#0F1624] border border-slate-800 rounded-lg p-5">
+          <EquationsGuideGrid
+            equations={intel.equations}
+            liveBindings={liveEquationBindings}
+            theoreticalBackground={spec.theoreticalBackground}
+          />
+        </section>
+      </div>
+
+      {/* 8. Engineering Interpretation and Practical Significance */}
+      <section
+        id={`${spec.id}-significance`}
+        aria-label="Engineering Interpretation and Practical Significance"
+        className="bg-[#0F1624] border border-slate-800 rounded-lg p-5 space-y-4 scroll-mt-16"
+      >
+        <h2 className="text-sm font-semibold uppercase tracking-wider text-cyan-300">
+          8. Engineering Interpretation &amp; Practical Significance
+        </h2>
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 text-xs sm:text-sm leading-relaxed">
+          <div className="bg-[#080D18] border border-slate-800 rounded-md p-4 space-y-1.5">
+            <div className="font-semibold text-cyan-300 text-xs uppercase tracking-wider">
+              Engineering Interpretation
+            </div>
+            <p className="text-slate-200">
+              <FormattedMathText text={qaSpec.engineeringInterpretation} />
+            </p>
+          </div>
+          <div className="bg-[#080D18] border border-slate-800 rounded-md p-4 space-y-1.5">
+            <div className="font-semibold text-emerald-300 text-xs uppercase tracking-wider">
+              Practical Real-World Significance
+            </div>
+            <p className="text-slate-200">
+              <FormattedMathText text={qaSpec.practicalSignificance} />
+            </p>
+          </div>
+        </div>
+
+        {comparativeDecision && (
+          <div
+            className="bg-[#080D18] border border-cyan-500/35 rounded-lg p-4 space-y-2"
+            data-testid="comparative-engineering-decision"
           >
             <div className="flex flex-wrap items-baseline justify-between gap-2">
-              <h2 className="text-sm font-semibold uppercase tracking-wider text-slate-300">
-                6. Experimental Evidence: Measured Numbers Side-by-Side
-              </h2>
-              <span className="text-xs font-mono text-slate-400">
-                Calculated directly from your active run
+              <h3 className="text-xs font-semibold uppercase tracking-wider text-cyan-300">
+                Active Comparison Verdict
+              </h3>
+              <span className="text-xs font-mono text-amber-300">
+                Goal: {comparativeDecision.objective}
               </span>
             </div>
-            <div className="overflow-x-auto">
-              <table className="w-full text-left border-collapse text-xs sm:text-sm">
-                <thead>
-                  <tr className="border-b border-slate-800 text-slate-400 text-xs">
-                    <th className="py-2.5 pr-4 font-semibold">Measurement</th>
-                    <th className="py-2.5 px-4 font-semibold">Target / Expected</th>
-                    <th className="py-2.5 px-4 font-semibold text-cyan-300">{conditionALabel}</th>
-                    <th className="py-2.5 px-4 font-semibold text-amber-300">{conditionBLabel}</th>
-                    <th className="py-2.5 pl-4 font-semibold">Unit</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-800/70">
-                  {numericalRows.map((row) => (
-                    <tr key={row.metric} className="hover:bg-slate-900/40">
-                      <td className="py-2.5 pr-4 font-medium text-slate-200">{row.metric}</td>
-                      <td className="py-2.5 px-4 font-mono tabular-nums text-slate-300">
-                        {row.theoretical}
-                      </td>
-                      <td className="py-2.5 px-4 font-mono tabular-nums text-cyan-200">
-                        {row.conditionA}
-                      </td>
-                      <td className="py-2.5 px-4 font-mono tabular-nums text-amber-200">
-                        {row.conditionB}
-                      </td>
-                      <td className="py-2.5 pl-4 text-slate-400 font-mono text-xs">{row.unit}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </section>
-
-          <ResultsEvidencePanel
-            directAnswerText={directAnswerText}
-            interpretationText={interpretationText}
-            comparisonAnalysis={comparisonAnalysis}
-            resultsEvidence={resultsEvidence}
-            limitations={spec.limitations}
-            accentTextClass={theme.accentText}
-            fallbackInvestigateNext={comparativeDecision?.sensitivityToChange}
-            fallbackEngineerAction={
-              alerts && alerts.length > 0 && alerts[0].proposedAdjustment
-                ? `${alerts[0].proposedAdjustment.label}: ${alerts[0].proposedAdjustment.whyItHelps}`
-                : undefined
-            }
-          />
-        </div>
-      )}
-
-      {showOutputAndEquations && (
-        <div className="space-y-5">
-          <div id={`${spec.id}-outputs`} className="scroll-mt-16">
-            <OutputExplanationsPanel outputs={intel.outputs} />
-          </div>
-
-          <section
-            id={`${spec.id}-theory`}
-            className="bg-[#0F1624] border border-slate-800 rounded-lg p-5 scroll-mt-16"
-          >
-            <EquationsGuideGrid
-              equations={intel.equations}
-              liveBindings={liveEquationBindings}
-              theoreticalBackground={spec.theoreticalBackground}
-            />
-          </section>
-        </div>
-      )}
-
-      {/* 7. Engineering Interpretation, Practical Significance, Testable Fixes & Methods */}
-      {showProblemAndSolutions && (
-        <div id={`${spec.id}-diagnostics`} className="space-y-5 scroll-mt-16">
-          <section
-            aria-label="Engineering Interpretation and Practical Significance"
-            className="bg-[#0F1624] border border-slate-800 rounded-lg p-5 space-y-3"
-          >
-            <h2 className="text-sm font-semibold uppercase tracking-wider text-cyan-300">
-              7. Engineering Interpretation &amp; Practical Significance
-            </h2>
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 text-xs sm:text-sm leading-relaxed">
-              <div className="bg-[#080D18] border border-slate-800 rounded-md p-4 space-y-1.5">
-                <div className="font-semibold text-cyan-300 text-xs uppercase tracking-wider">
-                  Engineering Interpretation
-                </div>
-                <p className="text-slate-200">
-                  <FormattedMathText text={qaSpec.engineeringInterpretation} />
-                </p>
+            <p className="text-sm text-slate-100 font-medium leading-relaxed">
+              {comparativeDecision.winnerLabel}
+            </p>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-2 border-t border-slate-800/80 text-xs text-slate-300">
+              <div>
+                <strong className="text-slate-100">Supporting Numbers: </strong>
+                <span className="font-mono tabular-nums">{comparativeDecision.supportingMetrics}</span>
               </div>
-              <div className="bg-[#080D18] border border-slate-800 rounded-md p-4 space-y-1.5">
-                <div className="font-semibold text-emerald-300 text-xs uppercase tracking-wider">
-                  Practical Real-World Significance
-                </div>
-                <p className="text-slate-200">
-                  <FormattedMathText text={qaSpec.practicalSignificance} />
-                </p>
+              <div>
+                <strong className="text-slate-100">Parameter Sensitivity: </strong>
+                <span>{comparativeDecision.sensitivityToChange}</span>
               </div>
             </div>
-          </section>
-
-          {showWorkbenchForProblemStep && applicationWorkbench}
-
-          {alerts && (
-            <EngineeringAlertsPanel
-              alerts={alerts}
-              onApplyAdjustment={onApplyAdjustment ? handleApplyWithBaseline : undefined}
-              verification={verification}
-            />
-          )}
-
-          {activeBrief && activeBrief.solutionComparison.length > 0 && (
-            <section
-              aria-label="Possible Engineering Solutions Comparison"
-              className="bg-[#0F1624] border border-slate-800 rounded-lg p-5 space-y-4"
-            >
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3">
-                <div className="inline-flex items-center gap-2 text-sm font-semibold text-slate-100">
-                  <ShieldCheck className="w-4 h-4 text-emerald-300 shrink-0" aria-hidden="true" />
-                  <span>G1. Possible Solutions: Advantages &amp; Disadvantages</span>
-                </div>
-                <span className="text-xs text-slate-400">
-                  Real trade-offs for {applicationTitleOverride ?? activeBrief.title}
-                </span>
-              </div>
-
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs leading-relaxed">
-                {activeBrief.solutionComparison.map((sol) => (
-                  <article
-                    key={sol.option}
-                    className="bg-[#080D18] border border-slate-800 rounded-md p-4 space-y-2.5"
-                  >
-                    <h3 className="text-sm font-semibold text-cyan-300">{sol.option}</h3>
-                    <div>
-                      <strong className="text-emerald-300 block mb-0.5">Advantages:</strong>
-                      <p className="text-slate-200">
-                        <FormattedMathText text={sol.pros} />
-                      </p>
-                    </div>
-                    <div className="pt-2 border-t border-slate-800/80">
-                      <strong className="text-amber-300 block mb-0.5">Disadvantages:</strong>
-                      <p className="text-slate-300">
-                        <FormattedMathText text={sol.cons} />
-                      </p>
-                    </div>
-                  </article>
-                ))}
-              </div>
-            </section>
-          )}
-
-          <div id={`${spec.id}-methods`} className="scroll-mt-16">
-            <MethodComparisonGuide
-              methods={intel.methods}
-              comparativeDecision={comparativeDecision}
-            />
           </div>
+        )}
+      </section>
 
-          <TroubleshootingPanel items={intel.troubleshooting} />
-        </div>
-      )}
-
-      {/* 8. Limitations, Final Conclusion & Defense Q&A */}
-      {showFinalAnswerAndQa && (
-        <div className="space-y-5">
-          <div id={`${spec.id}-answer`} className="scroll-mt-16 space-y-5">
-            <section
-              aria-label="Limitations and Final Conclusion"
-              className="bg-[#0F1624] border border-emerald-500/35 rounded-lg p-5 space-y-3"
-            >
-              <h2 className="text-sm font-semibold uppercase tracking-wider text-emerald-300">
-                8. Limitations &amp; Final Conclusion (Investigation {spec.number})
-              </h2>
-              <p className="text-xs sm:text-sm text-slate-100 leading-relaxed font-medium">
-                <FormattedMathText text={qaSpec.finalConclusion} />
-              </p>
-              <div className="bg-[#080D18] border border-amber-500/30 rounded-md p-3.5 space-y-1.5 text-xs">
-                <div className="font-semibold text-amber-300 uppercase tracking-wider text-[11px]">
-                  Key Investigation Limitations &amp; Applicability Conditions
-                </div>
-                <ul className="space-y-1 text-slate-300 list-disc pl-4 leading-relaxed">
-                  {spec.limitations.map((lim, i) => (
-                    <li key={i}>{lim}</li>
-                  ))}
-                </ul>
-              </div>
-            </section>
-
-            <FinalInvestigationAnswerPanel data={resolvedFinalAnswer} />
+      {/* 9. Method Selection, Alternatives, and Limitations */}
+      <section
+        id={`${spec.id}-methods`}
+        aria-label="Method Selection, Alternatives, and Limitations"
+        className="space-y-5 scroll-mt-16"
+      >
+        <div className="bg-[#0F1624] border border-slate-800 rounded-lg p-5 space-y-4">
+          <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-slate-800 pb-3">
+            <div className="inline-flex items-center gap-2 text-sm font-semibold uppercase tracking-wider text-emerald-300">
+              <Scale className="w-4 h-4 shrink-0" aria-hidden="true" />
+              <span>9. Method Selection, Alternatives &amp; Limitations</span>
+            </div>
+            {activeBrief && (
+              <span className="text-xs text-slate-400">
+                Active Application: {applicationTitleOverride ?? activeBrief.title}
+              </span>
+            )}
           </div>
 
           {activeBrief && (
-            <div id={`${spec.id}-qa`} className="scroll-mt-16">
-              <AudienceQuestionsPanel
-                applicationTitle={applicationTitleOverride ?? activeBrief.title}
-                questions={activeBrief.audienceQuestions}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs leading-relaxed">
+              <div className="bg-[#080D18] border border-slate-800 rounded p-3.5 space-y-1">
+                <div className="font-semibold text-slate-100">Selected Technique &amp; Why Chosen</div>
+                <p className="text-cyan-300 font-medium">{activeBrief.selectedTechnique}</p>
+                <p className="text-slate-300">{activeBrief.techniqueRationale}</p>
+              </div>
+              <div className="bg-[#080D18] border border-slate-800 rounded p-3.5 space-y-1">
+                <div className="font-semibold text-amber-300">Why Not Alternatives First?</div>
+                <p className="text-slate-300">{activeBrief.whyNotAlternatives}</p>
+                <p className="text-emerald-300 pt-1">
+                  <strong>When another method wins: </strong>
+                  <span className="text-slate-300">{activeBrief.whenAlternativesBetter}</span>
+                </p>
+              </div>
+            </div>
+          )}
+
+          {activeBrief && activeBrief.solutionComparison.length > 0 && (
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs leading-relaxed">
+              {activeBrief.solutionComparison.map((sol) => (
+                <article
+                  key={sol.option}
+                  className="bg-[#080D18] border border-slate-800 rounded-md p-3.5 space-y-2"
+                >
+                  <h3 className="text-sm font-semibold text-cyan-300">{sol.option}</h3>
+                  <div>
+                    <strong className="text-emerald-300 block mb-0.5">Pros:</strong>
+                    <p className="text-slate-200">
+                      <FormattedMathText text={sol.pros} />
+                    </p>
+                  </div>
+                  <div className="pt-1.5 border-t border-slate-800/80">
+                    <strong className="text-amber-300 block mb-0.5">Cons:</strong>
+                    <p className="text-slate-300">
+                      <FormattedMathText text={sol.cons} />
+                    </p>
+                  </div>
+                </article>
+              ))}
+            </div>
+          )}
+
+          <div className="bg-[#080D18] border border-amber-500/30 rounded-md p-4 space-y-1.5 text-xs">
+            <div className="font-semibold text-amber-300 uppercase tracking-wider text-[11px]">
+              Method &amp; Model Limitations
+            </div>
+            <ul className="space-y-1 text-slate-300 list-disc pl-4 leading-relaxed">
+              {spec.limitations.map((lim, i) => (
+                <li key={i}>{lim}</li>
+              ))}
+              {activeBrief && <li>{activeBrief.limitations}</li>}
+            </ul>
+          </div>
+        </div>
+
+        <MethodComparisonGuide methods={intel.methods} />
+        <TroubleshootingPanel items={intel.troubleshooting} />
+      </section>
+
+      {/* 10. Other Possible Technical Questions & Defense Answers */}
+      <TechnicalDefensePanel investigatorId={spec.id} />
+
+      {/* 11. Concise Investigation Conclusion */}
+      <section
+        id={`${spec.id}-conclusion`}
+        aria-label="Concise Investigation Conclusion"
+        data-testid={`investigation-conclusion-${spec.id}`}
+        className="bg-[#0F1624] border border-emerald-500/40 rounded-lg p-5 space-y-4 scroll-mt-16"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3">
+          <div className="inline-flex items-center gap-2 text-sm font-semibold uppercase tracking-wider text-emerald-300">
+            <ShieldCheck className="w-4 h-4 shrink-0" aria-hidden="true" />
+            <span>11. Concise Investigation Conclusion (Investigator {spec.number})</span>
+          </div>
+          <span className="text-xs font-mono text-slate-400">
+            Verified against live run &amp; governing theory
+          </span>
+        </div>
+
+        <p className="text-sm text-slate-100 leading-relaxed font-medium">
+          <FormattedMathText text={qaSpec.finalConclusion} />
+        </p>
+
+        {resolvedFinalAnswer.supportingFormulaLatex && (
+          <div className="bg-[#080D18] border border-slate-800 rounded-md px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="text-slate-100 overflow-x-auto">
+              <MathFormula
+                tex={resolvedFinalAnswer.supportingFormulaLatex}
+                ariaLabel={resolvedFinalAnswer.supportingFormulaCaption}
               />
             </div>
-          )}
-        </div>
-      )}
-
-      {/* Presenter Notes (Untouched spec.presenterNotes data) */}
-      {showPresenterNotes && (
-        <section
-          id={`${spec.id}-notes`}
-          className="bg-[#0F1624] border border-slate-800 rounded-lg overflow-hidden scroll-mt-16"
-        >
-          <button
-            type="button"
-            onClick={() => setNotesOpen((v) => !v)}
-            aria-expanded={notesOpen}
-            className="w-full px-5 py-3.5 flex items-center justify-between text-left hover:bg-slate-900/50 transition-colors"
-          >
-            <span className="text-xs font-semibold uppercase tracking-wider text-slate-300">
-              Presenter Summary &amp; Speaking Notes ({investigatorName})
-            </span>
-            {notesOpen ? (
-              <ChevronUp className="w-4 h-4 text-slate-400" aria-hidden="true" />
-            ) : (
-              <ChevronDown className="w-4 h-4 text-slate-400" aria-hidden="true" />
+            {resolvedFinalAnswer.supportingFormulaCaption && (
+              <p className="text-xs text-slate-400 sm:text-right max-w-md">
+                {resolvedFinalAnswer.supportingFormulaCaption}
+              </p>
             )}
-          </button>
-          {notesOpen && (
-            <div className="px-5 pb-4 pt-2 border-t border-slate-800 space-y-2">
-              <ul className="space-y-1.5 text-sm text-slate-300 list-disc pl-4 leading-relaxed">
-                {spec.presenterNotes.map((note, idx) => (
-                  <li key={idx}>{note}</li>
-                ))}
-              </ul>
-            </div>
-          )}
-        </section>
-      )}
+          </div>
+        )}
+
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs leading-relaxed">
+          <div className="bg-[#080D18] border border-slate-800 rounded p-3.5 space-y-1">
+            <div className="font-semibold text-cyan-300">What Active Run Observed</div>
+            <p className="text-slate-200">
+              <FormattedMathText text={resolvedFinalAnswer.whatWeObserved} />
+            </p>
+          </div>
+          <div className="bg-[#080D18] border border-slate-800 rounded p-3.5 space-y-1">
+            <div className="font-semibold text-emerald-300">Engineering Recommendation</div>
+            <p className="text-slate-200">
+              <FormattedMathText text={resolvedFinalAnswer.recommendation} />
+            </p>
+          </div>
+          <div className="bg-[#080D18] border border-slate-800 rounded p-3.5 space-y-1">
+            <div className="font-semibold text-slate-200">Live Takeaway</div>
+            <p className="text-slate-300">
+              <FormattedMathText text={resolvedFinalAnswer.finalConclusion} />
+            </p>
+          </div>
+        </div>
+      </section>
     </div>
   );
 };

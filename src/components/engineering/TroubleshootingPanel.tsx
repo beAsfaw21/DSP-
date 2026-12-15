@@ -22,7 +22,7 @@ export const TroubleshootingPanel: React.FC<TroubleshootingPanelProps> = ({ item
       >
         <span className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-slate-200">
           <Wrench className="w-4 h-4 text-cyan-400" aria-hidden="true" />
-          G3. Common Issues &amp; How to Solve Them ({items.length})
+          Common Issues, Unreliable Conditions &amp; Fixes ({items.length})
         </span>
         {open ? (
           <ChevronUp className="w-4 h-4 text-slate-400" aria-hidden="true" />

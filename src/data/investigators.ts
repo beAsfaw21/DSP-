@@ -2,13 +2,9 @@ export type InvestigatorId = 'inv01' | 'inv02' | 'inv03' | 'inv04' | 'inv05';
 
 export type RouteId =
   | 'overview'
-  | 'objectives'
-  | 'theory'
   | InvestigatorId
   | 'comparison'
-  | 'gallery'
-  | 'conclusions'
-  | 'references';
+  | 'conclusions';
 
 export interface InvestigatorSpec {
   id: InvestigatorId;

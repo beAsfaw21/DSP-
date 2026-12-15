@@ -18,7 +18,7 @@ export const MethodComparisonGuide: React.FC<MethodComparisonGuideProps> = ({
     >
       <div className="border-b border-slate-800 pb-3">
         <h2 className="text-sm font-semibold uppercase tracking-wider text-slate-200">
-          G2. Method &amp; Alternative Comparisons (Pros, Cons &amp; When Another Wins)
+          Method &amp; Alternative Comparisons (Pros, Cons &amp; When Another Wins)
         </h2>
         <p className="text-xs text-slate-400 mt-0.5">
           Every method trades one thing for another (for example, noise smoothness vs. sharp detail). Here is how each option compares.

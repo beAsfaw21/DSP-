@@ -82,7 +82,7 @@ export const MainAndExpectedQaPanel: React.FC<MainAndExpectedQaPanelProps> = ({
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-cyan-300">
               <HelpCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
-              <span>1. Main Investigation Question</span>
+              <span>1. Investigation Question &amp; Direct Answer</span>
             </span>
             <span className="text-[11px] font-mono text-slate-400">
               Original Question Preserved · Verified With Live Simulation
@@ -93,10 +93,10 @@ export const MainAndExpectedQaPanel: React.FC<MainAndExpectedQaPanelProps> = ({
           </h2>
         </div>
 
-        {/* 2. Direct Answer */}
+        {/* Direct Answer */}
         <div className="space-y-4">
           <div className="text-xs font-semibold uppercase tracking-wider text-emerald-300">
-            2. Direct Answer to the Main Question
+            Direct Answer
           </div>
 
           <div className="bg-[#080D18] border border-emerald-500/30 rounded-lg p-4 space-y-3 text-sm leading-relaxed">
@@ -261,10 +261,10 @@ export const MainAndExpectedQaPanel: React.FC<MainAndExpectedQaPanelProps> = ({
         </div>
       </section>
 
-      {/* 3. Expected Questions & 4. Clear Answer Immediately Below Each Question */}
+      {/* 2. Expected Questions & Individual Answers */}
       <section
         id={`${investigatorId}-expected-qa`}
-        aria-label="Expected Questions and Direct Answers"
+        aria-label="Expected Questions and Individual Answers"
         className="bg-[#0F1624] border border-slate-800 rounded-lg p-5 sm:p-6 space-y-5 scroll-mt-16"
       >
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 pb-4">
@@ -272,11 +272,11 @@ export const MainAndExpectedQaPanel: React.FC<MainAndExpectedQaPanelProps> = ({
             <div className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-amber-300">
               <Layers className="w-4 h-4 shrink-0" aria-hidden="true" />
               <span>
-                3 &amp; 4. All Expected Questions &amp; Direct Answers ({qa.expectedQuestions.length} Questions)
+                2. Expected Questions &amp; Individual Answers ({qa.expectedQuestions.length} Questions)
               </span>
             </div>
             <p className="text-xs text-slate-400">
-              Every original application, investigation defense, and audience question is displayed below with its complete, visible scientific answer, equation, symbols, experimental evidence, and limitations.
+              Every expected question is displayed with its answer, equation, symbols, supporting application evidence, and limitations.
             </p>
           </div>
 

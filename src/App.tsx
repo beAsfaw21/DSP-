@@ -2,16 +2,13 @@ import { useEffect, useState } from 'react';
 import {
   Activity,
   BarChart3,
-  BookOpen,
   Compass,
   FileCheck2,
   GitCompare,
-  Layers,
   Menu,
   Presentation,
   Radio,
   Signal,
-  Target,
   Waves,
   X,
 } from 'lucide-react';
@@ -23,13 +20,9 @@ import { Investigator04 } from './components/investigators/Investigator04';
 import { Investigator05 } from './components/investigators/Investigator05';
 import { PresentationMode, PresentationTarget } from './components/PresentationMode';
 import {
-  EngineeringGalleryView,
   FinalConclusionsView,
   OverviewDashboard,
-  ProjectObjectivesView,
-  ReferencesDocumentationView,
   ResultsComparisonView,
-  TheoryBackgroundView,
 } from './components/views/SharedViews';
 
 const INITIAL_NAMES: Record<InvestigatorId, string> = {
@@ -43,13 +36,6 @@ const INITIAL_NAMES: Record<InvestigatorId, string> = {
 export default function App() {
   const [activeRoute, setActiveRoute] = useState<RouteId>('overview');
   const [investigatorNames, setInvestigatorNames] = useState<Record<InvestigatorId, string>>(INITIAL_NAMES);
-  const [visitedInvestigators, setVisitedInvestigators] = useState<Record<InvestigatorId, boolean>>({
-    inv01: false,
-    inv02: false,
-    inv03: false,
-    inv04: false,
-    inv05: false,
-  });
   const [presentation, setPresentation] = useState<PresentationTarget | null>(null);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
@@ -65,9 +51,6 @@ export default function App() {
   const navigate = (route: RouteId) => {
     setActiveRoute(route);
     setMobileMenuOpen(false);
-    if (route.startsWith('inv')) {
-      setVisitedInvestigators((prev) => ({ ...prev, [route as InvestigatorId]: true }));
-    }
     window.scrollTo({ top: 0, behavior: 'auto' });
   };
 
@@ -77,30 +60,49 @@ export default function App() {
 
   const navGroups = [
     {
-      heading: 'Main Navigation',
+      heading: 'Workspace',
+      items: [{ id: 'overview' as RouteId, label: 'Project Overview', icon: Compass }],
+    },
+    {
+      heading: 'Five Investigators',
       items: [
-        { id: 'overview' as RouteId, label: 'Project Overview', icon: Compass },
-        { id: 'objectives' as RouteId, label: 'Project Objectives', icon: Target },
-        { id: 'theory' as RouteId, label: 'Theory & Math Background', icon: BookOpen },
+        {
+          id: 'inv01' as RouteId,
+          label: `1 · Random Signal Generation`,
+          sub: investigatorNames.inv01,
+          icon: Waves,
+        },
+        {
+          id: 'inv02' as RouteId,
+          label: `2 · Probability Distributions & Stats`,
+          sub: investigatorNames.inv02,
+          icon: BarChart3,
+        },
+        {
+          id: 'inv03' as RouteId,
+          label: `3 · Autocorrelation Analysis`,
+          sub: investigatorNames.inv03,
+          icon: Activity,
+        },
+        {
+          id: 'inv04' as RouteId,
+          label: `4 · Power Spectral Density`,
+          sub: investigatorNames.inv04,
+          icon: Radio,
+        },
+        {
+          id: 'inv05' as RouteId,
+          label: `5 · Digital Comm Under Noise`,
+          sub: investigatorNames.inv05,
+          icon: Signal,
+        },
       ],
     },
     {
-      heading: 'Investigators',
+      heading: 'Synthesis',
       items: [
-        { id: 'inv01' as RouteId, label: `01 · ${investigatorNames.inv01}`, sub: 'Signal Generation', icon: Waves },
-        { id: 'inv02' as RouteId, label: `02 · ${investigatorNames.inv02}`, sub: 'Statistical Properties', icon: BarChart3 },
-        { id: 'inv03' as RouteId, label: `03 · ${investigatorNames.inv03}`, sub: 'Autocorrelation', icon: Activity },
-        { id: 'inv04' as RouteId, label: `04 · ${investigatorNames.inv04}`, sub: 'Power Spectral Density', icon: Radio },
-        { id: 'inv05' as RouteId, label: `05 · ${investigatorNames.inv05}`, sub: 'Digital Communication', icon: Signal },
-      ],
-    },
-    {
-      heading: 'Shared Navigation',
-      items: [
-        { id: 'comparison' as RouteId, label: 'Results Comparison', icon: GitCompare },
-        { id: 'gallery' as RouteId, label: 'Engineering Gallery', icon: Layers },
-        { id: 'conclusions' as RouteId, label: 'Final Conclusions', icon: FileCheck2 },
-        { id: 'references' as RouteId, label: 'References & Docs', icon: BookOpen },
+        { id: 'comparison' as RouteId, label: 'Cross-Domain Comparison', icon: GitCompare },
+        { id: 'conclusions' as RouteId, label: 'Conclusions & All Q&A', icon: FileCheck2 },
       ],
     },
   ];
@@ -110,21 +112,13 @@ export default function App() {
       return (
         <OverviewDashboard
           investigatorNames={investigatorNames}
-          visitedInvestigators={visitedInvestigators}
           onNavigate={navigate}
-          onUpdateName={updateName}
           onOpenGroupPresentation={() => setPresentation({ mode: 'group' })}
-          onOpenInvestigatorPresentation={(id) => setPresentation({ mode: 'investigator', investigatorId: id })}
           onOpenUnifiedPresentation={() => setPresentation({ mode: 'unified_applications' })}
         />
       );
     }
-    if (activeRoute === 'objectives') return <ProjectObjectivesView onNavigate={navigate} />;
-    if (activeRoute === 'theory') return <TheoryBackgroundView />;
     if (activeRoute === 'comparison') return <ResultsComparisonView />;
-    if (activeRoute === 'gallery') {
-      return <EngineeringGalleryView investigatorNames={investigatorNames} onNavigate={navigate} />;
-    }
     if (activeRoute === 'conclusions') {
       return (
         <FinalConclusionsView
@@ -132,9 +126,6 @@ export default function App() {
           onOpenUnifiedPresentation={() => setPresentation({ mode: 'unified_applications' })}
         />
       );
-    }
-    if (activeRoute === 'references') {
-      return <ReferencesDocumentationView investigatorNames={investigatorNames} onUpdateName={updateName} />;
     }
 
     const spec = INVESTIGATORS.find((i) => i.id === activeRoute)!;
@@ -159,7 +150,7 @@ export default function App() {
 
   return (
     <div className="min-h-screen bg-[#070B14] text-slate-100 flex flex-col">
-      {/* Top 3-Zone Laboratory Header */}
+      {/* Focused Laboratory Header */}
       <header className="sticky top-0 z-30 h-14 bg-[#0B111E]/95 backdrop-blur border-b border-slate-800 px-3 sm:px-4 lg:px-6 flex items-center justify-between gap-2 sm:gap-8">
         <div className="flex items-center gap-2 sm:gap-3 min-w-0">
           <button
@@ -191,13 +182,6 @@ export default function App() {
           </button>
           <button
             type="button"
-            onClick={() => navigate('theory')}
-            className={`whitespace-nowrap shrink-0 hover:text-slate-100 transition-colors ${activeRoute === 'theory' ? 'text-cyan-300' : ''}`}
-          >
-            Theory
-          </button>
-          <button
-            type="button"
             onClick={() => navigate('comparison')}
             className={`whitespace-nowrap shrink-0 hover:text-slate-100 transition-colors ${activeRoute === 'comparison' ? 'text-cyan-300' : ''}`}
           >
@@ -205,17 +189,10 @@ export default function App() {
           </button>
           <button
             type="button"
-            onClick={() => navigate('gallery')}
-            className={`whitespace-nowrap shrink-0 hover:text-slate-100 transition-colors ${activeRoute === 'gallery' ? 'text-cyan-300' : ''}`}
+            onClick={() => navigate('conclusions')}
+            className={`whitespace-nowrap shrink-0 hover:text-slate-100 transition-colors ${activeRoute === 'conclusions' ? 'text-cyan-300' : ''}`}
           >
-            Applications
-          </button>
-          <button
-            type="button"
-            onClick={() => navigate('references')}
-            className={`whitespace-nowrap shrink-0 hover:text-slate-100 transition-colors ${activeRoute === 'references' ? 'text-cyan-300' : ''}`}
-          >
-            Deliverables
+            Conclusions &amp; Q&amp;A
           </button>
         </nav>
 
@@ -240,7 +217,7 @@ export default function App() {
           />
         )}
 
-        {/* Persistent Laboratory Sidebar */}
+        {/* Focused Sidebar */}
         <aside
           id="laboratory-sidebar-nav"
           aria-label="Laboratory Navigation"

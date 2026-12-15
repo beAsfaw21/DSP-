@@ -14,6 +14,8 @@ import {
 } from './investigationQA';
 import { MainAndExpectedQaPanel } from '../components/engineering/MainAndExpectedQaPanel';
 import { QuestionCoverageChecklist } from '../components/engineering/QuestionCoverageChecklist';
+import { TECHNICAL_DEFENSE_QA } from './technicalDefenseQA';
+import { TechnicalDefensePanel } from '../components/engineering/TechnicalDefensePanel';
 
 const INV_IDS: InvestigatorId[] = ['inv01', 'inv02', 'inv03', 'inv04', 'inv05'];
 
@@ -158,4 +160,29 @@ test('Rendered MainAndExpectedQaPanel & QuestionCoverageChecklist visibly displa
 
   const checklistHtml = renderToStaticMarkup(React.createElement(QuestionCoverageChecklist));
   assert.ok(checklistHtml.includes('Verified Coverage: 87 / 87 (100%)'));
+});
+
+test('Technical defense Q&A covers all 8 examiner dimensions across Inv 01-05 with valid KaTeX and visible rendering', () => {
+  let totalDefense = 0;
+  for (const invId of INV_IDS) {
+    const items = TECHNICAL_DEFENSE_QA[invId];
+    assert.equal(items.length, 8, `Expected 8 technical defense Q&As for ${invId}`);
+    for (const item of items) {
+      totalDefense++;
+      assert.ok(item.question.trim().length > 20);
+      assert.ok(item.answer.trim().length > 40);
+      if (item.keyEquationLatex) {
+        assert.doesNotThrow(
+          () => katex.renderToString(item.keyEquationLatex!, { throwOnError: true }),
+          `Invalid defense KaTeX in ${item.id}`,
+        );
+      }
+    }
+    const html = renderToStaticMarkup(
+      React.createElement(TechnicalDefensePanel, { investigatorId: invId }),
+    );
+    assert.ok(html.includes('10. Other Possible Technical Questions'));
+    assert.ok(html.includes(items[0].question.slice(0, 35).replace(/&/g, '&amp;')));
+  }
+  assert.equal(totalDefense, 40);
 });

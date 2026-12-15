@@ -17,7 +17,6 @@ interface ResultsEvidencePanelProps {
   interpretationText: string;
   comparisonAnalysis: ResultsComparisonSummary;
   resultsEvidence?: ResultsEvidenceData;
-  limitations: string[];
   accentTextClass: string;
   fallbackInvestigateNext?: string;
   fallbackEngineerAction?: string;
@@ -28,7 +27,6 @@ export const ResultsEvidencePanel: React.FC<ResultsEvidencePanelProps> = ({
   interpretationText,
   comparisonAnalysis,
   resultsEvidence,
-  limitations,
   accentTextClass,
   fallbackInvestigateNext,
   fallbackEngineerAction,
@@ -43,7 +41,7 @@ export const ResultsEvidencePanel: React.FC<ResultsEvidencePanelProps> = ({
         <div className="flex items-center gap-2">
           <Lightbulb className={`w-4 h-4 ${accentTextClass} shrink-0`} aria-hidden="true" />
           <h2 className="text-sm font-semibold uppercase tracking-wider text-slate-200">
-            F. Results and Evidence (From Active Simulation)
+            Live Evidence Breakdown (From Active Simulation)
           </h2>
         </div>
         <span className="text-xs text-slate-400">
@@ -148,19 +146,10 @@ export const ResultsEvidencePanel: React.FC<ResultsEvidencePanelProps> = ({
               text={
                 comparisonAnalysis.whatEngineerShouldDo ??
                 fallbackEngineerAction ??
-                'Test a corrective option in Section G below to compare before vs. after numbers.'
+                'Test a corrective option below to compare before vs. after numbers.'
               }
             />
           </p>
-        </div>
-
-        <div className="bg-[#080D18] border border-slate-800 rounded-md p-4 space-y-1.5">
-          <div className="text-xs font-semibold text-slate-300">Scope Boundaries</div>
-          <ul className="space-y-1 text-xs text-slate-400 list-disc pl-4 leading-relaxed">
-            {limitations.map((lim, i) => (
-              <li key={i}>{lim}</li>
-            ))}
-          </ul>
         </div>
       </div>
 
