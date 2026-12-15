@@ -29,8 +29,19 @@ interface LineSeriesPlotProps {
   yDomain?: [number, number];
   logY?: boolean;
   referenceHorizontal?: { y: number; label: string; color?: string };
+  emptyMessage?: string;
   testId?: string;
 }
+
+const PlotEmptyState: React.FC<{ message: string }> = ({ message }) => (
+  <div
+    role="status"
+    className="min-h-[160px] rounded-lg border border-dashed border-[#DCE3EB] bg-[#F5F7FA] px-5 py-6 flex flex-col items-center justify-center text-center gap-1.5"
+  >
+    <p className="text-[16px] font-semibold text-[#172B4D]">No Plottable Experimental Data</p>
+    <p className="text-[15px] text-[#52647A] max-w-md">{message}</p>
+  </div>
+);
 
 /**
  * Ensures any legacy pale/neon series hex colors render with WCAG-compliant contrast
@@ -80,6 +91,7 @@ export const LineSeriesPlot: React.FC<LineSeriesPlotProps> = ({
   yDomain,
   logY = false,
   referenceHorizontal,
+  emptyMessage,
   testId,
 }) => {
   const svgRef = useRef<SVGSVGElement>(null);
@@ -115,6 +127,11 @@ export const LineSeriesPlot: React.FC<LineSeriesPlotProps> = ({
     if (hi - lo <= (fullXBounds[1] - fullXBounds[0]) * 0.01) return fullXBounds;
     return [lo, hi];
   }, [fullXBounds, zoomXDomain]);
+
+  const hasFiniteData = useMemo(
+    () => series.some((s) => s.points.some((p) => Number.isFinite(p.x) && Number.isFinite(p.y))),
+    [series],
+  );
 
   const isZoomed =
     zoomXDomain !== null &&
@@ -349,6 +366,15 @@ export const LineSeriesPlot: React.FC<LineSeriesPlotProps> = ({
       </div>
 
       <div className="relative w-full">
+        {!hasFiniteData ? (
+          <PlotEmptyState
+            message={
+              emptyMessage ??
+              'Insufficient finite samples to plot this experimental trace. Adjust parameters or run the experiment.'
+            }
+          />
+        ) : (
+          <>
         <svg
           ref={svgRef}
           viewBox={`0 0 ${width} ${height}`}
@@ -557,6 +583,8 @@ export const LineSeriesPlot: React.FC<LineSeriesPlotProps> = ({
             ))}
           </div>
         )}
+          </>
+        )}
       </div>
     </div>
   );
@@ -572,6 +600,7 @@ interface HistogramPdfPlotProps {
   height?: number;
   barColor?: string;
   curveColor?: string;
+  emptyMessage?: string;
   testId?: string;
 }
 
@@ -585,8 +614,10 @@ export const HistogramPdfPlot: React.FC<HistogramPdfPlotProps> = ({
   height = 260,
   barColor = '#175CD3',
   curveColor = '#B45309',
+  emptyMessage,
   testId,
 }) => {
+  const hasBins = bins.length > 0 && bins.some((b) => Number.isFinite(b.density));
   const svgRef = useRef<SVGSVGElement>(null);
   const [hoverBinIdx, setHoverBinIdx] = useState<number | null>(null);
   const width = 680;
@@ -690,6 +721,14 @@ export const HistogramPdfPlot: React.FC<HistogramPdfPlotProps> = ({
         </span>
       </div>
 
+      {!hasBins ? (
+        <PlotEmptyState
+          message={
+            emptyMessage ??
+            'Insufficient samples to compute a histogram and analytical density overlay.'
+          }
+        />
+      ) : (
       <svg
         ref={svgRef}
         viewBox={`0 0 ${width} ${height}`}
@@ -766,8 +805,9 @@ export const HistogramPdfPlot: React.FC<HistogramPdfPlotProps> = ({
           Probability Density f(x)
         </text>
       </svg>
+      )}
 
-      {hoveredBin && (
+      {hasBins && hoveredBin && (
         <div className="flex flex-wrap items-center justify-between gap-2 text-[15px] font-mono tabular-nums text-[#175CD3] font-semibold bg-[#F5F7FA] border border-[#DCE3EB] rounded-md px-3 py-1.5">
           <span>Bin [{hoveredBin.x0.toFixed(2)}, {hoveredBin.x1.toFixed(2)})</span>
           <span>Count: {hoveredBin.count}</span>
@@ -794,6 +834,8 @@ interface AutocorrelationStemPlotProps {
   highlightLags?: number[];
   onSelectLag?: (lag: number) => void;
   hideTheoryCurve?: boolean;
+  theoryCurveLabel?: string;
+  emptyMessage?: string;
   height?: number;
   testId?: string;
 }
@@ -813,9 +855,12 @@ export const AutocorrelationStemPlot: React.FC<AutocorrelationStemPlotProps> = (
   highlightLags = [],
   onSelectLag,
   hideTheoryCurve = false,
+  theoryCurveLabel = 'Theoretical a^|k|',
+  emptyMessage,
   height = 260,
   testId,
 }) => {
+  const hasAcfData = lags.length > 0 && normalized.length === lags.length;
   const svgRef = useRef<SVGSVGElement>(null);
   const [hoverIdx, setHoverIdx] = useState<number | null>(null);
   const [lagWindowMax, setLagWindowMax] = useState<number | null>(null);
@@ -996,7 +1041,7 @@ export const AutocorrelationStemPlot: React.FC<AutocorrelationStemPlotProps> = (
         {!hideTheoryCurve && (
           <span className="inline-flex items-center gap-2 font-medium">
             <span className="inline-block w-4 h-0.5 bg-[#B45309]" />
-            <span>Theoretical a^|k|</span>
+            <span>{theoryCurveLabel}</span>
           </span>
         )}
         <span className="inline-flex items-center gap-2 font-medium">
@@ -1010,6 +1055,14 @@ export const AutocorrelationStemPlot: React.FC<AutocorrelationStemPlotProps> = (
         )}
       </div>
 
+      {!hasAcfData ? (
+        <PlotEmptyState
+          message={
+            emptyMessage ??
+            'Insufficient signal samples to compute autocorrelation across the requested lag window.'
+          }
+        />
+      ) : (
       <svg
         ref={svgRef}
         viewBox={`0 0 ${width} ${height}`}
@@ -1179,8 +1232,9 @@ export const AutocorrelationStemPlot: React.FC<AutocorrelationStemPlotProps> = (
           {isRawMode ? `Raw ACF (${rawUnitLabel})` : 'Normalized ACF rho[k]'}
         </text>
       </svg>
+      )}
 
-      {inspectedIdx >= 0 && lags[inspectedIdx] !== undefined && (
+      {hasAcfData && inspectedIdx >= 0 && lags[inspectedIdx] !== undefined && (
         <div className="flex flex-wrap items-center justify-between gap-2 text-[15px] font-mono tabular-nums text-[#175CD3] font-semibold bg-[#F5F7FA] border border-[#DCE3EB] rounded-md px-3 py-1.5">
           <span>Lag k = {lags[inspectedIdx]}</span>
           {sampleRate && (
@@ -1210,6 +1264,7 @@ interface ConstellationPlotProps {
   points: ConstellationPoint[];
   modulation: 'bpsk' | 'qpsk';
   height?: number;
+  emptyMessage?: string;
   testId?: string;
 }
 
@@ -1218,8 +1273,10 @@ export const ConstellationPlot: React.FC<ConstellationPlotProps> = ({
   points,
   modulation,
   height = 270,
+  emptyMessage,
   testId,
 }) => {
+  const hasPoints = points.some((pt) => Number.isFinite(pt.i) && Number.isFinite(pt.q));
   const svgRef = useRef<SVGSVGElement>(null);
   const [rangeLimit, setRangeLimit] = useState<2.4 | 1.6>(2.4);
   const [hoverPt, setHoverPt] = useState<ConstellationPoint | null>(null);
@@ -1284,6 +1341,14 @@ export const ConstellationPlot: React.FC<ConstellationPlotProps> = ({
         </span>
       </div>
 
+      {!hasPoints ? (
+        <PlotEmptyState
+          message={
+            emptyMessage ??
+            'No received constellation symbols available for the current run.'
+          }
+        />
+      ) : (
       <svg
         ref={svgRef}
         viewBox={`0 0 ${width} ${height}`}
@@ -1363,8 +1428,9 @@ export const ConstellationPlot: React.FC<ConstellationPlotProps> = ({
           Quadrature (Q)
         </text>
       </svg>
+      )}
 
-      {hoverPt && (
+      {hasPoints && hoverPt && (
         <div className="flex items-center justify-between text-[15px] font-mono tabular-nums bg-[#F5F7FA] border border-[#DCE3EB] rounded-md px-3 py-1.5">
           <span className="text-[#172B4D]">
             I={hoverPt.i.toFixed(3)}, Q={hoverPt.q.toFixed(3)}

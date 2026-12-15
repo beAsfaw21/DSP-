@@ -13,7 +13,7 @@ import {
   ShieldCheck,
   Sliders,
 } from 'lucide-react';
-import { InvestigatorId, InvestigatorSpec } from '../data/investigators';
+import { INVESTIGATORS, InvestigatorId, InvestigatorSpec } from '../data/investigators';
 import { INVESTIGATION_QA } from '../data/investigationQA';
 import {
   FinalInvestigationAnswerData,
@@ -142,6 +142,8 @@ interface InvestigatorLayoutProps {
   onSelectAppBriefKey?: (key: string) => void;
   resultsEvidence?: ResultsEvidenceData;
   finalAnswer?: FinalInvestigationAnswerData;
+  executedSettingsSummary?: string;
+  limitationsExtra?: string[];
 }
 
 export const InvestigatorLayout: React.FC<InvestigatorLayoutProps> = ({
@@ -175,8 +177,11 @@ export const InvestigatorLayout: React.FC<InvestigatorLayoutProps> = ({
   onSelectAppBriefKey,
   resultsEvidence,
   finalAnswer,
+  executedSettingsSummary,
+  limitationsExtra,
 }) => {
   const [activeTab, setActiveTab] = useState<WorkspaceTabId>('application');
+  const [qaScopeInv, setQaScopeInv] = useState<'all' | InvestigatorId>(spec.id);
   const [editingName, setEditingName] = useState(false);
   const [baselineSnapshot, setBaselineSnapshot] = useState<{
     adjustmentLabel: string;
@@ -191,9 +196,10 @@ export const InvestigatorLayout: React.FC<InvestigatorLayoutProps> = ({
     additional: null,
   });
 
-  // Always default to Application tab when switching between investigators
+  // Always default to Application tab and active investigator Q&A when switching investigators
   useEffect(() => {
     setActiveTab('application');
+    setQaScopeInv(spec.id);
     setBaselineSnapshot(null);
   }, [spec.id]);
 
@@ -487,6 +493,17 @@ export const InvestigatorLayout: React.FC<InvestigatorLayoutProps> = ({
 
             {/* Primary Media, Graphs, Plots & Live Outputs */}
             <div className="lg:col-span-8 space-y-5 min-w-0">
+              {executedSettingsSummary && (
+                <div
+                  data-testid={`executed-settings-${spec.id}`}
+                  className="bg-[#EFF6FF] border border-[#175CD3]/30 rounded-lg px-4 py-2.5 text-[15px] text-[#172B4D] flex flex-wrap items-center gap-x-2 gap-y-1"
+                >
+                  <span className="font-semibold text-[#175CD3] uppercase tracking-wider text-[13px]">
+                    Active Executed Settings:
+                  </span>
+                  <span className="font-mono text-[14px] text-[#172B4D]">{executedSettingsSummary}</span>
+                </div>
+              )}
               {applicationBanner}
               {applicationPlots}
             </div>
@@ -566,6 +583,34 @@ export const InvestigatorLayout: React.FC<InvestigatorLayoutProps> = ({
             </div>
           )}
         </section>
+
+        {/* Prominent Visible Limitations & Conditions right on Tab 1 */}
+        <section
+          id={`${spec.id}-limitations-conditions`}
+          aria-label="Limitations and Conditions"
+          data-testid={`limitations-conditions-${spec.id}`}
+          className="bg-[#FFFBEB] border border-[#B45309]/35 rounded-xl p-5 sm:p-6 space-y-3 shadow-xs"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#B45309]/20 pb-2.5">
+            <h3 className="text-[19px] sm:text-[21px] font-semibold text-[#B45309]">
+              Limitations and Conditions ({activeAppTitle})
+            </h3>
+            <span className="text-[15px] font-mono text-[#52647A]">
+              Investigator {spec.number} · Conditions &amp; Method Assumptions
+            </span>
+          </div>
+          <ul className="space-y-1.5 text-[16px] sm:text-[17px] text-[#172B4D] list-disc pl-5 leading-[1.6]">
+            {spec.limitations.map((lim, i) => (
+              <li key={`spec-${i}`}>{lim}</li>
+            ))}
+            {activeBrief && <li key="brief-lim">{activeBrief.limitations}</li>}
+            {(limitationsExtra ?? []).map((extra, i) => (
+              <li key={`extra-${i}`} className="font-medium">
+                {extra}
+              </li>
+            ))}
+          </ul>
+        </section>
       </div>
 
       {/* =====================================================================
@@ -596,18 +641,95 @@ export const InvestigatorLayout: React.FC<InvestigatorLayoutProps> = ({
             </div>
           )}
 
-          <MainAndExpectedQaPanel
-            investigatorId={spec.id}
-            activeAppBriefKey={activeAppBriefKey}
-            onSelectAppBriefKey={handleJumpToAppExperiment}
-            conditionALabel={conditionALabel}
-            conditionBLabel={conditionBLabel}
-            numericalRows={numericalRows}
-            directAnswerText={directAnswerText}
-            comparisonAnalysis={comparisonAnalysis}
-            alerts={alerts}
-            onApplyAdjustment={onApplyAdjustment ? handleApplyWithBaseline : undefined}
-          />
+          {spec.id === 'inv05' && (
+            <div
+              data-testid="inv05-all-qa-switcher"
+              className="bg-[#FFFFFF] border border-[#DCE3EB] rounded-xl p-4 sm:p-5 flex flex-wrap items-center justify-between gap-3 shadow-xs"
+            >
+              <div className="space-y-0.5">
+                <div className="text-[17px] font-semibold text-[#172B4D]">
+                  Investigator 05 &amp; Unified All-Five Q&amp;A Scope
+                </div>
+                <p className="text-[15px] text-[#52647A]">
+                  Browse Investigator 05&apos;s live Q&amp;A or inspect complete Q&amp;As for Investigators 01–04 directly here.
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-1.5 text-[15px]">
+                {INVESTIGATORS.map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => setQaScopeInv(item.id)}
+                    className={`px-3 py-1.5 rounded-md border font-semibold transition-colors ${
+                      qaScopeInv === item.id
+                        ? 'bg-[#175CD3] border-[#175CD3] text-white'
+                        : 'bg-[#F5F7FA] border-[#DCE3EB] text-[#172B4D] hover:border-[#175CD3]'
+                    }`}
+                  >
+                    {item.id === 'inv05' ? 'Inv 05 (Live)' : `Inv ${item.number}`}
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  onClick={() => setQaScopeInv('all')}
+                  className={`px-3 py-1.5 rounded-md border font-semibold transition-colors ${
+                    qaScopeInv === 'all'
+                      ? 'bg-[#15803D] border-[#15803D] text-white'
+                      : 'bg-[#F5F7FA] border-[#DCE3EB] text-[#172B4D] hover:border-[#15803D]'
+                  }`}
+                >
+                  All 5 (01–05)
+                </button>
+              </div>
+            </div>
+          )}
+
+          {(qaScopeInv === 'all'
+            ? INVESTIGATORS.map((item) => item.id)
+            : [spec.id === 'inv05' ? qaScopeInv : spec.id]
+          ).map((targetInvId) => {
+            const isCurrentLive = targetInvId === spec.id;
+            const targetSpec = INVESTIGATORS.find((item) => item.id === targetInvId)!;
+            const targetQa = INVESTIGATION_QA[targetInvId];
+            return (
+              <div key={targetInvId} className="space-y-4">
+                {!isCurrentLive && (
+                  <div className="bg-[#EFF6FF] border border-[#175CD3]/30 rounded-lg px-4 py-3 text-[16px] text-[#172B4D] flex flex-wrap items-center justify-between gap-2">
+                    <span>
+                      <strong className="text-[#175CD3]">Investigator {targetSpec.number}:</strong>{' '}
+                      {targetSpec.title}
+                    </span>
+                    <span className="text-[14px] font-mono text-[#52647A]">
+                      1 Main + {targetQa.expectedQuestions.length} Expected Questions
+                    </span>
+                  </div>
+                )}
+                <MainAndExpectedQaPanel
+                  investigatorId={targetInvId}
+                  activeAppBriefKey={isCurrentLive ? activeAppBriefKey : undefined}
+                  onSelectAppBriefKey={isCurrentLive ? handleJumpToAppExperiment : undefined}
+                  conditionALabel={isCurrentLive ? conditionALabel : 'Theoretical Model'}
+                  conditionBLabel={isCurrentLive ? conditionBLabel : 'Simulation Evidence'}
+                  numericalRows={isCurrentLive ? numericalRows : []}
+                  directAnswerText={isCurrentLive ? directAnswerText : targetQa.main.directAnswer}
+                  comparisonAnalysis={
+                    isCurrentLive
+                      ? comparisonAnalysis
+                      : {
+                          whatChanged: targetQa.main.theoryVsObservation,
+                          whyItChanged: targetQa.main.scientificReason,
+                          mathProperty: targetQa.main.formulaCaption,
+                          engineeringConclusion: targetQa.finalConclusion,
+                        }
+                  }
+                  alerts={isCurrentLive ? alerts : undefined}
+                  onApplyAdjustment={
+                    isCurrentLive && onApplyAdjustment ? handleApplyWithBaseline : undefined
+                  }
+                />
+              </div>
+            );
+          })}
         </div>
       )}
 
@@ -875,6 +997,9 @@ export const InvestigatorLayout: React.FC<InvestigatorLayoutProps> = ({
                     <li key={i}>{lim}</li>
                   ))}
                   {activeBrief && <li>{activeBrief.limitations}</li>}
+                  {(limitationsExtra ?? []).map((extra, i) => (
+                    <li key={`extra-${i}`}>{extra}</li>
+                  ))}
                 </ul>
               </div>
             </div>

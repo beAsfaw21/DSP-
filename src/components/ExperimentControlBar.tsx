@@ -152,3 +152,30 @@ export const PendingResultsBanner: React.FC<{
     </div>
   </div>
 );
+
+export const RunningResultsBanner: React.FC<{
+  runNumber: number;
+  label?: string;
+  onCancel?: () => void;
+}> = ({ runNumber, label = 'Computing simulation in background Web Worker…', onCancel }) => (
+  <div
+    role="status"
+    aria-live="polite"
+    className="flex flex-wrap items-center justify-between gap-3 bg-[#EFF6FF] border border-[#175CD3]/35 rounded-lg px-4 py-3 text-[17px] text-[#172B4D]"
+  >
+    <span>
+      <strong className="font-semibold text-[#175CD3]">Running Run #{runNumber + 1}:</strong>{' '}
+      {label}
+    </span>
+    {onCancel && (
+      <button
+        type="button"
+        onClick={onCancel}
+        className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-[16px] font-medium text-[#B45309] bg-[#FFFFFF] border border-[#B45309]/40 rounded-md hover:border-[#B45309] whitespace-nowrap"
+      >
+        <Square className="w-3.5 h-3.5" aria-hidden="true" />
+        Cancel
+      </button>
+    )}
+  </div>
+);

@@ -28,6 +28,8 @@ export const QA_INV4_TO_5: Record<'inv04' | 'inv05', InvestigatorQaSpec> = {
         'Wireless interference analysis',
         'Frequency-domain analysis of sensor signals',
       ],
+      engineeringSignificance:
+        'Connects time-domain correlation directly to spectrum design so RF, audio, and sensor engineers locate narrowband interferers, choose proper Hann window tapers, and size Welch segment lengths cleanly.',
       limitations:
         'Stationary Welch PSD averages across the entire recording, so it assumes spectral statistics remain steady over time and blurs rapidly chirping or frequency-hopping signals unless paired with an STFT spectrogram.',
     },
@@ -57,6 +59,8 @@ export const QA_INV4_TO_5: Record<'inv04' | 'inv05', InvestigatorQaSpec> = {
           'In the Wireless Interference Lab, Condition B Welch PSD exposes narrowband interferer spikes (e.g., 220/233 Hz) atop colored AR(1) floors, shows SINR drop live, and proves Rectangular leakage hides adjacent weak carriers that Hann reveals.',
         theoryVsObservation:
           'Theoretical Wiener-Khinchin noise floors track right through the middle of the measured Welch PSD, and observed SINR drops match integrated band-power predictions within finite-segment resolution Δf.',
+        engineeringSignificance:
+          'Enables RF and mixed-signal engineers to size channel filters, choose low-leakage Hann tapers before diagnosing weak adjacent carriers, and quantify SINR margin recovery accurately.',
         limitations:
           'Baseband real-valued model without RF mixer image rejection, fading multipath, or rapidly frequency-hopping jammers.',
       },
@@ -84,6 +88,8 @@ export const QA_INV4_TO_5: Record<'inv04' | 'inv05', InvestigatorQaSpec> = {
           'Live Condition A (White reference) vs. Condition B (Colored + Jammer) spectra show exact peak Hz location, integrated band power matching time variance, and clear peak-to-floor separation.',
         theoryVsObservation:
           'Sharp peaks appear cleanly at exact jammer frequencies modulo Δf, and broadband variance drops roughly 1/K relative to a single raw periodogram.',
+        engineeringSignificance:
+          'Turns raw noisy ADC captures into calibrated V²/Hz spectral diagnostics that isolate interfering spurs reliably without false noise-floor peaks.',
         limitations:
           'Two tones spaced closer than ENBW (1.5·Δf for Hann) merge into one peak unless N_seg is increased.',
       },
@@ -109,6 +115,8 @@ export const QA_INV4_TO_5: Record<'inv04' | 'inv05', InvestigatorQaSpec> = {
           'Lowering N_seg in the Wireless or Audio workbench increases K (shown in telemetry) and visibly calms wild jagged spikes across the green dashed Wiener-Khinchin line.',
         theoryVsObservation:
           'Theory states single-periodogram variance stays fixed even at N = 1,000,000, while Welch variance drops steadily with K at the cost of wider Δf bins.',
+        engineeringSignificance:
+          'Prevents engineers from wasting longer recordings on single unaveraged FFTs when detecting subtle colored noise slopes or low-level interference spurs.',
         limitations:
           'On very short captures, increasing K shrinks N_seg and widens Δf, potentially blurring closely spaced signals.',
       },
@@ -133,6 +141,8 @@ export const QA_INV4_TO_5: Record<'inv04' | 'inv05', InvestigatorQaSpec> = {
           'Toggling Window Type from Hann to Rectangular in the Wireless Leakage challenge floods the spectrum floor around an off-bin interferer and masks the weak target peak until Hann is restored.',
         theoryVsObservation:
           'Theory predicts −13.3 dB first sidelobe for Rectangular vs. −31.5 dB for Hann (and 1.5·Δf vs. 1.0·Δf ENBW), matching the observed floor rise and slightly wider Hann main peak.',
+        engineeringSignificance:
+          'Protects high-dynamic-range spectrum analyzers and audio tools from false noise floors and missed weak channels caused by non-coherent asynchronous sampling.',
         limitations:
           'If an interferer sits at an exact integer bin frequency (coherent sampling), Rectangular has zero bin leakage; in practical asynchronous receivers, tones rarely hit bin centers.',
       },
@@ -158,6 +168,8 @@ export const QA_INV4_TO_5: Record<'inv04' | 'inv05', InvestigatorQaSpec> = {
           'Toggling between Welch PSD and Amplitude Spectrum |X(f)| in the Wireless and Audio labs confirms pure interferer tones read exact V amplitude in |X(f)| while broadband noise stays constant per Hz in Welch PSD.',
         theoryVsObservation:
           'In |X(f)|, doubling N_seg drops the white-noise floor by ~3 dB (√2× in linear V) while keeping pure tone height unchanged; in Welch PSD, the white floor stays flat at 2σ²/fs.',
+        engineeringSignificance:
+          'Stops calibration bugs caused by mixing FFT amplitude vs. PSD units across instruments: use |X(f)| for tone peak Volts and Welch PSD for broadband noise floors and integrated channel power.',
         limitations:
           'PSD peak height of a pure sine tone rises with N_seg (because fixed tone power sits in a narrower Δf bin), so use |X(f)| or integrated band power to measure sine amplitude.',
       },
@@ -184,6 +196,8 @@ export const QA_INV4_TO_5: Record<'inv04' | 'inv05', InvestigatorQaSpec> = {
           'Raising N_seg from 128 to 1024 in the workbench telemetry immediately drops Δf by 8× while slashing segment count K and visibly roughening the broadband PSD curve.',
         theoryVsObservation:
           'Product Δf · (variance reduction) remains roughly bounded by total capture length fs / N; only recording more total samples N improves both simultaneously.',
+        engineeringSignificance:
+          'Guides capture-duration and FFT-block sizing in real hardware spectrum analyzers so analysts neither blur closely spaced channels nor bury broadband noise in variance spikes.',
         limitations:
           'If signals vary over time, very long N_seg also smears short transient bursts across the entire segment.',
       },
@@ -209,6 +223,8 @@ export const QA_INV4_TO_5: Record<'inv04' | 'inv05', InvestigatorQaSpec> = {
           'Using the Wireless Analyzer band-power readout and Engineering Alerts quick-fix demonstrates SINR recovery when interference amplitude is reduced or isolated outside the signal band.',
         theoryVsObservation:
           'Theory predicts full SINR recovery if desired and interfering tones occupy separate bands; if the jammer sits directly atop the desired carrier, notching cuts both.',
+        engineeringSignificance:
+          'Connects Welch spectral peak identification directly to actionable RF/sensor countermeasures—narrow IIR notch filter placement, carrier hopping, and hardware EMI shielding.',
         limitations:
           'Notch filters introduce group delay/phase distortion near the notched frequency and erase any wanted modulation energy overlapping 233 Hz.',
       },
@@ -234,6 +250,8 @@ export const QA_INV4_TO_5: Record<'inv04' | 'inv05', InvestigatorQaSpec> = {
           'Setting an interferer near or above fs/2 in the Wireless or Sensor lab triggers Nyquist folding alerts and causes peaks to bounce back across the upper spectrum edge.',
         theoryVsObservation:
           'A tone at 0.6·fs appears identically at 0.4·fs in Welch PSD and |X(f)|, matching exact trigonometric folding.',
+        engineeringSignificance:
+          'Explains why hardware data-acquisition systems must place an analog anti-aliasing low-pass filter ahead of every ADC—because folded tones are mathematically indistinguishable after sampling.',
         limitations:
           'Digital simulations with analytical sine generators fold instantly upon evaluation; physical ADCs require analog front-end low-pass anti-aliasing filters.',
       },
@@ -259,6 +277,8 @@ export const QA_INV4_TO_5: Record<'inv04' | 'inv05', InvestigatorQaSpec> = {
           'Switching between Harmonic, Speech-Like, and Chirp audio in the Audio Lab demonstrates crisp harmonic peaks in |X(f)|, clean noise slopes in Welch PSD, and clear diagonal frequency tracks in the STFT heatmap for chirps.',
         theoryVsObservation:
           'For a linear chirp sweeping 200→1,200 Hz, Welch PSD smears the sweep into a wide flat plateau, whereas STFT displays a sharp diagonal trace.',
+        engineeringSignificance:
+          'Prevents analysts from misinterpreting time-varying speech or chirps as broadband noise plateaus by pairing stationary Welch PSD with time-resolved STFT spectrograms.',
         limitations:
           'STFT obeys the Gabor time-frequency uncertainty limit (Δt·Δf ≥ 1/(4π)): shorter windows blur Hz while longer windows blur time.',
       },
@@ -286,6 +306,8 @@ export const QA_INV4_TO_5: Record<'inv04' | 'inv05', InvestigatorQaSpec> = {
           'Side-by-side Cond A vs. Cond B audio spectra in the Audio Lab display Δf, segment count K, Spectral Centroid, peak frequency, integrated power, and synchronized STFT spectrograms.',
         theoryVsObservation:
           'Observed integrated PSD power tracks time-domain audio variance closely, and changing N_seg or Window updates Δf, sidelobe width, and floor smoothness instantaneously.',
+        engineeringSignificance:
+          'Establishes a complete audio measurement workflow combining calibrated harmonic peak levels (|X(f)|), noise color identification (Welch PSD), and transient/pitch tracking (STFT).',
         limitations:
           'Mono audio capped at 24 kHz without perceptual A-weighting or stereo spatial imaging.',
       },
@@ -312,6 +334,8 @@ export const QA_INV4_TO_5: Record<'inv04' | 'inv05', InvestigatorQaSpec> = {
           'Selecting the Chirp or Speech-Like preset in the Audio Lab shows a clean sweeping diagonal or formant pattern in the STFT Spectrogram canvas while Welch PSD blends the sweep across the frequency band.',
         theoryVsObservation:
           'Stationary harmonic tones appear as flat horizontal bars in STFT and razor-sharp peaks in Welch PSD; non-stationary chirps appear cleanly only in STFT.',
+        engineeringSignificance:
+          'Essential for speech recognition, bioacoustics, and ramp-up machinery diagnostics where pitch and resonant crossings evolve millisecond-by-millisecond.',
         limitations:
           'STFT has coarser frequency resolution Δf = fs / N_win than long stationary Welch segments and trades time sharpness against frequency sharpness.',
       },
@@ -337,6 +361,8 @@ export const QA_INV4_TO_5: Record<'inv04' | 'inv05', InvestigatorQaSpec> = {
           'Comparing Cond A (N_seg = 256) vs. Cond B (N_seg = 1024) in the Audio Lab shows identical average broadband dB/Hz height in Welch PSD while Amplitude Spectrum |X(f)| drops its noise floor.',
         theoryVsObservation:
           'Theory predicts a 3.01 dB drop in |X(f)| noise floor per 2× increase in N_seg and 0 dB shift in Welch PSD; measured plots verify this invariance directly.',
+        engineeringSignificance:
+          'Eliminates FFT processing-gain confusion when engineers compare broadband noise measurements taken with different FFT block sizes across lab analyzers.',
         limitations:
           'Conversely, for a pure zero-bandwidth sine wave, |X(f)| stays constant while Welch PSD peak height grows with N_seg.',
       },
@@ -361,6 +387,8 @@ export const QA_INV4_TO_5: Record<'inv04' | 'inv05', InvestigatorQaSpec> = {
           'Switching noise color from White to Positive AR(1) in the Audio Lab drops the Spectral Centroid readout by hundreds or thousands of Hz while total variance remains conserved.',
         theoryVsObservation:
           'For pure white noise sampled at 16 kHz, theoretical linear-PSD centroid is 4,000 Hz (fs/4); strong positive AR(1) drops it steeply toward low audio bands.',
+        engineeringSignificance:
+          'Provides a compact single-number acoustic brightness and spectral-tilt feature widely used in machine health monitoring and audio classification pipelines.',
         limitations:
           'Strong low-frequency harmonics or DC offset can also pull centroid downward even when noise is white.',
       },
@@ -388,6 +416,8 @@ export const QA_INV4_TO_5: Record<'inv04' | 'inv05', InvestigatorQaSpec> = {
           'In the Sensor Frequency Lab, Condition A (clean White) vs. Condition B (colored AR(1) + 60 Hz hum) compares PSD slopes, dominant peak frequencies, band-power readouts, and SINR directly.',
         theoryVsObservation:
           'Measured integrated PSD over [0, fs/2] agrees closely with time-domain sensor variance s², and Hann tapering isolates weak adjacent tones hidden under Rectangular skirts.',
+        engineeringSignificance:
+          'Enables instrumentation engineers to budget exact signal, broadband noise, and 60 Hz hum variance in V² before designing digital notch/bandpass filters.',
         limitations:
           'Assumes stationary 500 Hz sensor capture (Nyquist 250 Hz); frequencies above 250 Hz alias unless low-pass filtered before ADC.',
       },
@@ -414,6 +444,8 @@ export const QA_INV4_TO_5: Record<'inv04' | 'inv05', InvestigatorQaSpec> = {
           'The Sensor Frequency workbench displays live peak Hz, Band Power inside user-selected f_min..f_max, total PSD variance, and SINR comparing clean White reference against noisy/interfered runs.',
         theoryVsObservation:
           'Measured peak Hz locates unwanted interference within ±Δf/2, and Parseval total variance agrees closely with integrated PSD across both White and AR(1) runs.',
+        engineeringSignificance:
+          'Quantifies exactly how much sensor variance sits inside a targeted frequency band so filter designers verify expected SNR improvements prior to embedded deployment.',
         limitations:
           'Cannot distinguish two independent signals occupying the exact same frequency bin or non-stationary transient glitches without time-frequency STFT.',
       },
@@ -439,6 +471,8 @@ export const QA_INV4_TO_5: Record<'inv04' | 'inv05', InvestigatorQaSpec> = {
           'Enabling the 60 Hz Unwanted Interference toggle in the Sensor Frequency Lab immediately grows a sharp 60 Hz spike towering over the smooth White or AR(1) baseline.',
         theoryVsObservation:
           'The 60 Hz spike stays fixed in height on |X(f)| and narrows as Δf shrinks, while the random floor traces the continuous Wiener-Khinchin prediction.',
+        engineeringSignificance:
+          'Distinguishes deterministic EMI pickup (solvable by shielding, twisted pairs, or a 60 Hz notch filter) from stochastic electronic/thermal noise (requiring lower bandwidth or quieter front-ends).',
         limitations:
           'If mains hum has harmonics (120 Hz, 180 Hz) from nonlinear power supplies, multiple narrow spikes appear.',
       },
@@ -463,6 +497,8 @@ export const QA_INV4_TO_5: Record<'inv04' | 'inv05', InvestigatorQaSpec> = {
           'Comparing Rectangular vs. Hann in the Sensor Frequency Lab visibly collapses broad skirts around unwanted tones and restores the weak sensor resonance peak.',
         theoryVsObservation:
           'Matches exact theoretical Fourier transforms of Rectangular vs. Hann windows.',
+        engineeringSignificance:
+          'Prevents missed weak sensor faults and acoustic harmonics sitting near loud mains interference by making smooth windowing (Hann/Blackman) mandatory in general spectral testing.',
         limitations:
           'Even Hann (−31.5 dB) can miss a −60 dB tiny signal right next to a giant jammer—in that extreme case, use Blackman-Harris (−92 dB) or notch the jammer first.',
       },
@@ -488,6 +524,8 @@ export const QA_INV4_TO_5: Record<'inv04' | 'inv05', InvestigatorQaSpec> = {
           'Even as AR(1) correlation a changes from 0.0 to 0.85—drastically reshaping the PSD slope—the Total Integrated PSD Power metric in the telemetry table remains matched near the fixed signal variance.',
         theoryVsObservation:
           'Theoretical equality holds exactly in the limit; in finite Welch runs with segment mean removal, integrated power matches sample variance within ~1–3%.',
+        engineeringSignificance:
+          'Provides a built-in Parseval self-check validating FFT scaling, window normalization, and one-sided doubling across every frequency-domain measurement pipeline.',
         limitations:
           'Segment-level mean removal (detrending) strips DC power at 0 Hz, so integrated Welch PSD equals AC variance rather than DC² + AC variance.',
       },
@@ -527,6 +565,8 @@ export const QA_INV4_TO_5: Record<'inv04' | 'inv05', InvestigatorQaSpec> = {
         'Video transmission through noisy communication channels',
         'Wireless digital communication',
       ],
+      engineeringSignificance:
+        'Connects physical channel SNR directly to bit-level BER waterfalls, spectral throughput (BPSK vs. Gray-QPSK), and multimedia distortion so link budgets allocate power, modulation, and FEC protection cleanly.',
       limitations:
         'Models uncoded baseband coherent BPSK and Gray-QPSK over flat memoryless AWGN assuming ideal timing and carrier phase lock; excludes multipath fading, Doppler shift, and Forward Error Correction (LDPC/Turbo codes).',
     },
@@ -554,6 +594,8 @@ export const QA_INV4_TO_5: Record<'inv04' | 'inv05', InvestigatorQaSpec> = {
           'Comparing Condition A (High SNR) vs. Condition B (Low SNR) and BPSK vs. QPSK constellations plus the log-scale BER waterfall confirms tight clusters and low BER at 8–10 dB, wide boundary-crossing red × errors at 2 dB, and matching BER at 2× symbol throughput for Gray-QPSK.',
         theoryVsObservation:
           'Empirical BER matches Q(√(2·Eb/N0)) closely whenever N·P_b ≥ 10; QPSK symbol error rate P_s ≈ 2·P_b doubles relative to BPSK even while bit error rate P_b stays equal.',
+        engineeringSignificance:
+          'Demonstrates how quadrature I/Q multiplexing and Gray bit labeling double spectral efficiency (bits/s/Hz) in modern Wi-Fi, 4G, and 5G links without raising bit error probability at matched Eb/N0.',
         limitations:
           'Assumes ideal carrier phase recovery; small phase rotation mixes I into Q and hurts QPSK faster than BPSK.',
       },
@@ -580,6 +622,8 @@ export const QA_INV4_TO_5: Record<'inv04' | 'inv05', InvestigatorQaSpec> = {
           'Live Condition A vs. B telemetry shows exact bit errors, empirical vs. theoretical BER, RMS EVM %, and SNR waterfall placement.',
         theoryVsObservation:
           'At 2 dB, simulated BER sits near 3.7%; at 10 dB, finite N (e.g., 2,000 bits) often shows 0 errors while theory equals 3.87×10⁻⁶, illustrating the < 1/N Monte Carlo resolution bound.',
+        engineeringSignificance:
+          'Lets RF link-budget engineers read fade margin directly off the waterfall curve and verify receiver health from continuous RMS EVM % before bit errors erupt.',
         limitations:
           'Uncoded baseband link without Forward Error Correction (FEC) or multipath fading.',
       },
@@ -605,6 +649,8 @@ export const QA_INV4_TO_5: Record<'inv04' | 'inv05', InvestigatorQaSpec> = {
           'Setting Condition A to 10 dB in the Digital Comm Bench produces 0 bit errors and triggers the Finite Sample Floor alert reminding presenters to pair empirical BER with the analytical Q-curve.',
         theoryVsObservation:
           'Theory states P_b > 0 for every finite Eb/N0; finite simulations hit an empirical floor of 1/N below which errors rarely appear in short runs.',
+        engineeringSignificance:
+          'Prevents telecom test engineers from prematurely signing off a link from 0 observed errors on a tiny packet capture; validates pairing Monte Carlo sweeps with analytical Q-curves and RMS EVM.',
         limitations:
           'Importance sampling or analytical formulas are used in real modem design at BER < 10⁻⁹ because brute-force bit counting takes too long.',
       },
@@ -629,6 +675,8 @@ export const QA_INV4_TO_5: Record<'inv04' | 'inv05', InvestigatorQaSpec> = {
           'Switching Modulation between BPSK and QPSK in the Digital Comm Lab at equal Eb/N0 doubles the Bits/Symbol throughput metric while both empirical and theoretical BER stay closely matched.',
         theoryVsObservation:
           'While BER per bit stays equal, QPSK symbol error rate P_s ≈ 2·P_b is roughly twice BPSK because either the I axis OR the Q axis can err.',
+        engineeringSignificance:
+          'Explains why practical adaptive modulation tables step smoothly from BPSK to Gray-QPSK whenever channel power supports Es = 2·Eb without altering required per-bit Eb/N0.',
         limitations:
           'Demands accurate carrier phase synchronization; phase offset leaks I into Q and degrades QPSK much faster than BPSK.',
       },
@@ -654,6 +702,8 @@ export const QA_INV4_TO_5: Record<'inv04' | 'inv05', InvestigatorQaSpec> = {
           'Raising Eb/N0 from 6 dB to 10 dB in the Digital Comm Bench still visibly shrinks RMS EVM % and tightens the blue I/Q dot clusters even after observed bit errors drop to 0.',
         theoryVsObservation:
           'Every +6 dB increase in Eb/N0 halves RMS EVM %, tracking theory smoothly across all SNR values.',
+        engineeringSignificance:
+          'Makes RMS EVM % the primary live factory-floor and base-station diagnostic metric for tracking link margin long before bit-level FEC decoders drop packets.',
         limitations:
           'EVM measures total cluster radius without distinguishing pure random Gaussian noise from systematic I/Q imbalance or phase jitter.',
       },
@@ -679,6 +729,8 @@ export const QA_INV4_TO_5: Record<'inv04' | 'inv05', InvestigatorQaSpec> = {
           'Running the uncoded Digital Comm Bench at 2.5 dB yields ~2.9% BER—showing directly why uncoded links fail on images/audio and motivating the conceptual FEC comparison.',
         theoryVsObservation:
           'Uncoded simulation closely matches the raw Q-function; FEC codes push the waterfall cliff dramatically leftward toward the Shannon limit.',
+        engineeringSignificance:
+          'Bridges foundational physical-layer AWGN curves to real cellular/Wi-Fi modems using LDPC, Polar, interleaving, and Adaptive Modulation & Coding (AMC).',
         limitations:
           'FEC consumes parity bandwidth (lowering net payload rate) and adds encoding/decoding latency.',
       },
@@ -704,6 +756,8 @@ export const QA_INV4_TO_5: Record<'inv04' | 'inv05', InvestigatorQaSpec> = {
           'In the Image Transmission Lab, a ~1–3% BER run (2–3 dB SNR) visibly splatters bright green, magenta, and cyan speckles on the reconstructed canvas and amplifies the 4× |Rx − Tx| difference map while dropping PSNR below 25 dB.',
         theoryVsObservation:
           'Measured image MSE at low BER follows 21,845 · P_b closely (with slightly lower MSE at very high BER because double-flips and saturation cap at [0, 255]).',
+        engineeringSignificance:
+          'Motivates Unequal Error Protection (UEP) in wireless image/telemetry transmitters—investing extra FEC parity on Most Significant Bits saves disproportionate visual PSNR.',
         limitations:
           'Uses uncompressed 24-bpp raw pixel bytes (64×64 Web Worker scale) so bit errors map directly to speckles without JPEG header crashes.',
       },
@@ -730,6 +784,8 @@ export const QA_INV4_TO_5: Record<'inv04' | 'inv05', InvestigatorQaSpec> = {
           'Side-by-side Condition A vs. B image canvases, corrupted pixel counters, bit-flip logs, and PSNR gauges confirm exact theoretical dependence.',
         theoryVsObservation:
           'Condition A (High SNR) yields crisp images with near-zero speckles and high/infinite PSNR; Condition B (Low SNR) closely tracks 10·log₁₀(255² / (21,845·P_b)).',
+        engineeringSignificance:
+          'Translates target visual quality requirements (e.g., PSNR ≥ 35 dB) directly into minimum required wireless Eb/N0 thresholds via BER-to-MSE coupling.',
         limitations:
           'Models uncoded raw pixel bytes rather than compressed JPEG/PNG codecs.',
       },
@@ -754,6 +810,8 @@ export const QA_INV4_TO_5: Record<'inv04' | 'inv05', InvestigatorQaSpec> = {
           'Inspecting the Corrupted Pixels count and the 4× |Rx − Tx| difference canvas in the Image Transmission Lab at ~3–4 dB SNR (~1% BER) confirms ~20% speckled pixels with harsh ±128 color jumps.',
         theoryVsObservation:
           'Measured corrupted pixel fraction matches 1 − (1 − P_b)^24 very tightly across all simulated SNR levels.',
+        engineeringSignificance:
+          'Shows multimedia engineers that packet/pixel corruption compounds exponentially with bit-depth (24× per pixel), demanding much lower target BER (< 10⁻⁵) than raw 1-bit telemetry.',
         limitations:
           'Assumes natural 8-bit unsigned binary encoding; Gray-coded pixel representations would reduce ±128 jumps only slightly at the cost of scrambling mid-scale weights.',
       },
@@ -778,6 +836,8 @@ export const QA_INV4_TO_5: Record<'inv04' | 'inv05', InvestigatorQaSpec> = {
           'Seeing even raw pixels suffer harsh speckles at 2 dB SNR explains immediately why real wireless image protocols combine compression with strong Forward Error Correction (FEC) and packet retries (ARQ).',
         theoryVsObservation:
           'Demonstrated conceptually alongside our raw 24-bpp pipeline so AWGN physics stays smooth and measurable rather than crashing image decoders.',
+        engineeringSignificance:
+          'Explains why real internet image transfer uses packet framing, CRC error detection, ARQ retransmission, and FEC rather than sending raw entropy-coded files unprotected over RF.',
         limitations:
           'Lab intentionally keeps pixels uncompressed so PSNR vs. Eb/N0 remains smooth and directly comparable to theory.',
       },
@@ -801,6 +861,8 @@ export const QA_INV4_TO_5: Record<'inv04' | 'inv05', InvestigatorQaSpec> = {
           'Setting Condition A to BPSK and Condition B to QPSK at equal Eb/N0 in the Image Transmission Lab yields matching PSNR readouts (within small random realization luck) with 50% fewer QPSK channel symbols.',
         theoryVsObservation:
           'Observed PSNRs agree within ~0.2–0.5 dB randomness while symbol count halves under QPSK.',
+        engineeringSignificance:
+          'Validates doubling image/telemetry transmission speed via Gray-QPSK in power-sufficient RF links without sacrificing image reconstruction PSNR.',
         limitations:
           'Holds at equal Eb/N0 (energy per bit); if total symbol power Es/N0 were held fixed instead, QPSK has 3 dB lower Eb/N0 per bit and lower PSNR.',
       },
@@ -826,6 +888,8 @@ export const QA_INV4_TO_5: Record<'inv04' | 'inv05', InvestigatorQaSpec> = {
           'The synchronized Video Frame Sequence player plays Tx, Cond A, and Cond B clips side-by-side while plotting per-frame BER and PSNR curves plus Min/Mean/Max PSNR statistics.',
         theoryVsObservation:
           'Aggregate BER across all frames tracks theoretical P_b even tighter than single frames because total bit count is F× larger; frame PSNR jitter shrinks rapidly above 8 dB SNR.',
+        engineeringSignificance:
+          'Demonstrates why streaming systems track worst-case (min) frame PSNR and outage variance rather than average quality alone when engineering reliable video delivery.',
         limitations:
           'Frames are downsampled to 48×36 independent uncompressed RGB snapshots without H.264 inter-frame motion compensation.',
       },
@@ -852,6 +916,8 @@ export const QA_INV4_TO_5: Record<'inv04' | 'inv05', InvestigatorQaSpec> = {
           'Live Condition A vs. Condition B frame timelines show per-frame PSNR variation, Min/Mean/Max bounds, aggregate BER, and synchronized canvas video playback.',
         theoryVsObservation:
           'Aggregate BER hugs the Q-function curve cleanly across all F frames while per-frame PSNR oscillates mildly around the expected mean.',
+        engineeringSignificance:
+          'Identifies the sharp physical SNR threshold (~8.5 dB uncoded) separating unusable flickering video from consistently smooth frame playback.',
         limitations:
           'Frame-independent raw RGB simulation without MP4 temporal compression or FEC packet protection.',
       },
@@ -876,6 +942,8 @@ export const QA_INV4_TO_5: Record<'inv04' | 'inv05', InvestigatorQaSpec> = {
           'The Frame-by-Frame PSNR chart in the Video Lab shows a visible jagged ribbon between Min and Max frame PSNR at 2–5 dB even with constant SNR.',
         theoryVsObservation:
           'Observed standard deviation of frame BER matches √(P_b(1−P_b)/N_bits,t) closely.',
+        engineeringSignificance:
+          'Stops system testers from mistaking normal binomial MSB jitter across frames for transient channel interference when overall Eb/N0 is steady.',
         limitations:
           'In real fading wireless channels (Rayleigh/Rician), signal SNR itself also drops and recovers over time, causing far bigger PSNR swings.',
       },
@@ -899,6 +967,8 @@ export const QA_INV4_TO_5: Record<'inv04' | 'inv05', InvestigatorQaSpec> = {
           'In synchronized playback, speckles twinkle independently on each frame without smearing or freezing playback even at 1–2 dB SNR.',
         theoryVsObservation:
           'Frame errors show zero lag correlation between frame t and frame t−1, matching independent AWGN channel trials.',
+        engineeringSignificance:
+          'Clarifies the architectural trade-off between compression efficiency and error resilience—explaining why real-time H.264/HEVC streams require periodic I-frame refreshes and FEC/ARQ.',
         limitations:
           'Raw frames consume far more bits per second than compressed H.264/HEVC streams, so real video links must pair compression with FEC/ARQ.',
       },
@@ -923,6 +993,8 @@ export const QA_INV4_TO_5: Record<'inv04' | 'inv05', InvestigatorQaSpec> = {
           'Comparing Condition A (BPSK) vs. Condition B (Gray-QPSK) at identical Eb/N0 in the Video Lab shows nearly equal Mean PSNR and Aggregate BER with half as many channel symbols.',
         theoryVsObservation:
           'Measured video PSNR aligns within ~0.3 dB statistical noise while symbol count drops by 50%.',
+        engineeringSignificance:
+          'Shows video link architects how Gray-QPSK halves symbol airtime or bandwidth occupancy for streaming payloads once per-bit Eb/N0 margin is secured.',
         limitations:
           'Requires coherent I/Q orthogonality and twice as much total symbol energy Es = 2·Eb to hold Eb/N0 fixed.',
       },
@@ -949,6 +1021,8 @@ export const QA_INV4_TO_5: Record<'inv04' | 'inv05', InvestigatorQaSpec> = {
           'Audio playback bars, waveform overlays, bit-error telemetry, and Audio SNR readouts in the Audio Bitstream Lab let presenters audition sharp pops at 2–3 dB versus clean playback at 8.5–10 dB.',
         theoryVsObservation:
           'At 2 dB (P_b ≈ 3.7%), hundreds of upper-bit impulses slash Audio SNR below 10 dB; at 10 dB (P_b ≈ 3.9×10⁻⁶), virtually zero clicks occur and Audio SNR stays bounded only by 16-bit quantization (> 90 dB or lossless).',
+        engineeringSignificance:
+          'Directly audible proof of why voice/music links prioritize upper-bit protection, packet CRC muting, and SNR thresholds over raw uncoded bitstreams.',
         limitations:
           'Uncoded 16-bit PCM clip capped at 1.5 s / 8 kHz without Opus voice compression or packet error concealment.',
       },
@@ -974,6 +1048,8 @@ export const QA_INV4_TO_5: Record<'inv04' | 'inv05', InvestigatorQaSpec> = {
           'Condition A vs. B audio waveforms, corrupted sample counters, Audio SNR dB values, and live play buttons prove exact digital-to-audible error behavior.',
         theoryVsObservation:
           'Theoretical PCM MSE follows P_b · ∑2^(2k) normalized to [-1, +1] FS; observed Audio SNR closely matches analytical expectations across SNR runs.',
+        engineeringSignificance:
+          'Links bit-level link metrics (BER, EVM) directly to acoustic distortion metrics and listener-verifiable audio clarity across modulation choices.',
         limitations:
           'Uncoded 16-bit PCM without FEC, interleaving, or speech codec framing.',
       },
@@ -998,6 +1074,8 @@ export const QA_INV4_TO_5: Record<'inv04' | 'inv05', InvestigatorQaSpec> = {
           'Zooming into the Condition B waveform in the Audio Transmission Lab at 2–3 dB reveals tall vertical spike needles sticking out of an otherwise clean sine/speech wave.',
         theoryVsObservation:
           'Approximately 1/16 of flipped bits hit bit 15 (±1.0 jump) and 1/16 hit bit 14 (±0.5 jump), directly producing the sparse needles visible in the plot.',
+        engineeringSignificance:
+          'Explains why digital transceiver designers use CRC frame rejection or de-glitching rather than passing corrupted binary PCM words straight to speakers/amplifiers.',
         limitations:
           'Applies to raw linear PCM; logarithmic μ-law or floating-point formats spread bit weights slightly differently, though exponent/MSB flips remain severe.',
       },
@@ -1022,6 +1100,8 @@ export const QA_INV4_TO_5: Record<'inv04' | 'inv05', InvestigatorQaSpec> = {
           'Comparing BPSK vs. Gray-QPSK in Condition A vs. B of the Audio Bitstream Lab produces nearly equal Audio SNR and click counts while cutting symbol duration in half.',
         theoryVsObservation:
           'Empirical Audio SNR and BER agree within normal Monte Carlo sampling scatter.',
+        engineeringSignificance:
+          'Confirms that switching digital audio links from BPSK to Gray-QPSK doubles audio sample capacity per Hz with no penalty to click rate at fixed Eb/N0.',
         limitations:
           'Requires coherent carrier phase synchronization.',
       },
@@ -1046,6 +1126,8 @@ export const QA_INV4_TO_5: Record<'inv04' | 'inv05', InvestigatorQaSpec> = {
           'Hearing raw MSB pops at 4–5 dB in our uncoded Audio Lab makes the practical necessity of FEC and packet concealment crystal clear.',
         theoryVsObservation:
           'Uncoded simulation obeys raw Q-function PCM MSE, highlighting the exact problem solved by modern Bluetooth/Wi-Fi coding.',
+        engineeringSignificance:
+          'Connects foundational physical-layer BER math directly to real consumer audio engineering (FEC, CRC frame validation, and Packet Loss Concealment).',
         limitations:
           'Real Bluetooth/Wi-Fi also experiences burst multipath dropouts rather than stationary AWGN alone.',
       },

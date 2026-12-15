@@ -32,6 +32,11 @@ export const AudioPlayerBar: React.FC<AudioPlayerBarProps> = ({ tracks }) => {
   const audioRef = useRef<HTMLAudioElement>(null);
 
   useEffect(() => {
+    const el = audioRef.current;
+    if (el) {
+      el.pause();
+      el.currentTime = 0;
+    }
     const nextUrls: Record<string, string> = {};
     for (const track of tracks) {
       const wav = encodeWavBytes(track.samples, track.sampleRate);
@@ -41,6 +46,7 @@ export const AudioPlayerBar: React.FC<AudioPlayerBarProps> = ({ tracks }) => {
     setUrls(nextUrls);
     setIsPlaying(false);
     setCurrentTime(0);
+    setDuration(0);
 
     return () => {
       for (const u of Object.values(nextUrls)) {

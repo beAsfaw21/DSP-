@@ -26,6 +26,8 @@ export const QA_INV1_TO_3: Record<'inv01' | 'inv02' | 'inv03', InvestigatorQaSpe
         'Random noise generation in electronic and sensor systems',
         'Simulation of random disturbances in measurement systems',
       ],
+      engineeringSignificance:
+        'Designers cannot size hardware headroom, alarm thresholds, or ADC quantization budgets from mean and variance alone—Gaussian tails require ~3σ spike margins while seed isolation enables deterministic A/B verification.',
       limitations:
         'This comparison assumes stationary, additive, independent noise. Real electronic systems may mix thermal Gaussian noise with Uniform ADC quantization, nonlinear saturation, or slow correlated drift.',
     },
@@ -56,6 +58,8 @@ export const QA_INV1_TO_3: Record<'inv01' | 'inv02' | 'inv03', InvestigatorQaSpe
           'The Sensor Simulator plots and telemetry table show Gaussian peak excursion exceeding ±√3·σ while Uniform remains capped, and show RMSE rising immediately whenever DC offset is non-zero.',
         theoryVsObservation:
           'Theory predicts RMSE = √(b_offset² + σ²). Finite runs match this within sampling fluctuation, unless N is very small or correlated AR(1) waves skew the single-window sample mean.',
+        engineeringSignificance:
+          'Separating bias from random tail spread tells hardware engineers whether to perform zero-point sensor calibration (removing b_offset) or widen threshold margins and filtering (handling 3σ spikes and AR(1) drift).',
         limitations:
           'Uses a synthetic 100 Hz educational waveform; excludes 50/60 Hz mains pickup, nonlinear ADC saturation, and clinical patient telemetry.',
       },
@@ -83,6 +87,8 @@ export const QA_INV1_TO_3: Record<'inv01' | 'inv02' | 'inv03', InvestigatorQaSpe
           'In the Sensor Simulator, clearing DC offset drops mean error back near 0 mV and lowers RMSE, while the histogram and peak-excursion bars immediately reveal Gaussian outlier spikes beyond ±1.732·σ.',
         theoryVsObservation:
           'Under clean calibration (b_offset = 0), theory expects ē = 0, but finite samples show small random mean wiggle of order σ/√N (or larger if noise is AR(1) correlated).',
+        engineeringSignificance:
+          'Prevents technicians from misdiagnosing simple calibration drift as hardware noise or tuning filters when a simple tare/zero subtraction solves the permanent error floor.',
         limitations:
           'Requires a known clean reference or zero-input calibration baseline to compute exact sample-by-sample error e[n].',
       },
@@ -110,6 +116,8 @@ export const QA_INV1_TO_3: Record<'inv01' | 'inv02' | 'inv03', InvestigatorQaSpe
           'The Sensor Simulator demonstrates how thermal Gaussian noise, bounded Uniform quantization, DC offset, and AR(1) drift each distort the same 100 Hz waveform differently.',
         theoryVsObservation:
           'Real circuits exhibit continuous mixtures of these components; our simulator isolates each noise term cleanly so its individual impact on RMSE and SNR can be measured.',
+        engineeringSignificance:
+          'Links stochastic simulation directly to physical analog design levers: cooling or lowering input impedance R and bandwidth B cuts thermal σ, while adding ADC bits halves Δ and slashes quantization noise by 4×.',
         limitations:
           'Does not simulate shot noise in optical/photodiode junctions or external 50/60 Hz electromagnetic coupling (covered in Investigation 04).',
       },
@@ -135,6 +143,8 @@ export const QA_INV1_TO_3: Record<'inv01' | 'inv02' | 'inv03', InvestigatorQaSpe
           'Comparing Condition A (Gaussian) and Condition B (Uniform) at equal σ in the Sensor Simulator shows nearly identical RMSE and SNR, while Peak Excursion bars and histograms confirm Gaussian spikes surpass the dashed ±√3·σ line.',
         theoryVsObservation:
           'Theory guarantees Uniform stays 100% inside ±√3·σ and predicts ~8.3% of Gaussian samples fall outside ±1.732·σ. In short runs (e.g., N = 50), Gaussian might occasionally stay modest by chance, whereas larger N reliably exposes tail spikes.',
+        engineeringSignificance:
+          'Guides peak-to-average crest-factor budgeting in op-amps, comparators, and threshold detectors: systems built for bounded ±1.732·σ quantization will clip or false-trip if exposed to equal-RMS Gaussian noise.',
         limitations:
           'Assumes zero-mean unclipped signals; hardware saturation clips both distributions if amplitudes exceed supply rails.',
       },
@@ -161,6 +171,8 @@ export const QA_INV1_TO_3: Record<'inv01' | 'inv02' | 'inv03', InvestigatorQaSpe
           'When DC Offset is set to +0.35 mV in the Sensor Simulator, increasing Sample Count from 200 to 1,000 leaves Mean Error stuck near +0.35 mV and keeps RMSE above 0.35 mV until the offset is zeroed.',
         theoryVsObservation:
           'Theory states E[ē_N] = b_offset for every N ≥ 1. Live runs confirm the sample mean hovers around b_offset ± σ/√N regardless of how large N becomes.',
+        engineeringSignificance:
+          'Saves processing latency and memory by stopping engineers from throwing oversized averaging filters at systematic calibration errors that require offset subtraction instead.',
         limitations:
           'Applies to constant DC bias; if bias slowly reverses sign (AC drift), a DC-blocking high-pass filter can remove slow wander at the cost of altering very low-frequency signal components.',
       },
@@ -187,6 +199,8 @@ export const QA_INV1_TO_3: Record<'inv01' | 'inv02' | 'inv03', InvestigatorQaSpe
           'Enabling Correlated Noise in the Sensor Simulator visibly turns jagged sample-to-sample fuzz into slow wandering baseline waves and triggers the N_eff reliability notice.',
         theoryVsObservation:
           'With a = 0.85 and N = 300, theory predicts N_eff ≈ 300 × (0.15/1.85) ≈ 24 independent samples, explaining why sample means deviate much further from zero than white noise of identical σ.',
+        engineeringSignificance:
+          'Prevents overconfident error bars and under-sized capture windows when measuring slow temperature, baseline wander, or mechanical drift where consecutive points are not independent.',
         limitations:
           'Assumes stationary first-order exponential correlation (|a| < 1); multi-pole filter drift or 1/f flicker noise requires higher-order models.',
       },
@@ -211,6 +225,8 @@ export const QA_INV1_TO_3: Record<'inv01' | 'inv02' | 'inv03', InvestigatorQaSpe
           'Clicking a corrective fix in Section G or loading the Sensor Challenge records live Before/After deltas in RMSE, Mean Error, and SNR side-by-side.',
         theoryVsObservation:
           'Theory predicts exact elimination of b_offset² when offset is removed and halving of RMSE when σ is halved at zero bias. Observed numbers match theory within floating-point precision when seed and N are locked.',
+        engineeringSignificance:
+          'Establishes controlled, seeded A/B regression testing so algorithm improvements are verified quantitatively rather than misattributed to lucky random noise draws.',
         limitations:
           'Simulated improvements demonstrate statistical mechanism validity under synthetic additive noise, not hardware component tolerances.',
       },
@@ -235,6 +251,8 @@ export const QA_INV1_TO_3: Record<'inv01' | 'inv02' | 'inv03', InvestigatorQaSpe
           'The clean reference waveform in the Sensor Simulator is a fixed 1.2 Hz + 2.4 Hz periodic test curve used solely as ground truth to measure RMSE and SNR.',
         theoryVsObservation:
           'Because ground truth s_ref[n] is known analytically in simulation, exact RMSE and SNR can be verified—whereas in real clinical devices, clean ground truth is unknown.',
+        engineeringSignificance:
+          'Enforces strict model boundary discipline in engineering reviews so synthetic teaching benchmarks are never confused with validated clinical diagnostic instruments.',
         limitations:
           'Never apply educational simulations to clinical decision-making, medical screening, or patient monitoring.',
       },
@@ -262,6 +280,8 @@ export const QA_INV1_TO_3: Record<'inv01' | 'inv02' | 'inv03', InvestigatorQaSpe
           'Switching between Harmonic, Speech-Like Formant, and Chirp presets or sliding Signal Amplitude and Noise Std immediately updates SNR, waveforms, noise histograms, STFT spectrograms, and Web Audio playback.',
         theoryVsObservation:
           'Theory predicts +6 dB SNR when doubling signal amplitude or halving noise σ. Live measurements track this closely, unless combined signal + noise clips at ±1.0 FS or sample counts are very small.',
+        engineeringSignificance:
+          'Guides audio gain-staging and test-fixture generation: engineers maximize clean signal swing without hitting ±1.0 FS clipping while matching noise spectrum and peak statistics to real acoustic environments.',
         limitations:
           'Mono audio capped at 8 s / 24 kHz; ignores stereo spatial acoustics and human ear Fletcher-Munson equal-loudness weighting.',
       },
@@ -288,6 +308,8 @@ export const QA_INV1_TO_3: Record<'inv01' | 'inv02' | 'inv03', InvestigatorQaSpe
           'In Audio Lab Correlation comparison mode, Cond A (White) and Cond B (AR(1)) show nearly identical dB SNR while displaying drastically different STFT spectrogram floors and clearly audible hiss vs. rumble during playback.',
         theoryVsObservation:
           'Theory expects matched SNR between White and variance-normalized AR(1) noise. Finite 1.5 s realizations match within ~0.3 dB while ρ[1] separates near 0 vs. a.',
+        engineeringSignificance:
+          'Demonstrates why speech codecs and hearing-aid evaluators use spectral shaping and perceptual metrics rather than broadband dB SNR alone when judging listening comfort and intelligibility.',
         limitations:
           'Browser speaker/headphone frequency response affects how audible low-frequency AR(1) rumble sounds during playback.',
       },
@@ -314,6 +336,8 @@ export const QA_INV1_TO_3: Record<'inv01' | 'inv02' | 'inv03', InvestigatorQaSpe
           'Comparing Cond A (White) vs. Cond B (AR(1)) spectrograms in the Audio Lab reveals bright energy across 0–8 kHz for white noise versus dark energy concentrated below 1 kHz for AR(1).',
         theoryVsObservation:
           'Both tracks measure nearly equal total SNR, confirming total power conservation while time-frequency spectrograms and playback expose the spectral tilt.',
+        engineeringSignificance:
+          'Shows audio engineers whether wind/rumble noise requires a high-pass filter (targeting low-frequency AR(1) energy) versus broadband spectral subtraction (for flat white hiss).',
         limitations:
           'Human ear sensitivity peaks around 2–4 kHz, so bright white hiss often sounds louder than bass AR(1) rumble at identical physical power.',
       },
@@ -338,6 +362,8 @@ export const QA_INV1_TO_3: Record<'inv01' | 'inv02' | 'inv03', InvestigatorQaSpe
           'In Distribution mode in the Audio Lab, the Peak Noise Excursion readout and Noise Distribution Histogram confirm Gaussian tails reach 2.5σ–3.5σ while Uniform forms a flat rectangle ending sharply at ±1.732σ.',
         theoryVsObservation:
           'Over 24,000 audio samples (1.5 s @ 16 kHz), theory expects ~65 Gaussian samples beyond ±3σ and zero Uniform samples beyond ±1.732σ; measured audio peaks match this directly.',
+        engineeringSignificance:
+          'Determines exact digital headroom reserves (typically ≥ 10–12 dB crest margin) and explains why Uniform audio dither behaves cleanly near 0 dBFS without harsh Gaussian clicks.',
         limitations:
           'Browser Web Audio output softly limits or clips samples exceeding ±1.0 FS.',
       },
@@ -363,6 +389,8 @@ export const QA_INV1_TO_3: Record<'inv01' | 'inv02' | 'inv03', InvestigatorQaSpe
           'In Realization comparison mode, Cond A (Seed 101) and Cond B (Seed 202) show different sample wiggles on the zoomed waveform plot while reporting almost identical SNR and matching histogram curves.',
         theoryVsObservation:
           'Theory expects the RMS difference between two independent realizations to be √2·σ; observed inter-run RMS matches closely while sample-by-sample traces diverge.',
+        engineeringSignificance:
+          'Teaches engineers to run Monte Carlo multi-seed sweeps rather than judging a noise-reduction algorithm from one lucky waveform, while locking seeds for reproducible unit tests.',
         limitations:
           'Pseudorandom generators are deterministic given a seed—reusing the same seed reproduces the exact waveform bit-for-bit.',
       },
@@ -401,6 +429,8 @@ export const QA_INV1_TO_3: Record<'inv01' | 'inv02' | 'inv03', InvestigatorQaSpe
         'Statistical analysis of noisy images',
         'Noise characterization in measurement systems',
       ],
+      engineeringSignificance:
+        'Sets exact sample-budget sizing rules (N ∝ σ²/ε²) across sensor calibration, industrial control, and imaging so engineers balance noise averaging against fault latency and clipping limits.',
       limitations:
         'The 1/√N law assumes stationary, independent samples. If the underlying mean drifts or steps (non-stationary temperature fault), or if 8-bit image pixels clip at [0, 255], larger N no longer converges to the calibrated baseline.',
     },
@@ -429,6 +459,8 @@ export const QA_INV1_TO_3: Record<'inv01' | 'inv02' | 'inv03', InvestigatorQaSpe
           'In Window Comparison mode in the Temperature Lab, Short Window (N=100) reacts quickly with noisier wobble while Long Window (N=1,000) stabilizes steady mean—and under Step Change, s² jumps far above σ² with a bimodal histogram.',
         theoryVsObservation:
           'Under Stable regime, observed SE follows σ/√N cleanly. Under Step Change or Gradual Drift, observed s² far exceeds calibrated σ², violating stationary convergence.',
+        engineeringSignificance:
+          'Drives dual-window industrial alarm design: long baselines eliminate nuisance false trips while short windows and variance monitoring catch sudden thermal runaway within seconds.',
         limitations:
           'Synthetic measurement log without thermocouple thermal lag or closed-loop PID heater dynamics.',
       },
@@ -455,6 +487,8 @@ export const QA_INV1_TO_3: Record<'inv01' | 'inv02' | 'inv03', InvestigatorQaSpe
           'Comparing N = 100, 1,000, and 10,000 in the convergence table and toggling Short vs. Long windows in the Temperature Simulator demonstrates the exact 1/√N curve alongside alarm exceedance counts.',
         theoryVsObservation:
           'Theoretical SE matches steady-state runs within expected confidence intervals; non-stationary faults diverge immediately into elevated s² and alarm exceedances.',
+        engineeringSignificance:
+          'Turns vague noise complaints into an explicit sample-budget equation N_target = (z·σ/ε)² so instrumentation engineers neither waste bandwidth oversampling nor under-sample baselines.',
         limitations:
           'Assumes uncorrelated white sensor jitter; correlated thermal drift increases required N by (1+a)/(1−a).',
       },
@@ -481,6 +515,8 @@ export const QA_INV1_TO_3: Record<'inv01' | 'inv02' | 'inv03', InvestigatorQaSpe
           'The N = 100, 1,000, and 10,000 convergence table proves mathematically and visually that 100× more samples (100 → 10,000) reduces theoretical and empirical error by ~10× (√100 = 10).',
         theoryVsObservation:
           'Theoretical SE drops strictly by 1/√N; individual sample runs show realistic scatter around that envelope because one realization is a single random draw.',
+        engineeringSignificance:
+          'Explains the steep diminishing-returns cost of brute-force averaging: cutting residual noise by 10× demands 100× more hardware integration time or sample memory.',
         limitations:
           'Breaks down if samples are positively correlated (errors drop slower than 1/√N) or if the process mean drifts during measurement.',
       },
@@ -507,6 +543,8 @@ export const QA_INV1_TO_3: Record<'inv01' | 'inv02' | 'inv03', InvestigatorQaSpe
           'Switching Condition B in the Temperature Simulator from Stable to Step Change (+4 °C) or Unstable Cycling causes s² to jump dramatically above Cond A while splitting the histogram into two humps.',
         theoryVsObservation:
           'Theory assumes stationarity (μ[n] constant); whenever s² >> σ² is observed, it proves the stationary assumption is broken and signals a process fault.',
+        engineeringSignificance:
+          'Uses a single variance ratio check (s² vs. calibrated σ²) as an automatic non-stationarity fault detector, stopping engineers from averaging across shifting machine states.',
         limitations:
           'A very brief spike inside a massive window (e.g., 5 hot samples inside N = 10,000) only slightly raises global s² and can go unnoticed without short-window checks.',
       },
@@ -533,6 +571,8 @@ export const QA_INV1_TO_3: Record<'inv01' | 'inv02' | 'inv03', InvestigatorQaSpe
           'The Bessel Check readout in the Process Convergence Workbench compares 1/N vs. 1/(N−1) directly, showing a 5% difference at N = 20 that shrinks to 0.1% at N = 1,000.',
         theoryVsObservation:
           'Over many small-N trials, the average of (1/N) estimates falls consistently below σ², whereas the average of (1/(N−1)) estimates centers squarely on σ².',
+        engineeringSignificance:
+          'Prevents systematic under-estimation of sensor jitter and quality-control control-chart limits whenever short batch windows (N = 5–30) are evaluated on factory lines.',
         limitations:
           'Bessel correction guarantees unbiased variance s², though standard deviation √s² still has minor bias at very small N (and difference between N and N−1 becomes negligible for N > 500).',
       },
@@ -559,6 +599,8 @@ export const QA_INV1_TO_3: Record<'inv01' | 'inv02' | 'inv03', InvestigatorQaSpe
           'Switching the Temperature Lab to Window mode with Step Change active shows the Short Window crossing the alarm line rapidly while the Long Window averages past normal data and reacts sluggishly.',
         theoryVsObservation:
           'Theory proves an unavoidable variance-vs-responsiveness trade-off; live alarm exceedance counts confirm long windows smooth steady noise better but lag during steps.',
+        engineeringSignificance:
+          'Guides safety-critical control engineering away from blindly huge rectangular averages toward fast-response sequential detectors (EWMA/CUSUM) or short-plus-long monitors.',
         limitations:
           'EWMA or CUSUM sequential detectors outperform simple fixed rectangular averages in industrial alarm systems.',
       },
@@ -584,6 +626,8 @@ export const QA_INV1_TO_3: Record<'inv01' | 'inv02' | 'inv03', InvestigatorQaSpe
           'The Temperature Simulator focuses cleanly on how N and non-stationary shifts change sample mean, s², histograms, and alarm counts without conflating thermal time constants.',
         theoryVsObservation:
           'Because synthetic noise is strictly i.i.d., steady-state runs obey 1/√N cleanly, whereas real plant sensors often show correlated thermal inertia.',
+        engineeringSignificance:
+          'Clarifies what must still be characterized experimentally on physical hardware—probe thermal time constants and loop dynamics—before deploying statistical alarm thresholds to production plants.',
         limitations:
           'Never calibrate real factory safety interlocks using synthetic model numbers alone without physical probe characterization.',
       },
@@ -611,6 +655,8 @@ export const QA_INV1_TO_3: Record<'inv01' | 'inv02' | 'inv03', InvestigatorQaSpe
           'The Image Noise Lab displays live side-by-side noisy canvases, luminance histograms, clipped channel counts, PSNR/MSE readouts, and a live 3×3 smoothed preview.',
         theoryVsObservation:
           'At moderate σ (e.g., 12–18), observed MSE matches σ² closely; at high σ (e.g., 36–50) or non-zero brightness bias, observed noise variance drops below σ² because of 0/255 byte clipping.',
+        engineeringSignificance:
+          'Guides camera ISP exposure headroom and denoising pipeline tuning: preserving RAW headroom avoids unrecoverable clipping distortion while edge-aware filters beat naive box blurs.',
         limitations:
           'Models signal-independent additive RGB noise rather than light-dependent Poisson photon shot noise or JPEG compression artifacts.',
       },
@@ -637,6 +683,8 @@ export const QA_INV1_TO_3: Record<'inv01' | 'inv02' | 'inv03', InvestigatorQaSpe
           'In Intensity comparison mode (e.g., σ_A = 18 vs. σ_B = 36), Cond B exhibits ~4× higher MSE, ~6 dB lower PSNR, wider histogram spread, and higher clipped channel percentage.',
         theoryVsObservation:
           'Theory predicts −6.02 dB PSNR per doubling of σ when unclipped; observed PSNR drop shrinks slightly below 6 dB once heavy 0/255 clipping sets in.',
+        engineeringSignificance:
+          'Translates analog camera ISO/sensor read noise directly into objective dB PSNR degradation budgets and reveals saturation bottlenecks via boundary spikes at 0 and 255.',
         limitations:
           'Global MSE/PSNR weights flat sky error and busy texture error equally, unlike human perceptual SSIM.',
       },
@@ -662,6 +710,8 @@ export const QA_INV1_TO_3: Record<'inv01' | 'inv02' | 'inv03', InvestigatorQaSpe
           'Raising noise std to 40+ or adding brightness offset on the Calibration Chart causes Clipped RGB Channels to surge and triggers the 8-bit Clipping engineering warning.',
         theoryVsObservation:
           'Theory predicts realized variance equals σ² only on mid-tone unclipped pixels; observed image statistics verify variance shrinkage whenever clipped channel count exceeds ~2%.',
+        engineeringSignificance:
+          'Prevents camera calibration engineers from under-estimating sensor read noise when measuring dark frames or bright scenes that silently clip at 0 or 255.',
         limitations:
           'Real 12-bit/16-bit RAW camera pipelines avoid premature clipping until final 8-bit tone mapping.',
       },
@@ -688,6 +738,8 @@ export const QA_INV1_TO_3: Record<'inv01' | 'inv02' | 'inv03', InvestigatorQaSpe
           'In the Image Noise Lab numerical table, switching between Constant Gray (dark/mid) and Calibration Chart changes Image SNR even when MSE and PSNR stay identical.',
         theoryVsObservation:
           'Both metrics satisfy PSNR − SNR = 10 log₁₀(255² / P_signal) before clipping, matching live table calculations exactly.',
+        engineeringSignificance:
+          'Standardizes cross-dataset codec benchmarking (PSNR) separately from scene-dependent low-light camera sensitivity testing (Image SNR).',
         limitations:
           'A completely black image (P_signal = 0) has undefined/negative-infinity SNR even when PSNR is finite.',
       },
@@ -713,6 +765,8 @@ export const QA_INV1_TO_3: Record<'inv01' | 'inv02' | 'inv03', InvestigatorQaSpe
           'The live 3×3 Mean Denoising Preview in the Image Lab reports positive PSNR gain when Cond B noise σ is high (e.g., 36) and negative PSNR gain when σ is very low (e.g., 5) on crisp edge charts.',
         theoryVsObservation:
           'Theory predicts net gain only when (8/9)σ² > Bias_edge_blur². Live measurements verify this crossover point directly on the Calibration Chart vs. Smooth Gradient presets.',
+        engineeringSignificance:
+          'Explains the core bias-variance design rule behind modern camera denoisers: only apply strong spatial smoothing when noise variance clearly exceeds edge-blur distortion, or use edge-preserving bilateral filters.',
         limitations:
           'A plain 3×3 box filter ignores edges; bilateral or Non-Local Means filters preserve edges far better in production cameras.',
       },
@@ -737,6 +791,8 @@ export const QA_INV1_TO_3: Record<'inv01' | 'inv02' | 'inv03', InvestigatorQaSpe
           'Comparing Cond A (Gaussian) and Cond B (Uniform) at equal σ in the Image Lab shows nearly identical PSNR (~0.1 dB difference) alongside higher clipped channel counts and wider histogram tails on Gaussian.',
         theoryVsObservation:
           'Because 65,536 pixels is a very large sample N, empirical luminance histograms follow the theoretical Gaussian vs. Uniform shapes smoothly unless heavy clipping occurs.',
+        engineeringSignificance:
+          'Helps vision engineers distinguish impulsive tail noise (Gaussian read noise requiring outlier-robust filtering) from bounded quantization grain at identical RMS MSE.',
         limitations:
           'On busy photographic textures, subtle tail differences are harder to spot by eye than on the Smooth Gradient or Constant Gray presets.',
       },
@@ -776,6 +832,8 @@ export const QA_INV1_TO_3: Record<'inv01' | 'inv02' | 'inv03', InvestigatorQaSpe
         'Machine vibration and periodic signal detection',
         'Temporal patterns in video sequences',
       ],
+      engineeringSignificance:
+        'Equips engineers with a clean time-domain detector that separates random static from slow AR(1) drift and repeating mechanical, vocal, or video cycles while guarding against false discoveries via ±1.96/√N.',
       limitations:
         'Stationarity requires |a| < 1 (|a| ≥ 1 produces a non-stationary random walk). Autocorrelation alone detects linear lag dependence and repeat periods, not specific mechanical part faults or time-varying frequency sweeps (chirps).',
     },
@@ -804,6 +862,8 @@ export const QA_INV1_TO_3: Record<'inv01' | 'inv02' | 'inv03', InvestigatorQaSpe
           'In the Machine Vibration Lab (Scenario A Normal vs. Scenario B Periodic at 1,800 RPM / 600 Hz), Scenario A stays near zero inside ±1.96/√N while Scenario B rebounds strongly at lags 20, 40, and 60.',
         theoryVsObservation:
           'Theory places peaks at exact k_p = 600/30 = 20 samples. Finite-sample runs show small random jitter on peak amplitudes and linear tapering under Biased (1/N) normalization.',
+        engineeringSignificance:
+          'Permits non-invasive tachometer-free shaft speed and periodic vibration detection directly from noisy accelerometer streams in industrial monitoring.',
         limitations:
           'ACF confirms repeating periodic energy at f_0 = f_s / k_p, NOT which exact bearing, gear, or coupling failed.',
       },
@@ -830,6 +890,8 @@ export const QA_INV1_TO_3: Record<'inv01' | 'inv02' | 'inv03', InvestigatorQaSpe
           'Toggling Scenario B between Normal, AR(1), and Periodic Vibration updates both RMS vibration and the stem plot immediately, proving periodic faults stand cleanly outside ±1.96/√N.',
         theoryVsObservation:
           'Biased (1/N) scaling keeps tail bounds reliable; switching to Unbiased (1/(N−k)) at large lags causes false tail amplification that can look misleading.',
+        engineeringSignificance:
+          'Establishes quantitative hypothesis-testing thresholds (±1.96/√N) so automated condition monitors separate harmless ambient noise from genuine cyclic faults.',
         limitations:
           'Constant-speed 600 Hz simulation; ramping machine speed requires STFT spectrograms (Inv 04).',
       },
@@ -856,6 +918,8 @@ export const QA_INV1_TO_3: Record<'inv01' | 'inv02' | 'inv03', InvestigatorQaSpe
           'Even when background noise σ is strong enough to hide the sine wave in the raw time trace, the ACF stem plot shows rhythmic lobes at k = 20, 40, 60 for 1,800 RPM.',
         theoryVsObservation:
           'Notice that stronger noise raises R[0] = A²/2 + σ_n², which shrinks the height of normalized peaks ρ[m·k_p] even though their spacing remains exact.',
+        engineeringSignificance:
+          'Enables early mechanical wear alerts even when broadband floor noise exceeds the amplitude of the buried repeating shaft oscillation in raw waveform plots.',
         limitations:
           'If noise is overwhelmingly louder than the periodic tone (SNR < −10 dB over short N), peaks shrink into the ±1.96/√N floor.',
       },
@@ -881,6 +945,8 @@ export const QA_INV1_TO_3: Record<'inv01' | 'inv02' | 'inv03', InvestigatorQaSpe
           'The Machine Vibration Simulator outputs Detected Frequency and Scope Notice explicitly reminding presenters that periodicity alone does not name a specific broken bearing.',
         theoryVsObservation:
           'Matches engineering practice: time-lag ACF detects rhythmic oscillation; spectral Welch PSD (Inv 04) and teardown confirm exact fault origin.',
+        engineeringSignificance:
+          'Prevents costly premature part replacements by pairing ACF periodicity triage with spectral harmonic diagnosis (Inv 04) and physical teardown verification.',
         limitations:
           'Diagnostic over-claiming from ACF alone leads to replacing healthy parts unnecessarily.',
       },
@@ -906,6 +972,8 @@ export const QA_INV1_TO_3: Record<'inv01' | 'inv02' | 'inv03', InvestigatorQaSpe
           'Switching Normalization from Biased to Unbiased with high Max Lag in the Theory Sandbox triggers the tail-variance warning and visibly amplifies right-edge stem swings.',
         theoryVsObservation:
           'Unbiased matches E[R[k]] exactly on average, yet single finite runs show huge variance spikes when k > N/4.',
+        engineeringSignificance:
+          'Explains why DSP toolboxes default to Biased (1/N) normalization for spectral estimation and safe automated lag-peak thresholding.',
         limitations:
           'If Unbiased mode is needed to compare exact decay height against a^k, always keep max lag k ≤ N/4.',
       },
@@ -930,6 +998,8 @@ export const QA_INV1_TO_3: Record<'inv01' | 'inv02' | 'inv03', InvestigatorQaSpe
           'Multi-tone harmonics or sweeping chirps look ambiguous in ACF alone, motivating Investigator 04’s Welch PSD and STFT spectrogram tools.',
         theoryVsObservation:
           'ACF excels for finding one dominant fundamental period quickly in time; spectral methods excel when resolving harmonic families or speed ramps.',
+        engineeringSignificance:
+          'Defines clean tool-selection boundaries in predictive maintenance workflows: ACF for fundamental period check, Welch PSD for multi-tone faults, and STFT for speed ramps.',
         limitations:
           'Welch PSD requires choosing segment size N_seg to trade frequency resolution against floor smoothness.',
       },
@@ -954,6 +1024,8 @@ export const QA_INV1_TO_3: Record<'inv01' | 'inv02' | 'inv03', InvestigatorQaSpe
           'Comparing Scenario A (Correlated AR(1) Noise) against Scenario B (Periodic Vibration) in the Vibration Lab displays monotonic lag decay vs. oscillating multi-lobe rebounds.',
         theoryVsObservation:
           'Strong AR(1) noise exceeds ±1.96/√N at early lags (k = 1..10), so engineers must check for recurring peaks at k_p, 2k_p rather than stopping at lag 1.',
+        engineeringSignificance:
+          'Eliminates false periodicity alarms triggered by slow turbulent flow or structural rumble that exceed ±1.96/√N at lag 1 without ever repeating cyclically.',
         limitations:
           'If a periodic cycle is very slow (k_p > maxLag), its first rebound occurs off the right edge of the plot.',
       },
@@ -981,6 +1053,8 @@ export const QA_INV1_TO_3: Record<'inv01' | 'inv02' | 'inv03', InvestigatorQaSpe
           'Switching Audio Source presets in the Audio Pitch Lab confirms 220 Hz on Harmonic Stack (k_p ≈ 73), 140 Hz on Speech-Like Formant (k_p ≈ 114), and safe "No Reliable Pitch" rejection on Chirp and Broadband Noise.',
         theoryVsObservation:
           'Theory expects exact k_p = 16000/140 ≈ 114.3 samples for 140 Hz speech; integer lag discretization yields k_p = 114 (~140.4 Hz), matching closely.',
+        engineeringSignificance:
+          'Forms the classic time-domain backbone of voiced/unvoiced speech coding (CELP/LPC) and noise-robust vocal pitch tracking with explicit confidence gating.',
         limitations:
           'Clip-wide global ACF assumes constant pitch across the entire analyzed segment.',
       },
@@ -1008,6 +1082,8 @@ export const QA_INV1_TO_3: Record<'inv01' | 'inv02' | 'inv03', InvestigatorQaSpe
           'The Audio Pitch Lab isolates and displays White Noise ρ[1] vs. AR(1) Noise ρ[1] benchmarks alongside Condition A and B pitch detections.',
         theoryVsObservation:
           'Observed pitch aligns within ±1 lag bin (~1–2 Hz) on clean/moderate SNR steady tones and hides pitch cleanly when heavy noise pushes peaks near ±1.96/√N.',
+        engineeringSignificance:
+          'Allows speech pipelines to extract pitch frequency reliably while simultaneously classifying residual background noise texture (broadband hiss vs. low-frequency wind rumble).',
         limitations:
           'Cannot track syllable-by-syllable rising/falling intonation across long clips without short 25 ms framing.',
       },
@@ -1034,6 +1110,8 @@ export const QA_INV1_TO_3: Record<'inv01' | 'inv02' | 'inv03', InvestigatorQaSpe
           'Clicking any peak stem on the Audio ACF plot updates the interactive Lag-to-Frequency readout directly (e.g., k_p = 73 at 16,000 Hz → 219.2 Hz).',
         theoryVsObservation:
           'Because k_p is an integer sample lag, higher pitch frequencies have slightly coarser Hz spacing between adjacent integer lags.',
+        engineeringSignificance:
+          'Lets embedded tuners and speech analyzers achieve exact Hz estimation via a lightweight time-domain delay scan without running full floating-point FFTs.',
         limitations:
           'Assumes the peak at k_p is the fundamental period, not a half-period harmonic or sub-harmonic octave.',
       },
@@ -1059,6 +1137,8 @@ export const QA_INV1_TO_3: Record<'inv01' | 'inv02' | 'inv03', InvestigatorQaSpe
           'Selecting Linear Chirp or Broadband Noise in the Audio Pitch Lab triggers the safety gate and displays "No Reliable Pitch" instead of fabricating a random Hz number.',
         theoryVsObservation:
           'Matches statistical hypothesis testing: a stem inside or barely above ±1.96/√N cannot be distinguished reliably from random white noise.',
+        engineeringSignificance:
+          'Protects downstream tuners, vocoders, and diagnostics from hallucinating false pitch estimates when SNR collapses or frequencies chirp non-stationarily.',
         limitations:
           'For chirps or conversational speech, switch to Investigation 04’s STFT Spectrogram to watch pitch move over time.',
       },
@@ -1083,6 +1163,8 @@ export const QA_INV1_TO_3: Record<'inv01' | 'inv02' | 'inv03', InvestigatorQaSpe
           'In White vs. AR(1) comparison mode, the two stem plots diverge visibly across lags 1–15 even when total noise variance is matched.',
         theoryVsObservation:
           'Real white-noise runs show tiny non-zero stems inside ±1.96/√N rather than literally 0.000, while AR(1) tracks the dashed a^|k| curve closely.',
+        engineeringSignificance:
+          'Gives engineers a fast visual check for pre-whitening filter performance and hidden sample-to-sample correlation inside residual error streams.',
         limitations:
           'Very small correlation (e.g., |a| < 0.08) can sit close to the ±1.96/√N bound on short audio clips.',
       },
@@ -1110,6 +1192,8 @@ export const QA_INV1_TO_3: Record<'inv01' | 'inv02' | 'inv03', InvestigatorQaSpe
           'In the Video Temporal Lab, Periodic ROI Brightness and Frame Motion show repeating positive ACF peaks aligned to the synthetic rotor cycles, whereas AR(1) Drift decays monotonically.',
         theoryVsObservation:
           'With 3 cycles over 60 frames at 12 fps (period 20 frames = 0.60 Hz), observed ACF peaks land squarely at k_p = 20 frames unless heavy noise or aliasing obscures them.',
+        engineeringSignificance:
+          'Enables lightweight optical tachometry, respiratory/heartbeat video monitoring, and automated strobe inspection from ordinary camera feeds.',
         limitations:
           'Cannot resolve visual frequencies above Nyquist (fps / 2 Hz) without wagon-wheel aliasing.',
       },
@@ -1136,6 +1220,8 @@ export const QA_INV1_TO_3: Record<'inv01' | 'inv02' | 'inv03', InvestigatorQaSpe
           'The Video Temporal Lab compares Clean Periodic ROI Brightness against Noisy/AR(1) Drift traces, displaying frame-lag stems and physical frequency in Hz.',
         theoryVsObservation:
           'Short frame sequences (e.g., T = 48–60) have wider ±1.96/√T bounds (±0.25) than long audio clips, so signals must repeat at least 2–3 times for confident detection.',
+        engineeringSignificance:
+          'Demonstrates how combining spatial pixel averaging (variance / M) with temporal ACF extracts reliable motion cadence from low-SNR surveillance or industrial cameras.',
         limitations:
           'Fixed center ROI misses cyclic targets moving strictly outside the ROI box unless Frame Motion mode is selected.',
       },
@@ -1161,6 +1247,8 @@ export const QA_INV1_TO_3: Record<'inv01' | 'inv02' | 'inv03', InvestigatorQaSpe
           'Switching Feature Mode between ROI Brightness and Frame Motion in the Video Temporal Lab produces clean cyclic ACF stems in real time with minimal computation.',
         theoryVsObservation:
           'Notice that inter-frame absolute difference |I_t − I_{t-1}| can double apparent cycle frequency if symmetric forward/back motion repeats twice per cycle.',
+        engineeringSignificance:
+          'Dramatically lowers CPU/GPU cost in real-time embedded vision systems by compressing megapixel frame streams into 1D scalar series prior to temporal cadence analysis.',
         limitations:
           'Requires at least 2–3 full cycles inside the extracted frame window (up to 72 frames).',
       },
@@ -1186,6 +1274,8 @@ export const QA_INV1_TO_3: Record<'inv01' | 'inv02' | 'inv03', InvestigatorQaSpe
           'At 12 fps in the Video Temporal Lab, cycles up to ~4 Hz (k_p ≥ 3) are cleanly resolved; pushing cycles faster than 6 Hz folds peaks into false lower apparent frequencies.',
         theoryVsObservation:
           'Matches discrete sampling theory identically across audio, sensors, and video frames.',
+        engineeringSignificance:
+          'Governs high-speed machine vision camera selection: capture frame rate fps must exceed at least 2× (practically ≥ 4×) the fastest cyclic motion of interest.',
         limitations:
           'Rolling-shutter distortion in smartphone cameras can introduce additional geometric skew on very fast motion.',
       },
@@ -1210,6 +1300,8 @@ export const QA_INV1_TO_3: Record<'inv01' | 'inv02' | 'inv03', InvestigatorQaSpe
           'Selecting AR(1) Lighting Drift on Condition B in the Video Temporal Lab displays smooth monotonic decay, triggering the AR(1) drift diagnostic notice instead of falsely reporting a cycle frequency.',
         theoryVsObservation:
           'On short clips (T = 60 frames), high a (e.g., 0.85) can stay positive across many lags, so checking for negative troughs and periodic rebounds is essential.',
+        engineeringSignificance:
+          'Prevents outdoor vision analytics from triggering false cyclic-motion alerts during gradual cloud shadows, auto-exposure drift, or dimming ambient illumination.',
         limitations:
           'If a cyclic period exceeds maxLag, the negative dip and rebound will fall outside the plotted lag range.',
       },

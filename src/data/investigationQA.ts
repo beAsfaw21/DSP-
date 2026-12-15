@@ -33,6 +33,7 @@ export interface QuestionCoverageRow {
   hasSymbolsDefined: boolean;
   hasEvidenceAndAppTie: boolean;
   hasTheoryVsObservation: boolean;
+  hasEngineeringSignificance: boolean;
   hasLimitations: boolean;
   allVerified: boolean;
 }
@@ -59,6 +60,7 @@ export function buildQuestionCoverageChecklist(): QuestionCoverageRow[] {
     const mainHasSymbols = spec.main.symbols.length > 0 && spec.main.symbols.every((s) => s.meaning.trim().length > 0);
     const mainHasAppTie = spec.main.connectedApplications.length > 0;
     const mainHasTheoryObs = spec.main.theoryVsObservation.trim().length > 0;
+    const mainHasEngSig = spec.main.engineeringSignificance.trim().length > 0;
     const mainHasLim = spec.main.limitations.trim().length > 0;
 
     rows.push({
@@ -75,6 +77,7 @@ export function buildQuestionCoverageChecklist(): QuestionCoverageRow[] {
       hasSymbolsDefined: mainHasSymbols,
       hasEvidenceAndAppTie: mainHasAppTie,
       hasTheoryVsObservation: mainHasTheoryObs,
+      hasEngineeringSignificance: mainHasEngSig,
       hasLimitations: mainHasLim,
       allVerified:
         mainHasDirect &&
@@ -83,6 +86,7 @@ export function buildQuestionCoverageChecklist(): QuestionCoverageRow[] {
         mainHasSymbols &&
         mainHasAppTie &&
         mainHasTheoryObs &&
+        mainHasEngSig &&
         mainHasLim,
     });
 
@@ -94,6 +98,7 @@ export function buildQuestionCoverageChecklist(): QuestionCoverageRow[] {
       const hasAppTie =
         q.assignedApplication.trim().length > 0 && q.evidenceDemonstrates.trim().length > 0;
       const hasTheoryObs = q.theoryVsObservation.trim().length > 0;
+      const hasEngSig = q.engineeringSignificance.trim().length > 0;
       const hasLim = q.limitations.trim().length > 0;
 
       rows.push({
@@ -110,6 +115,7 @@ export function buildQuestionCoverageChecklist(): QuestionCoverageRow[] {
         hasSymbolsDefined: hasSymbols,
         hasEvidenceAndAppTie: hasAppTie,
         hasTheoryVsObservation: hasTheoryObs,
+        hasEngineeringSignificance: hasEngSig,
         hasLimitations: hasLim,
         allVerified:
           hasDirect &&
@@ -118,6 +124,7 @@ export function buildQuestionCoverageChecklist(): QuestionCoverageRow[] {
           hasSymbols &&
           hasAppTie &&
           hasTheoryObs &&
+          hasEngSig &&
           hasLim,
       });
     }

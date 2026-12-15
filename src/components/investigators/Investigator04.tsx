@@ -39,7 +39,7 @@ import {
   evaluateInv4Alerts,
   ProposedAdjustment,
 } from '../../dsp/engineeringIntelligence';
-import { ExperimentControlBar, PendingResultsBanner } from '../ExperimentControlBar';
+import { ExperimentControlBar, PendingResultsBanner, RunningResultsBanner } from '../ExperimentControlBar';
 import { LiveEquationBinding } from '../engineering/EquationsGuideGrid';
 import { InvestigatorLayout, NumericalRow } from '../InvestigatorLayout';
 import { AudioPlayerBar, AudioTrackInput } from '../multimedia/AudioPlayerBar';
@@ -913,8 +913,10 @@ export const Investigator04: React.FC<Props> = ({
   );
 
   const sensorNyquist = sensorExec.fs / 2;
-  const effSensorBandMin = Math.max(0, Math.min(sensorBandMinHz, sensorNyquist));
-  const effSensorBandMax = Math.max(effSensorBandMin, Math.min(sensorBandMaxHz, sensorNyquist));
+  const rawSensorBandMin = Math.min(sensorBandMinHz, sensorBandMaxHz);
+  const rawSensorBandMax = Math.max(sensorBandMinHz, sensorBandMaxHz);
+  const effSensorBandMin = Math.max(0, Math.min(rawSensorBandMin, sensorNyquist));
+  const effSensorBandMax = Math.max(effSensorBandMin, Math.min(rawSensorBandMax, sensorNyquist));
 
   const sensorData = useMemo(() => {
     const condA = simulateSensorFrequencyAnalysis({
@@ -969,8 +971,10 @@ export const Investigator04: React.FC<Props> = ({
 
   // Live band power & frequency cursor inspection on executed Wireless data
   const rxNyquist = rxExec.rxFs / 2;
-  const effRxBandMin = Math.max(0, Math.min(rxBandMinHz, rxNyquist));
-  const effRxBandMax = Math.max(effRxBandMin, Math.min(rxBandMaxHz, rxNyquist));
+  const rawRxBandMin = Math.min(rxBandMinHz, rxBandMaxHz);
+  const rawRxBandMax = Math.max(rxBandMinHz, rxBandMaxHz);
+  const effRxBandMin = Math.max(0, Math.min(rawRxBandMin, rxNyquist));
+  const effRxBandMax = Math.max(effRxBandMin, Math.min(rawRxBandMax, rxNyquist));
   const rxBandPowerA = useMemo(
     () => computeBandPower(wirelessData.condA.welchPsd.points, wirelessData.condA.welchPsd.df, effRxBandMin, effRxBandMax),
     [wirelessData.condA.welchPsd, effRxBandMin, effRxBandMax],
@@ -1027,8 +1031,10 @@ export const Investigator04: React.FC<Props> = ({
 
   // Live band power & frequency cursor inspection on executed Audio Frequency data
   const audioNyquist = audioBundle.freqA.sampleRate / 2;
-  const effAudioBandMin = Math.max(0, Math.min(audioBandMinHz, audioNyquist));
-  const effAudioBandMax = Math.max(effAudioBandMin, Math.min(audioBandMaxHz, audioNyquist));
+  const rawAudioBandMin = Math.min(audioBandMinHz, audioBandMaxHz);
+  const rawAudioBandMax = Math.max(audioBandMinHz, audioBandMaxHz);
+  const effAudioBandMin = Math.max(0, Math.min(rawAudioBandMin, audioNyquist));
+  const effAudioBandMax = Math.max(effAudioBandMin, Math.min(rawAudioBandMax, audioNyquist));
   const audioBandPowerA = useMemo(
     () => computeBandPower(audioBundle.freqA.welchPsd.points, audioBundle.freqA.welchPsd.df, effAudioBandMin, effAudioBandMax),
     [audioBundle.freqA.welchPsd, effAudioBandMin, effAudioBandMax],
@@ -2057,11 +2063,15 @@ export const Investigator04: React.FC<Props> = ({
 
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 font-mono tabular-nums text-[15px]">
           <div className="bg-[#F5F7FA] border border-[#DCE3EB] rounded-md p-2.5">
-            <div className="text-[13px] text-[#52647A]">Cond A Band Power</div>
+            <div className="text-[13px] text-[#52647A]">
+              Cond A Band Power ({effRxBandMin.toFixed(0)}–{effRxBandMax.toFixed(0)} Hz)
+            </div>
             <div className="text-[#175CD3] font-semibold">{rxBandPowerA.toFixed(4)} V^2</div>
           </div>
           <div className="bg-[#F5F7FA] border border-[#DCE3EB] rounded-md p-2.5">
-            <div className="text-[13px] text-[#52647A]">Cond B Band Power</div>
+            <div className="text-[13px] text-[#52647A]">
+              Cond B Band Power ({effRxBandMin.toFixed(0)}–{effRxBandMax.toFixed(0)} Hz)
+            </div>
             <div className="text-[#B45309] font-semibold">{rxBandPowerB.toFixed(4)} V^2</div>
           </div>
           <div className="bg-[#F5F7FA] border border-[#DCE3EB] rounded-md p-2.5">
@@ -2822,14 +2832,18 @@ export const Investigator04: React.FC<Props> = ({
             </div>
           </div>
           <div className="bg-[#F5F7FA] border border-[#DCE3EB] rounded-md p-2.5">
-            <div className="text-[13px] text-[#52647A]">Cond A Band Power</div>
+            <div className="text-[13px] text-[#52647A]">
+              Cond A Band Power ({effAudioBandMin.toFixed(0)}–{effAudioBandMax.toFixed(0)} Hz)
+            </div>
             <div className="text-[#175CD3] font-semibold">{audioBandPowerA.toFixed(4)} FS^2</div>
             <div className="text-[13px] text-[#52647A]">
               {((audioBandPowerA / Math.max(audioBundle.freqA.welchPsd.totalIntegratedPower, 1e-12)) * 100).toFixed(1)}% of total
             </div>
           </div>
           <div className="bg-[#F5F7FA] border border-[#DCE3EB] rounded-md p-2.5">
-            <div className="text-[13px] text-[#52647A]">Cond B Band Power</div>
+            <div className="text-[13px] text-[#52647A]">
+              Cond B Band Power ({effAudioBandMin.toFixed(0)}–{effAudioBandMax.toFixed(0)} Hz)
+            </div>
             <div className="text-[#B45309] font-semibold">{audioBandPowerB.toFixed(4)} FS^2</div>
             <div className="text-[13px] text-[#52647A]">
               {((audioBandPowerB / Math.max(audioBundle.freqB.welchPsd.totalIntegratedPower, 1e-12)) * 100).toFixed(1)}% of total
@@ -3278,11 +3292,15 @@ export const Investigator04: React.FC<Props> = ({
 
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 font-mono tabular-nums text-[15px]">
           <div className="bg-[#F5F7FA] border border-[#DCE3EB] rounded-lg p-2.5">
-            <div className="text-[13px] font-sans text-[#52647A]">Cond A Band Power</div>
+            <div className="text-[13px] font-sans text-[#52647A]">
+              Cond A Band Power ({effSensorBandMin.toFixed(0)}–{effSensorBandMax.toFixed(0)} Hz)
+            </div>
             <div className="text-[#175CD3] font-semibold">{sensorData.condA.bandPower.toFixed(4)} V^2</div>
           </div>
           <div className="bg-[#F5F7FA] border border-[#DCE3EB] rounded-lg p-2.5">
-            <div className="text-[13px] font-sans text-[#52647A]">Cond B Band Power</div>
+            <div className="text-[13px] font-sans text-[#52647A]">
+              Cond B Band Power ({effSensorBandMin.toFixed(0)}–{effSensorBandMax.toFixed(0)} Hz)
+            </div>
             <div className="text-[#B45309] font-semibold">{sensorData.condB.bandPower.toFixed(4)} V^2</div>
           </div>
           <div className="bg-[#F5F7FA] border border-[#DCE3EB] rounded-lg p-2.5">
@@ -3390,13 +3408,21 @@ export const Investigator04: React.FC<Props> = ({
               onRevert={sensorCtrl.cancelOrRevert}
             />
           )
-        : audioCtrl.isDirty && (
-            <PendingResultsBanner
-              runNumber={audioCtrl.runNumber}
-              onRun={() => void executeAudioFreqSimulation(audioDraft)}
-              onRevert={handleCancelOrRevertAudio}
-            />
-          );
+        : audioCtrl.status === 'running'
+          ? (
+              <RunningResultsBanner
+                runNumber={audioCtrl.runNumber}
+                label="Running Welch PSD, Amplitude Spectrum & STFT spectrogram worker..."
+                onCancel={handleCancelOrRevertAudio}
+              />
+            )
+          : audioCtrl.isDirty && (
+              <PendingResultsBanner
+                runNumber={audioCtrl.runNumber}
+                onRun={() => void executeAudioFreqSimulation(audioDraft)}
+                onRevert={handleCancelOrRevertAudio}
+              />
+            );
 
   const stage7Alerts = useMemo(
     () =>
@@ -3822,6 +3848,13 @@ export const Investigator04: React.FC<Props> = ({
         </div>
       }
       applicationBanner={activeApplicationBanner || undefined}
+      executedSettingsSummary={
+        appMode === 'wireless'
+          ? `fs = ${rxExec.rxFs} Hz · Window: ${rxExec.rxWindow} · N_seg = ${rxExec.rxNperseg} (K = ${wirelessData.condB.welchPsd.numSegments}, ${(rxExec.rxOverlap * 100).toFixed(0)}% overlap, Δf = ${wirelessData.condB.welchPsd.df.toFixed(2)} Hz) · Cond B Noise: ${rxExec.noiseModeB} (σ = ${rxExec.noiseStd.toFixed(2)} V) · Jammer: ${rxExec.intModeB}`
+          : appMode === 'sensor'
+            ? `fs = ${sensorExec.fs} Hz · Physical Tone = ${sensorExec.signalFreqHz} Hz · Cond B: ${sensorExec.noiseProfile} (σ = ${sensorExec.noiseStd.toFixed(2)} V)${sensorExec.interferenceEnabled ? ` + ${sensorExec.interferenceFreqHz} Hz hum` : ''} · Welch: ${sensorExec.windowType} N_seg = ${sensorExec.nperseg} (K = ${sensorData.condB.welchPsd.numSegments}, Δf = ${sensorData.condB.welchPsd.df.toFixed(2)} Hz)`
+            : `Source A/B: ${audioBundle.sourceLabelA} / ${audioBundle.sourceLabelB} · fs = ${audioBundle.freqA.sampleRate} Hz · N = ${audioBundle.freqA.analyzedLength.toLocaleString()} · Welch A: ${audioExec.windowA} N_seg=${audioExec.npersegA} (${Math.round(audioExec.overlapA * 100)}%) · Welch B: ${audioExec.windowB} N_seg=${audioExec.npersegB} (${Math.round(audioExec.overlapB * 100)}%)`
+      }
       applicationWorkbench={
         <WirelessSpectrumBench
           mode={appMode}

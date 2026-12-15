@@ -36,7 +36,7 @@ import {
   evaluateInv2Alerts,
   ProposedAdjustment,
 } from '../../dsp/engineeringIntelligence';
-import { ExperimentControlBar, PendingResultsBanner } from '../ExperimentControlBar';
+import { ExperimentControlBar, PendingResultsBanner, RunningResultsBanner } from '../ExperimentControlBar';
 import { LiveEquationBinding } from '../engineering/EquationsGuideGrid';
 import { InvestigatorLayout, NumericalRow } from '../InvestigatorLayout';
 import { ImageCanvasPair } from '../multimedia/ImageCanvasPair';
@@ -1600,13 +1600,21 @@ export const Investigator02: React.FC<Props> = ({
             onRevert={tempCtrl.cancelOrRevert}
           />
         )
-      : imgCtrl.isDirty && (
-          <PendingResultsBanner
-            runNumber={imgCtrl.runNumber}
-            onRun={() => void executeImageSimulation(imgDraft)}
-            onRevert={handleCancelOrRevertImg}
-          />
-        );
+      : imgCtrl.status === 'running'
+        ? (
+            <RunningResultsBanner
+              runNumber={imgCtrl.runNumber}
+              label="Running 2D spatial RGB noise & histogram worker..."
+              onCancel={handleCancelOrRevertImg}
+            />
+          )
+        : imgCtrl.isDirty && (
+            <PendingResultsBanner
+              runNumber={imgCtrl.runNumber}
+              onRun={() => void executeImageSimulation(imgDraft)}
+              onRevert={handleCancelOrRevertImg}
+            />
+          );
 
   const stage7Alerts = useMemo(
     () =>
@@ -1902,6 +1910,11 @@ export const Investigator02: React.FC<Props> = ({
         appMode === 'temperature' ? tempApplicationControls : imageApplicationControls
       }
       applicationBanner={activeAppBanner || undefined}
+      executedSettingsSummary={
+        appMode === 'temperature'
+          ? `Mode: ${tempExec.compareMode} · Regimes: ${tempExec.regimeA} vs ${tempExec.regimeB} · T_nom = ${tempExec.nominalTempC.toFixed(1)} °C · σ = ${tempExec.noiseStd.toFixed(2)} °C · Offset = ${tempExec.sensorOffset.toFixed(2)} °C · Windows ${tempExec.shortWindowN}/${tempExec.longWindowN}`
+          : `Source: ${imgBundle.sourceLabel} (${imgBundle.width}×${imgBundle.height} px) · Compare: ${imgExec.imgCompareMode} · σ_A = ${imgBundle.stdA} lv / σ_B = ${imgBundle.stdB} lv · μ = ${imgExec.imgNoiseMean} lv · Seeds ${imgBundle.seedA}/${imgBundle.seedB}`
+      }
       applicationWorkbench={
         <ProcessConvergenceBench
           mode={appMode}

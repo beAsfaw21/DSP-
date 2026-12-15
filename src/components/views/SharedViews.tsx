@@ -14,7 +14,8 @@ import {
   HistogramPdfPlot,
   LineSeriesPlot,
 } from '../plots/ScientificPlot';
-import { UNIFIED_CONCLUSION_SPEC } from '../../data/investigationQA';
+import { INVESTIGATION_QA, UNIFIED_CONCLUSION_SPEC } from '../../data/investigationQA';
+import { MainAndExpectedQaPanel } from '../engineering/MainAndExpectedQaPanel';
 import { QuestionCoverageChecklist } from '../engineering/QuestionCoverageChecklist';
 
 interface NavProps {
@@ -348,44 +349,134 @@ export const ResultsComparisonView: React.FC = () => {
 export const FinalConclusionsView: React.FC<{
   onOpenGroupPresentation: () => void;
   onOpenUnifiedPresentation?: () => void;
-}> = ({ onOpenGroupPresentation, onOpenUnifiedPresentation }) => (
-  <div className="space-y-6 pb-12 max-w-5xl">
-    <header className="border-b border-[#DCE3EB] pb-5 flex flex-wrap items-end justify-between gap-4">
-      <div className="space-y-2">
-        <div className="text-[16px] font-mono font-semibold text-[#175CD3]">Synthesis</div>
-        <h1 className="text-[28px] sm:text-[32px] font-bold text-[#172B4D]">
-          Final Conclusions &amp; Complete Q&amp;A Coverage
-        </h1>
-      </div>
-      <div className="flex flex-wrap items-center gap-3">
-        {onOpenUnifiedPresentation && (
+}> = ({ onOpenGroupPresentation, onOpenUnifiedPresentation }) => {
+  const [selectedQaScope, setSelectedQaScope] = useState<'all' | InvestigatorId>('inv01');
+  const invOrder: InvestigatorId[] = ['inv01', 'inv02', 'inv03', 'inv04', 'inv05'];
+  const displayedInvs = selectedQaScope === 'all' ? invOrder : [selectedQaScope];
+
+  return (
+    <div className="space-y-6 pb-12 max-w-6xl">
+      <header className="border-b border-[#DCE3EB] pb-5 flex flex-wrap items-end justify-between gap-4">
+        <div className="space-y-2">
+          <div className="text-[16px] font-mono font-semibold text-[#175CD3]">Synthesis</div>
+          <h1 className="text-[28px] sm:text-[32px] font-bold text-[#172B4D]">
+            Final Conclusions &amp; Complete Q&amp;A Coverage
+          </h1>
+        </div>
+        <div className="flex flex-wrap items-center gap-3">
+          {onOpenUnifiedPresentation && (
+            <button
+              type="button"
+              onClick={onOpenUnifiedPresentation}
+              className="inline-flex items-center gap-2 px-4 py-2.5 text-[17px] font-semibold bg-[#F0FDF4] text-[#15803D] border border-[#15803D]/35 rounded-md hover:bg-[#DCFCE7] transition-colors whitespace-nowrap"
+            >
+              <Presentation className="w-4 h-4 text-[#15803D]" aria-hidden="true" />
+              Present Unified Project (All 5)
+            </button>
+          )}
           <button
             type="button"
-            onClick={onOpenUnifiedPresentation}
-            className="inline-flex items-center gap-2 px-4 py-2.5 text-[17px] font-semibold bg-[#F0FDF4] text-[#15803D] border border-[#15803D]/35 rounded-md hover:bg-[#DCFCE7] transition-colors whitespace-nowrap"
+            onClick={onOpenGroupPresentation}
+            className="inline-flex items-center gap-2 px-4 py-2.5 text-[17px] font-semibold bg-[#175CD3] text-white rounded-md hover:bg-[#144EB8] transition-colors whitespace-nowrap"
           >
-            <Presentation className="w-4 h-4 text-[#15803D]" aria-hidden="true" />
-            Present Unified Project (All 5)
+            <Presentation className="w-4 h-4" aria-hidden="true" />
+            Present Group
           </button>
-        )}
-        <button
-          type="button"
-          onClick={onOpenGroupPresentation}
-          className="inline-flex items-center gap-2 px-4 py-2.5 text-[17px] font-semibold bg-[#175CD3] text-white rounded-md hover:bg-[#144EB8] transition-colors whitespace-nowrap"
-        >
-          <Presentation className="w-4 h-4" aria-hidden="true" />
-          Present Group
-        </button>
+        </div>
+      </header>
+
+      <div className="bg-[#F0FDF4] border border-[#15803D]/35 rounded-xl p-6 space-y-2.5">
+        <h2 className="text-[22px] font-semibold text-[#15803D]">{UNIFIED_CONCLUSION_SPEC.title}</h2>
+        <p className="text-[18px] text-[#172B4D] leading-[1.65]">
+          {UNIFIED_CONCLUSION_SPEC.summary}
+        </p>
       </div>
-    </header>
 
-    <div className="bg-[#F0FDF4] border border-[#15803D]/35 rounded-xl p-6 space-y-2.5">
-      <h2 className="text-[22px] font-semibold text-[#15803D]">{UNIFIED_CONCLUSION_SPEC.title}</h2>
-      <p className="text-[18px] text-[#172B4D] leading-[1.65]">
-        {UNIFIED_CONCLUSION_SPEC.summary}
-      </p>
+      {/* Unified Pipeline Synthesis & Complete All-5 Q&A Browser */}
+      <section
+        id="unified-all-qa-browser"
+        aria-label="Complete Q&A Across All Five Investigations"
+        data-testid="unified-all-qa-browser"
+        className="bg-[#FFFFFF] border border-[#DCE3EB] rounded-xl p-6 space-y-5 shadow-xs"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#DCE3EB] pb-4">
+          <div className="space-y-1">
+            <h2 className="text-[22px] font-semibold text-[#172B4D]">
+              Complete Questions &amp; Answers Across All Five Investigations
+            </h2>
+            <p className="text-[16px] text-[#52647A]">
+              Inspect every preserved main question, application question, and expected defense question with equations, engineering significance, and limitations.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-1.5 text-[15px]">
+            {invOrder.map((id) => {
+              const count = 1 + INVESTIGATION_QA[id].expectedQuestions.length;
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => setSelectedQaScope(id)}
+                  className={`px-3 py-1.5 rounded-md border font-semibold transition-colors ${
+                    selectedQaScope === id
+                      ? 'bg-[#175CD3] border-[#175CD3] text-white'
+                      : 'bg-[#F5F7FA] border-[#DCE3EB] text-[#172B4D] hover:border-[#175CD3]'
+                  }`}
+                >
+                  {id.toUpperCase()} ({count})
+                </button>
+              );
+            })}
+            <button
+              type="button"
+              onClick={() => setSelectedQaScope('all')}
+              className={`px-3 py-1.5 rounded-md border font-semibold transition-colors ${
+                selectedQaScope === 'all'
+                  ? 'bg-[#15803D] border-[#15803D] text-white'
+                  : 'bg-[#F5F7FA] border-[#DCE3EB] text-[#172B4D] hover:border-[#15803D]'
+              }`}
+            >
+              All 5 (87)
+            </button>
+          </div>
+        </div>
+
+        <div className="space-y-10">
+          {displayedInvs.map((invId) => {
+            const spec = INVESTIGATORS.find((item) => item.id === invId)!;
+            const qa = INVESTIGATION_QA[invId];
+            return (
+              <div key={invId} className="space-y-4">
+                <div className="bg-[#F5F7FA] border border-[#DCE3EB] rounded-lg px-4 py-3 flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <span className="font-mono font-semibold text-[#175CD3] text-[15px]">
+                      Investigator {spec.number}
+                    </span>{' '}
+                    <span className="font-semibold text-[#172B4D] text-[18px]">· {spec.title}</span>
+                  </div>
+                  <span className="text-[15px] font-mono text-[#52647A]">
+                    1 Main + {qa.expectedQuestions.length} Expected Questions
+                  </span>
+                </div>
+                <MainAndExpectedQaPanel
+                  investigatorId={invId}
+                  conditionALabel="Theoretical Model"
+                  conditionBLabel="Simulation Evidence"
+                  numericalRows={[]}
+                  directAnswerText={qa.main.directAnswer}
+                  comparisonAnalysis={{
+                    whatChanged: qa.main.theoryVsObservation,
+                    whyItChanged: qa.main.scientificReason,
+                    mathProperty: qa.main.formulaCaption,
+                    engineeringConclusion: qa.finalConclusion,
+                  }}
+                />
+              </div>
+            );
+          })}
+        </div>
+      </section>
+
+      <QuestionCoverageChecklist />
     </div>
-
-    <QuestionCoverageChecklist />
-  </div>
-);
+  );
+};

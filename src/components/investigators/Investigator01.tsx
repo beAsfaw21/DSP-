@@ -33,7 +33,7 @@ import {
   evaluateInv1Alerts,
   ProposedAdjustment,
 } from '../../dsp/engineeringIntelligence';
-import { ExperimentControlBar, PendingResultsBanner } from '../ExperimentControlBar';
+import { ExperimentControlBar, PendingResultsBanner, RunningResultsBanner } from '../ExperimentControlBar';
 import { LiveEquationBinding } from '../engineering/EquationsGuideGrid';
 import { InvestigatorLayout, NumericalRow } from '../InvestigatorLayout';
 import { AudioPlayerBar, AudioTrackInput } from '../multimedia/AudioPlayerBar';
@@ -1793,13 +1793,21 @@ export const Investigator01: React.FC<Props> = ({
             onRevert={medCtrl.cancelOrRevert}
           />
         )
-      : audioCtrl.isDirty && (
-          <PendingResultsBanner
-            runNumber={audioCtrl.runNumber}
-            onRun={() => void executeAudioSimulation(audioDraft)}
-            onRevert={handleCancelOrRevertAudio}
-          />
-        );
+      : audioCtrl.status === 'running'
+        ? (
+            <RunningResultsBanner
+              runNumber={audioCtrl.runNumber}
+              label="Running audio synthesis & STFT spectrogram in Web Worker..."
+              onCancel={handleCancelOrRevertAudio}
+            />
+          )
+        : audioCtrl.isDirty && (
+            <PendingResultsBanner
+              runNumber={audioCtrl.runNumber}
+              onRun={() => void executeAudioSimulation(audioDraft)}
+              onRevert={handleCancelOrRevertAudio}
+            />
+          );
 
   const stage7Alerts = useMemo(
     () =>
@@ -2129,6 +2137,11 @@ export const Investigator01: React.FC<Props> = ({
         appMode === 'medical' ? medicalApplicationControls : audioApplicationControls
       }
       applicationBanner={activeAppBanner || undefined}
+      executedSettingsSummary={
+        appMode === 'medical'
+          ? `Mode: ${medExec.medComparisonMode} · Model A: ${medExec.medDistA} · σ = ${medExec.medNoiseStd.toFixed(2)} mV · Offset = ${medExec.medOffset.toFixed(2)} mV · N = ${medExec.medSamples} · ${medExec.medCorrelated ? 'AR(1) a=0.78' : 'White'} · Seeds ${medExec.seedA}/${medExec.seedB}`
+          : `Source: ${audioBundle.sourceLabel} · Compare: ${audioExec.audioComparisonMode} · Model: ${audioExec.audioNoiseChoice} · σ = ${audioExec.audioNoiseStd.toFixed(2)} FS · μ = ${audioExec.audioNoiseMean.toFixed(2)} FS · N = ${audioBundle.condA.cleanSamples.length.toLocaleString()} · Seeds ${audioExec.seedA}/${audioExec.seedB}`
+      }
       applicationWorkbench={
         <SensorMeasurementBench
           mode={appMode}

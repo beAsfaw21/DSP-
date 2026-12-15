@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Activity, ArrowRight, Cog, Compass } from 'lucide-react';
 import { AcfEstimatorComparison } from '../../dsp';
 import { MathFormula } from '../engineering/MathFormula';
@@ -75,11 +75,15 @@ export const MachineVibrationRig: React.FC<MachineVibrationRigProps> = ({
 }) => {
   const [inspectTarget, setInspectTarget] = useState<'A' | 'B'>('B');
   const [activeStage, setActiveStage] = useState<RigStage>('acf');
-  const [probeLag, setProbeLag] = useState<number>(() =>
-    Math.max(1, Math.min(acfComparison.biased.lags.length - 1, Math.round(expectedPeriodSamples))),
-  );
+  const maxProbeLag = Math.max(1, acfComparison.biased.lags.length - 1);
+  const defaultProbeLag = Math.max(1, Math.min(maxProbeLag, Math.round(expectedPeriodSamples)));
+  const [probeLag, setProbeLag] = useState<number>(defaultProbeLag);
 
-  const clampedProbeLag = Math.max(1, Math.min(acfComparison.biased.lags.length - 1, probeLag));
+  useEffect(() => {
+    setProbeLag(defaultProbeLag);
+  }, [mode, defaultProbeLag]);
+
+  const clampedProbeLag = Math.max(1, Math.min(maxProbeLag, probeLag));
   const probeRhoBiased = acfComparison.biased.normalized[clampedProbeLag] ?? 0;
   const probeRhoUnbiased = acfComparison.unbiased.normalized[clampedProbeLag] ?? 0;
   const probeMs = (clampedProbeLag / Math.max(1, fs)) * 1000;

@@ -21,7 +21,7 @@ import { Investigator02 } from '../components/investigators/Investigator02';
 import { Investigator03 } from '../components/investigators/Investigator03';
 import { Investigator04 } from '../components/investigators/Investigator04';
 import { Investigator05 } from '../components/investigators/Investigator05';
-import { OverviewDashboard } from '../components/views/SharedViews';
+import { FinalConclusionsView, OverviewDashboard } from '../components/views/SharedViews';
 
 const INV_IDS: InvestigatorId[] = ['inv01', 'inv02', 'inv03', 'inv04', 'inv05'];
 
@@ -40,6 +40,7 @@ test('Preserves all 5 original main investigation questions verbatim with comple
       assert.ok(sym.meaning.trim().length > 3);
     }
     assert.ok(qa.main.theoryVsObservation.trim().length > 25);
+    assert.ok(qa.main.engineeringSignificance.trim().length > 25, `Main engineeringSignificance missing for ${spec.id}`);
     assert.ok(qa.main.limitations.trim().length > 20);
     assert.deepEqual(qa.main.connectedApplications, spec.assignedApplications);
   }
@@ -91,6 +92,7 @@ test('Preserves 100% of original practicalQuestion, audienceQuestions, and final
       }
       assert.ok(q.evidenceDemonstrates.trim().length > 25);
       assert.ok(q.theoryVsObservation.trim().length > 20);
+      assert.ok(q.engineeringSignificance.trim().length > 20, `Missing engineeringSignificance in ${q.id}`);
       assert.ok(q.limitations.trim().length > 15);
     }
 
@@ -117,6 +119,7 @@ test('Coverage checklist verifies 87 / 87 total questions (5 main + 82 expected)
   const rows = buildQuestionCoverageChecklist();
   assert.equal(rows.length, 87);
   assert.equal(rows.filter((r) => r.questionType === 'Main Investigation Question').length, 5);
+  assert.equal(rows.filter((r) => r.hasEngineeringSignificance).length, 87);
   assert.equal(rows.filter((r) => r.allVerified).length, 87);
 
   assert.equal(UNIFIED_CONCLUSION_SPEC.pipelineSteps.length, 5);
@@ -152,6 +155,11 @@ test('Rendered MainAndExpectedQaPanel & QuestionCoverageChecklist visibly displa
     const escapeHtmlPrefix = (s: string) => s.slice(0, 40).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
     assert.ok(html.includes(escapeHtmlPrefix(qa.main.question)), `Main question missing from rendered ${invId}`);
     assert.ok(html.includes(escapeHtmlPrefix(qa.main.directAnswer)), `Main answer missing from rendered ${invId}`);
+    assert.ok(html.includes('Engineering Significance'), `Engineering Significance heading missing from rendered ${invId}`);
+    assert.ok(
+      html.includes(escapeHtmlPrefix(qa.main.engineeringSignificance)),
+      `Main engineeringSignificance missing from rendered ${invId}`,
+    );
     for (const q of qa.expectedQuestions) {
       assert.ok(
         html.includes(escapeHtmlPrefix(q.question)),
@@ -160,6 +168,10 @@ test('Rendered MainAndExpectedQaPanel & QuestionCoverageChecklist visibly displa
       assert.ok(
         html.includes(escapeHtmlPrefix(q.directAnswer)),
         `Expected answer ${q.id} missing from rendered ${invId}`,
+      );
+      assert.ok(
+        html.includes(escapeHtmlPrefix(q.engineeringSignificance)),
+        `Expected engineeringSignificance ${q.id} missing from rendered ${invId}`,
       );
     }
   }
@@ -298,7 +310,37 @@ test('Application-First default navigation opens each investigator directly on i
         `Expected "${expected.extraCheck}" in ${spec.id}`,
       );
     }
+
+    // Prominent Limitations and Conditions section + Executed settings summary on Application tab
+    assert.ok(
+      html.includes(`data-testid="limitations-conditions-${spec.id}"`),
+      `Missing Limitations and Conditions section in ${spec.id}`,
+    );
+    assert.ok(
+      html.includes(`data-testid="executed-settings-${spec.id}"`),
+      `Missing executed settings banner in ${spec.id}`,
+    );
+    if (spec.id === 'inv05') {
+      const layoutSrc = fs.readFileSync(
+        path.join(process.cwd(), 'src/components/InvestigatorLayout.tsx'),
+        'utf8',
+      );
+      assert.ok(
+        layoutSrc.includes('data-testid="inv05-all-qa-switcher"'),
+        'Missing unified All-5 Q&A switcher in InvestigatorLayout for Investigator 05',
+      );
+    }
   }
+
+  const finalHtml = renderToStaticMarkup(
+    React.createElement(FinalConclusionsView, {
+      onOpenGroupPresentation: () => {},
+      onOpenUnifiedPresentation: () => {},
+    }),
+  );
+  assert.ok(finalHtml.includes('data-testid="unified-all-qa-browser"'));
+  assert.ok(finalHtml.includes('All 5 (87)'));
+  assert.ok(finalHtml.includes('Engineering Significance'));
 
   // Overview dashboard displays all 5 default applications
   const overviewHtml = renderToStaticMarkup(

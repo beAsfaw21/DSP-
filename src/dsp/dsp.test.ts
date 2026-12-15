@@ -332,6 +332,17 @@ test('stage6 digital comm: statistical BER improvement across SNR sweeps average
       );
     }
   }
+
+  const qpskSweepRun = runDigitalCommSimulation({
+    modulation: 'qpsk',
+    numBits: 4000,
+    snrDb: 6,
+    seed: 91,
+  });
+  assert.equal(qpskSweepRun.snrSweep.length, 7);
+  assert.ok(qpskSweepRun.snrSweep[0].empiricalBer > qpskSweepRun.snrSweep[3].empiricalBer);
+  assert.ok(qpskSweepRun.snrSweep.every((pt) => Number.isFinite(pt.empiricalBer) && Number.isFinite(pt.theoreticalBer)));
+  assert.ok(theoreticalSerAwgn('qpsk', 4) > theoreticalSerAwgn('bpsk', 4));
 });
 
 test('comparative DSP helpers compute genuine estimator tradeoffs on shared signals', () => {

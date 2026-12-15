@@ -53,7 +53,7 @@ import {
   evaluateInv5Alerts,
   ProposedAdjustment,
 } from '../../dsp/engineeringIntelligence';
-import { ExperimentControlBar, PendingResultsBanner } from '../ExperimentControlBar';
+import { ExperimentControlBar, PendingResultsBanner, RunningResultsBanner } from '../ExperimentControlBar';
 import { LiveEquationBinding } from '../engineering/EquationsGuideGrid';
 import { ComparisonAnalysis, InvestigatorLayout, NumericalRow } from '../InvestigatorLayout';
 import { AudioPlayerBar } from '../multimedia/AudioPlayerBar';
@@ -1903,7 +1903,11 @@ export const Investigator05: React.FC<Props> = ({
         onRun={() => void executeImageLab(imgDraft)}
         onCancel={() => {
           imgRunSeqRef.current += 1;
-          imgCtrl.cancelOrRevert();
+          if (imgCtrl.status === 'running') {
+            imgCtrl.cancelAsyncRun();
+          } else {
+            imgCtrl.cancelOrRevert();
+          }
         }}
         onRestoreDefaults={() => {
           imgCtrl.restoreDefaults();
@@ -2260,7 +2264,11 @@ export const Investigator05: React.FC<Props> = ({
         onRun={() => void executeVideoLab(vidDraft)}
         onCancel={() => {
           vidRunSeqRef.current += 1;
-          vidCtrl.cancelOrRevert();
+          if (vidCtrl.status === 'running') {
+            vidCtrl.cancelAsyncRun();
+          } else {
+            vidCtrl.cancelOrRevert();
+          }
         }}
         onRestoreDefaults={() => {
           vidCtrl.restoreDefaults();
@@ -2563,7 +2571,11 @@ export const Investigator05: React.FC<Props> = ({
         onRun={() => void executeAudioLab(audDraft)}
         onCancel={() => {
           audRunSeqRef.current += 1;
-          audCtrl.cancelOrRevert();
+          if (audCtrl.status === 'running') {
+            audCtrl.cancelAsyncRun();
+          } else {
+            audCtrl.cancelOrRevert();
+          }
         }}
         onRestoreDefaults={() => {
           audCtrl.restoreDefaults();
@@ -2847,16 +2859,26 @@ export const Investigator05: React.FC<Props> = ({
         },
         interpretationText: `On "${imageBundle.sourceLabel}" (${imageBundle.width}×${imageBundle.height} px), Cond A had ${a.corruptedPixels.toLocaleString()} corrupted pixels (PSNR = ${formatPsnrDb(a.quality.psnrDb)} dB) and Cond B had ${b.corruptedPixels.toLocaleString()} corrupted pixels (PSNR = ${formatPsnrDb(b.quality.psnrDb)} dB).`,
         directAnswerText: `In uncoded digital image links, dropping SNR from ${imageBundle.params.snrA.toFixed(1)} dB to ${imageBundle.params.snrB.toFixed(1)} dB flips high pixel bits ([[math:\\mathbb{E}[\\text{MSE}] \\approx 21{,}845\\cdot P_b]]), dropping PSNR from ${formatPsnrDb(a.quality.psnrDb)} dB to ${formatPsnrDb(b.quality.psnrDb)} dB and creating ${b.corruptedPixels.toLocaleString()} speckled pixels.`,
-        appBanner: imgCtrl.isDirty ? (
-          <PendingResultsBanner
-            runNumber={imgCtrl.runNumber}
-            onRun={() => void executeImageLab(imgDraft)}
-            onRevert={() => {
-              imgRunSeqRef.current += 1;
-              imgCtrl.cancelOrRevert();
-            }}
-          />
-        ) : undefined,
+        appBanner:
+          imgCtrl.status === 'running' ? (
+            <RunningResultsBanner
+              runNumber={imgCtrl.runNumber}
+              label="Running 24-bit RGB modulation & AWGN channel worker..."
+              onCancel={() => {
+                imgRunSeqRef.current += 1;
+                imgCtrl.cancelAsyncRun();
+              }}
+            />
+          ) : imgCtrl.isDirty ? (
+            <PendingResultsBanner
+              runNumber={imgCtrl.runNumber}
+              onRun={() => void executeImageLab(imgDraft)}
+              onRevert={() => {
+                imgRunSeqRef.current += 1;
+                imgCtrl.cancelOrRevert();
+              }}
+            />
+          ) : undefined,
       };
     }
 
@@ -2923,16 +2945,26 @@ export const Investigator05: React.FC<Props> = ({
         },
         interpretationText: `Across ${a.txFrames.length} frames of "${videoBundle.sourceLabel}", Cond A averaged ${formatPsnrDb(a.meanPsnrDb)} dB PSNR and Cond B averaged ${formatPsnrDb(b.meanPsnrDb)} dB PSNR.`,
         directAnswerText: `Lowering SNR across a video stream raises bit errors on every frame: Cond A held ${formatPsnrDb(a.meanPsnrDb)} dB average PSNR while Cond B dropped to ${formatPsnrDb(b.meanPsnrDb)} dB with flashing RGB pixel speckles.`,
-        appBanner: vidCtrl.isDirty ? (
-          <PendingResultsBanner
-            runNumber={vidCtrl.runNumber}
-            onRun={() => void executeVideoLab(vidDraft)}
-            onRevert={() => {
-              vidRunSeqRef.current += 1;
-              vidCtrl.cancelOrRevert();
-            }}
-          />
-        ) : undefined,
+        appBanner:
+          vidCtrl.status === 'running' ? (
+            <RunningResultsBanner
+              runNumber={vidCtrl.runNumber}
+              label="Running frame-by-frame video modulation & AWGN worker..."
+              onCancel={() => {
+                vidRunSeqRef.current += 1;
+                vidCtrl.cancelAsyncRun();
+              }}
+            />
+          ) : vidCtrl.isDirty ? (
+            <PendingResultsBanner
+              runNumber={vidCtrl.runNumber}
+              onRun={() => void executeVideoLab(vidDraft)}
+              onRevert={() => {
+                vidRunSeqRef.current += 1;
+                vidCtrl.cancelOrRevert();
+              }}
+            />
+          ) : undefined,
       };
     }
 
@@ -3006,16 +3038,26 @@ export const Investigator05: React.FC<Props> = ({
       },
       interpretationText: `On "${audioBundle.sourceLabel}" (${a.analyzedSamples.toLocaleString()} samples @ ${a.sampleRate} Hz), Cond A held Audio SNR = ${formatSnrDb(a.snrDb)} dB (${a.corruptedSamples} corrupted samples) vs. Cond B = ${formatSnrDb(b.snrDb)} dB (${b.corruptedSamples} corrupted samples).`,
       directAnswerText: `Lowering channel SNR flips high-order 16-bit PCM bits into sharp waveform spikes: ${audioBundle.labelA} preserved ${formatSnrDb(a.snrDb)} dB audio SNR, whereas ${audioBundle.labelB} dropped to ${formatSnrDb(b.snrDb)} dB with ${b.corruptedSamples.toLocaleString()} corrupted audio samples.`,
-      appBanner: audCtrl.isDirty ? (
-        <PendingResultsBanner
-          runNumber={audCtrl.runNumber}
-          onRun={() => void executeAudioLab(audDraft)}
-          onRevert={() => {
-            audRunSeqRef.current += 1;
-            audCtrl.cancelOrRevert();
-          }}
-        />
-      ) : undefined,
+      appBanner:
+        audCtrl.status === 'running' ? (
+          <RunningResultsBanner
+            runNumber={audCtrl.runNumber}
+            label="Running 16-bit PCM audio modulation & AWGN worker..."
+            onCancel={() => {
+              audRunSeqRef.current += 1;
+              audCtrl.cancelAsyncRun();
+            }}
+          />
+        ) : audCtrl.isDirty ? (
+          <PendingResultsBanner
+            runNumber={audCtrl.runNumber}
+            onRun={() => void executeAudioLab(audDraft)}
+            onRevert={() => {
+              audRunSeqRef.current += 1;
+              audCtrl.cancelOrRevert();
+            }}
+          />
+        ) : undefined,
     };
   }, [
     appMode,
@@ -3576,6 +3618,15 @@ export const Investigator05: React.FC<Props> = ({
               : audioApplicationControls
       }
       applicationBanner={activeMeta.appBanner}
+      executedSettingsSummary={
+        appMode === 'comm'
+          ? `Cond A: ${commExec.modulationA.toUpperCase()} @ ${commExec.snrA.toFixed(1)} dB · Cond B: ${commExec.modulationB.toUpperCase()} @ ${commExec.snrB.toFixed(1)} dB · Bits = ${commExec.numBits.toLocaleString()} · Seeds ${commExec.seedA}/${commExec.seedB}`
+          : appMode === 'image'
+            ? `Source: ${imageBundle.sourceLabel} (${imageBundle.width}×${imageBundle.height} px) · Cond A: ${imageBundle.params.modulationA.toUpperCase()} @ ${imageBundle.params.snrA.toFixed(1)} dB (pre-σ=${imageBundle.params.sourceNoiseStdA}) · Cond B: ${imageBundle.params.modulationB.toUpperCase()} @ ${imageBundle.params.snrB.toFixed(1)} dB (pre-σ=${imageBundle.params.sourceNoiseStdB})`
+            : appMode === 'video'
+              ? `Source: ${videoBundle.sourceLabel} (${videoBundle.resA.txFrames.length} frames @ ${videoBundle.resA.fps} FPS) · Cond A: ${videoBundle.params.modulationA.toUpperCase()} @ ${videoBundle.params.snrA.toFixed(1)} dB · Cond B: ${videoBundle.params.modulationB.toUpperCase()} @ ${videoBundle.params.snrB.toFixed(1)} dB`
+              : `Source: ${audioBundle.sourceLabel} (${audioBundle.resA.analyzedSamples.toLocaleString()} smp @ ${audioBundle.resA.sampleRate} Hz) · Cond A: ${audioBundle.params.modulationA.toUpperCase()} @ ${audioBundle.params.snrA.toFixed(1)} dB · Cond B: ${audioBundle.params.modulationB.toUpperCase()} @ ${audioBundle.params.snrB.toFixed(1)} dB`
+      }
       applicationWorkbench={
         <CommPipelineBench
           mode={appMode}

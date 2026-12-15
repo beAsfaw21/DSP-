@@ -244,18 +244,33 @@ export function runDigitalCommSimulation(params: CommSimParams): CommSimResult {
   for (let sDb = 0; sDb <= 12; sDb += 2) {
     const sLin = Math.pow(10, sDb / 10);
     const sStd = Math.sqrt(1 / (2 * sLin));
-    const sRng = new SeededRNG(seed + sDb * 31 + 19);
+    const sRng = new SeededRNG(seed + sDb * 31 + (modulation === 'qpsk' ? 97 : 19));
     let errs = 0;
-    for (let k = 0; k < sweepBits; k++) {
-      const bit = sRng.next() >= 0.5 ? 1 : 0;
-      const tx = bit === 1 ? 1 : -1;
-      const rx = tx + sRng.gaussian(0, sStd);
-      if ((rx >= 0 ? 1 : 0) !== bit) errs++;
+    let testedBits = 0;
+    if (modulation === 'bpsk') {
+      testedBits = sweepBits;
+      for (let k = 0; k < sweepBits; k++) {
+        const bit = sRng.next() >= 0.5 ? 1 : 0;
+        const tx = bit === 1 ? 1 : -1;
+        const rx = tx + sRng.gaussian(0, sStd);
+        if ((rx >= 0 ? 1 : 0) !== bit) errs++;
+      }
+    } else {
+      const sweepSyms = Math.max(500, Math.floor(sweepBits / 2));
+      testedBits = sweepSyms * 2;
+      for (let s = 0; s < sweepSyms; s++) {
+        const b0 = sRng.next() >= 0.5 ? 1 : 0;
+        const b1 = sRng.next() >= 0.5 ? 1 : 0;
+        const rxI = (b0 === 1 ? 1 : -1) + sRng.gaussian(0, sStd);
+        const rxQ = (b1 === 1 ? 1 : -1) + sRng.gaussian(0, sStd);
+        if ((rxI >= 0 ? 1 : 0) !== b0) errs++;
+        if ((rxQ >= 0 ? 1 : 0) !== b1) errs++;
+      }
     }
     snrSweep.push({
       snrDb: sDb,
       theoreticalBer: theoreticalBerAwgn(sDb),
-      empiricalBer: errs / sweepBits,
+      empiricalBer: errs / Math.max(1, testedBits),
     });
   }
 

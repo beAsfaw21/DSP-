@@ -133,8 +133,8 @@ export const MainAndExpectedQaPanel: React.FC<MainAndExpectedQaPanelProps> = ({
             </div>
           </div>
 
-          {/* Theory vs Experimental Observation + Connected Applications + Limitations */}
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 text-[17px] leading-[1.6]">
+          {/* Theory vs Experimental Observation + Connected Applications + Engineering Significance + Limitations */}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-[17px] leading-[1.6]">
             <div className="bg-[#F5F7FA] border border-[#DCE3EB] rounded-lg p-4 space-y-1.5">
               <div className="font-semibold text-[#175CD3] uppercase tracking-wider text-[15px]">
                 Theory vs. Experimental Observation
@@ -152,6 +152,14 @@ export const MainAndExpectedQaPanel: React.FC<MainAndExpectedQaPanelProps> = ({
                   <li key={app}>{app}</li>
                 ))}
               </ul>
+            </div>
+            <div className="bg-[#EFF6FF] border border-[#175CD3]/30 rounded-lg p-4 space-y-1.5">
+              <div className="font-semibold text-[#175CD3] uppercase tracking-wider text-[15px]">
+                Engineering Significance
+              </div>
+              <p className="text-[#172B4D]">
+                <FormattedMathText text={qa.main.engineeringSignificance} />
+              </p>
             </div>
             <div className="bg-[#FFFBEB] border border-[#B45309]/30 rounded-lg p-4 space-y-1.5">
               <div className="font-semibold text-[#B45309] uppercase tracking-wider text-[15px]">
@@ -197,7 +205,13 @@ export const MainAndExpectedQaPanel: React.FC<MainAndExpectedQaPanelProps> = ({
               <div className="space-y-2 text-[#52647A]">
                 <div>
                   <strong className="text-[#15803D]">Theory Agreement &amp; Active Telemetry: </strong>
-                  <span className="text-[#172B4D] font-mono text-[16px]">{liveMetricsSummary}</span>
+                  {liveMetricsSummary ? (
+                    <span className="text-[#172B4D] font-mono text-[16px]">{liveMetricsSummary}</span>
+                  ) : (
+                    <span className="text-[#52647A] text-[16px]">
+                      Open this investigator&apos;s interactive Application tab to inspect live measured metrics.
+                    </span>
+                  )}
                 </div>
                 <div>
                   <strong className="text-[#B45309]">Mathematical Law Confirmed: </strong>
@@ -276,7 +290,7 @@ export const MainAndExpectedQaPanel: React.FC<MainAndExpectedQaPanelProps> = ({
               </span>
             </div>
             <p className="text-[17px] text-[#52647A]">
-              Every expected question is displayed with its answer, equation, symbols, supporting application evidence, and limitations.
+              Every expected question is displayed with its answer, equation, symbols, supporting application evidence, engineering significance, and limitations.
             </p>
           </div>
 
@@ -394,7 +408,7 @@ export const MainAndExpectedQaPanel: React.FC<MainAndExpectedQaPanelProps> = ({
                       <p className="text-[#172B4D]">
                         <FormattedMathText text={q.evidenceDemonstrates} />
                       </p>
-                      {matchesActiveApp && (
+                      {matchesActiveApp && liveMetricsSummary && (
                         <p className="text-[#15803D] pt-1 font-mono text-[15px] font-semibold">
                           Live Readout: {liveMetricsSummary}
                         </p>
@@ -408,7 +422,13 @@ export const MainAndExpectedQaPanel: React.FC<MainAndExpectedQaPanelProps> = ({
                         </span>
                       </div>
                       <div>
-                        <strong className="text-[#B45309]">Limitations: </strong>
+                        <strong className="text-[#175CD3]">Engineering Significance: </strong>
+                        <span className="text-[#172B4D]">
+                          <FormattedMathText text={q.engineeringSignificance} />
+                        </span>
+                      </div>
+                      <div>
+                        <strong className="text-[#B45309]">Conditions &amp; Limitations: </strong>
                         <span className="text-[#52647A]">
                           <FormattedMathText text={q.limitations} />
                         </span>

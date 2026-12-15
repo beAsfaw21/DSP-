@@ -49,7 +49,7 @@ import {
   evaluateInv3Alerts,
   ProposedAdjustment,
 } from '../../dsp/engineeringIntelligence';
-import { ExperimentControlBar, PendingResultsBanner } from '../ExperimentControlBar';
+import { ExperimentControlBar, PendingResultsBanner, RunningResultsBanner } from '../ExperimentControlBar';
 import { LiveEquationBinding } from '../engineering/EquationsGuideGrid';
 import { InvestigatorLayout, NumericalRow } from '../InvestigatorLayout';
 import { AudioPlayerBar, AudioTrackInput } from '../multimedia/AudioPlayerBar';
@@ -84,6 +84,7 @@ interface Inv3VibParams {
   periodicAmp: number;
   bgNoiseStd: number;
   vibCorrA: number;
+  normMode: AcfNormalization;
 }
 
 interface Inv3AudioParams {
@@ -158,6 +159,7 @@ const DEFAULT_INV3_VIB: Inv3VibParams = {
   periodicAmp: 1.2,
   bgNoiseStd: 0.6,
   vibCorrA: 0.45,
+  normMode: 'biased',
 };
 
 const DEFAULT_INV3_AUDIO: Inv3AudioParams = {
@@ -812,7 +814,7 @@ export const Investigator03: React.FC<Props> = ({
       fs,
       numSamples: 1200,
       maxLag: 60,
-      normalization: thExec.normMode,
+      normalization: vibExec.normMode,
       seed: 707,
     });
     const condB = simulateMachineVibration({
@@ -824,12 +826,12 @@ export const Investigator03: React.FC<Props> = ({
       fs,
       numSamples: 1200,
       maxLag: 60,
-      normalization: thExec.normMode,
+      normalization: vibExec.normMode,
       seed: 707,
     });
     const acfComparison = compareAcfEstimators(condB.waveform, 60, vibExec.vibCorrA);
     return { condA, condB, acfComparison };
-  }, [vibExec, thExec.normMode]);
+  }, [vibExec]);
 
   const audioAcfComparison = useMemo(
     () =>
@@ -918,7 +920,7 @@ export const Investigator03: React.FC<Props> = ({
             {
               investigation: 'Investigator 03 — Machine Vibration Autocorrelation',
               runNumber: vibCtrl.runNumber,
-              parameters: { ...vibExec, normMode: thExec.normMode },
+              parameters: vibExec,
               results: {
                 condA: {
                   rmsVibration: vibData.condA.rmsVibration,
@@ -1097,23 +1099,23 @@ export const Investigator03: React.FC<Props> = ({
       theoretical: sourcePeriodInfo.expectedFreqText,
       conditionA: audioBundle.acfA.pitch.reliable
         ? `${audioBundle.acfA.pitch.estimatedFreqHz!.toFixed(1)} Hz`
-        : 'Unreliable / None',
+        : 'Unreliable / Withheld',
       conditionB: audioBundle.acfB.pitch.reliable
         ? `${audioBundle.acfB.pitch.estimatedFreqHz!.toFixed(1)} Hz`
-        : 'Unreliable / None',
+        : 'Unreliable / Withheld',
       unit: 'Hz',
     },
     {
       metric: 'Fundamental Lag & Period',
       theoretical: 'tau = k / fs',
       conditionA:
-        audioBundle.acfA.pitch.fundamentalLag !== null
+        audioBundle.acfA.pitch.reliable && audioBundle.acfA.pitch.fundamentalLag !== null
           ? `k=${audioBundle.acfA.pitch.fundamentalLag} (${audioBundle.acfA.pitch.fundamentalPeriodMs!.toFixed(2)} ms)`
-          : '—',
+          : 'Withheld (unreliable)',
       conditionB:
-        audioBundle.acfB.pitch.fundamentalLag !== null
+        audioBundle.acfB.pitch.reliable && audioBundle.acfB.pitch.fundamentalLag !== null
           ? `k=${audioBundle.acfB.pitch.fundamentalLag} (${audioBundle.acfB.pitch.fundamentalPeriodMs!.toFixed(2)} ms)`
-          : '—',
+          : 'Withheld (unreliable)',
       unit: 'ms',
     },
     {
@@ -1148,13 +1150,13 @@ export const Investigator03: React.FC<Props> = ({
           ? `${(vidExec.numFrames / Math.max(1, vidExec.cycles)).toFixed(1)} frames`
           : 'Scene dependent',
       conditionA:
-        videoBundle.condA.detectedPeriodFrames !== null
+        videoBundle.condA.periodicReliable && videoBundle.condA.detectedPeriodFrames !== null
           ? `${videoBundle.condA.detectedPeriodFrames} fr (${videoBundle.condA.detectedPeriodSec!.toFixed(2)} s)`
-          : 'None',
+          : 'Unreliable / Withheld',
       conditionB:
-        videoBundle.condB.detectedPeriodFrames !== null
+        videoBundle.condB.periodicReliable && videoBundle.condB.detectedPeriodFrames !== null
           ? `${videoBundle.condB.detectedPeriodFrames} fr (${videoBundle.condB.detectedPeriodSec!.toFixed(2)} s)`
-          : 'Masked / Drift',
+          : 'Unreliable / Withheld',
       unit: 'frames',
     },
     {
@@ -1493,6 +1495,26 @@ export const Investigator03: React.FC<Props> = ({
         />
       </div>
 
+      <div className="space-y-1.5">
+        <label className="block text-[16px] text-[#172B4D] font-medium">ACF Estimator Normalization</label>
+        <div className="grid grid-cols-2 gap-1.5 bg-[#F5F7FA] p-1 rounded-lg border border-[#DCE3EB]">
+          {(['biased', 'unbiased'] as const).map((m) => (
+            <button
+              key={m}
+              type="button"
+              onClick={() => vibCtrl.updateDraft({ normMode: m })}
+              className={`py-2 rounded-md text-[15px] font-semibold transition-colors ${
+                vibDraft.normMode === m
+                  ? 'bg-[#175CD3] text-[#FFFFFF] shadow-xs'
+                  : 'text-[#52647A] hover:text-[#172B4D] hover:bg-[#FFFFFF]'
+              }`}
+            >
+              {m === 'biased' ? 'Biased (1/N)' : 'Unbiased (1/(N-k))'}
+            </button>
+          ))}
+        </div>
+      </div>
+
       <ExperimentControlBar
         status={vibCtrl.status}
         runNumber={vibCtrl.runNumber}
@@ -1536,22 +1558,24 @@ export const Investigator03: React.FC<Props> = ({
       />
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         <AutocorrelationStemPlot
-          title={`Scenario A (${vibExec.vibModeA}) ACF`}
+          title={`Scenario A (${vibExec.vibModeA}) ACF (${vibExec.normMode})`}
           lags={vibData.condA.acf.lags}
           normalized={vibData.condA.acf.normalized}
           raw={vibData.condA.acf.raw}
           rawUnitLabel="(mm/s)^2"
           sampleRate={600}
+          hideTheoryCurve={vibExec.vibModeA === 'periodic'}
           theoreticalNormalized={vibData.condA.acf.theoreticalNormalized}
           confidenceBound95={vibData.condA.acf.confidenceBound95}
         />
         <AutocorrelationStemPlot
-          title={`Scenario B (${vibExec.vibModeB}) ACF (Period ~ ${vibData.condB.expectedPeriodSamples.toFixed(1)} samples)`}
+          title={`Scenario B (${vibExec.vibModeB}) ACF (${vibExec.normMode}, Period ~ ${vibData.condB.expectedPeriodSamples.toFixed(1)} samples)`}
           lags={vibData.condB.acf.lags}
           normalized={vibData.condB.acf.normalized}
           raw={vibData.condB.acf.raw}
           rawUnitLabel="(mm/s)^2"
           sampleRate={600}
+          hideTheoryCurve={vibExec.vibModeB === 'periodic'}
           theoreticalNormalized={vibData.condB.acf.theoreticalNormalized}
           confidenceBound95={vibData.condB.acf.confidenceBound95}
         />
@@ -1843,7 +1867,7 @@ export const Investigator03: React.FC<Props> = ({
           >
             {inspectedPitch.reliable
               ? `Estimated Pitch: ${inspectedPitch.estimatedFreqHz!.toFixed(1)} Hz`
-              : 'No Reliable Pitch'}
+              : 'No Reliable Pitch (Withheld)'}
           </span>
         </div>
 
@@ -2513,20 +2537,36 @@ export const Investigator03: React.FC<Props> = ({
           />
         )
       : appMode === 'audio'
-        ? audioCtrl.isDirty && (
-            <PendingResultsBanner
-              runNumber={audioCtrl.runNumber}
-              onRun={() => void executeAudioAcfSimulation(audioDraft)}
-              onRevert={handleCancelOrRevertAudio}
-            />
-          )
-        : vidCtrl.isDirty && (
-            <PendingResultsBanner
-              runNumber={vidCtrl.runNumber}
-              onRun={() => void executeVideoAcfSimulation(vidDraft)}
-              onRevert={handleCancelOrRevertVideo}
-            />
-          );
+        ? audioCtrl.status === 'running'
+          ? (
+              <RunningResultsBanner
+                runNumber={audioCtrl.runNumber}
+                label="Running audio autocorrelation & pitch worker..."
+                onCancel={handleCancelOrRevertAudio}
+              />
+            )
+          : audioCtrl.isDirty && (
+              <PendingResultsBanner
+                runNumber={audioCtrl.runNumber}
+                onRun={() => void executeAudioAcfSimulation(audioDraft)}
+                onRevert={handleCancelOrRevertAudio}
+              />
+            )
+        : vidCtrl.status === 'running'
+          ? (
+              <RunningResultsBanner
+                runNumber={vidCtrl.runNumber}
+                label="Running video temporal autocorrelation worker..."
+                onCancel={handleCancelOrRevertVideo}
+              />
+            )
+          : vidCtrl.isDirty && (
+              <PendingResultsBanner
+                runNumber={vidCtrl.runNumber}
+                onRun={() => void executeVideoAcfSimulation(vidDraft)}
+                onRevert={handleCancelOrRevertVideo}
+              />
+            );
 
   const stage7Alerts = useMemo(
     () =>
@@ -2535,7 +2575,7 @@ export const Investigator03: React.FC<Props> = ({
         corrA: thExec.corrA,
         thN: thExec.thN,
         maxLag: thExec.maxLag,
-        normMode: thExec.normMode,
+        normMode: appMode === 'vibration' ? vibExec.normMode : thExec.normMode,
         vibModeB: vibExec.vibModeB,
         rpm: vibExec.rpm,
         audioMaxLag: audioExec.maxLag,
@@ -2578,11 +2618,6 @@ export const Investigator03: React.FC<Props> = ({
 
   const handleApplyChallengePatch = useCallback(
     (patch: Record<string, unknown>) => {
-      if ('normMode' in patch && appMode === 'vibration') {
-        pendingThRunRef.current = true;
-        thCtrl.updateDraft(patch as Partial<Inv3TheoryParams>);
-        return;
-      }
       if (appMode === 'vibration') {
         pendingVibRunRef.current = true;
         vibCtrl.updateDraft(patch as Partial<Inv3VibParams>);
@@ -2596,7 +2631,7 @@ export const Investigator03: React.FC<Props> = ({
         void executeVideoAcfSimulation(next);
       }
     },
-    [appMode, thCtrl, vibCtrl, audioDraft, audioCtrl, executeAudioAcfSimulation, vidDraft, vidCtrl, executeVideoAcfSimulation],
+    [appMode, vibCtrl, audioDraft, audioCtrl, executeAudioAcfSimulation, vidDraft, vidCtrl, executeVideoAcfSimulation],
   );
 
   const liveEquationBindings: LiveEquationBinding[] = useMemo(() => {
@@ -2610,7 +2645,7 @@ export const Investigator03: React.FC<Props> = ({
         equationId: 'sample-acf',
         liveSummary:
           appMode === 'vibration'
-            ? `Vibration (${thExec.normMode}): Cond A ρ[1] = ${vibData.condA.acf.lag1Correlation.toFixed(3)}, Cond B ρ[1] = ${vibData.condB.acf.lag1Correlation.toFixed(3)} (noise band ±${vibData.condA.acf.confidenceBound95.toFixed(4)}).`
+            ? `Vibration (${vibExec.normMode}): Cond A ρ[1] = ${vibData.condA.acf.lag1Correlation.toFixed(3)}, Cond B ρ[1] = ${vibData.condB.acf.lag1Correlation.toFixed(3)} (noise band ±${vibData.condA.acf.confidenceBound95.toFixed(4)}).`
             : appMode === 'audio'
               ? `Audio (${audioExec.normMode}): Cond A ρ[1] = ${audioBundle.acfA.acf.lag1Correlation.toFixed(3)}, Cond B ρ[1] = ${audioBundle.acfB.acf.lag1Correlation.toFixed(3)}.`
               : `Video (${vidExec.normMode}): Cond A ρ[1] = ${videoBundle.condA.acf.lag1Correlation.toFixed(3)}, Cond B ρ[1] = ${videoBundle.condB.acf.lag1Correlation.toFixed(3)} (band ±${videoBundle.condA.acf.confidenceBound95.toFixed(3)}).`,
@@ -2914,6 +2949,18 @@ export const Investigator03: React.FC<Props> = ({
             : videoApplicationControls
       }
       applicationBanner={activeApplicationBanner || undefined}
+      executedSettingsSummary={
+        appMode === 'vibration'
+          ? `Scenarios: ${vibExec.vibModeA} vs ${vibExec.vibModeB} · ${vibExec.rpm} RPM (${(vibExec.rpm / 60).toFixed(1)} Hz @ fs=600 Hz) · Periodic Amp = ${vibExec.periodicAmp.toFixed(2)} mm/s · Noise σ = ${vibExec.bgNoiseStd.toFixed(2)} mm/s · AR(1) a = ${vibExec.vibCorrA.toFixed(2)} · ACF: ${vibExec.normMode}`
+          : appMode === 'audio'
+            ? `Source: ${audioBundle.sourceLabel} · Compare: ${audioExec.compareMode} · Noise: ${audioExec.noiseChoice} (σ = ${audioExec.noiseStd.toFixed(2)} FS, a = ${audioExec.arCoef.toFixed(2)}) · Max Lag K = ${audioExec.maxLag} · Norm: ${audioExec.normMode} · N = ${audioBundle.acfA.analyzedLength.toLocaleString()}`
+            : `Source: ${videoBundle.sourceLabel} · Feature B: ${vidFeatureLabel} · FPS = ${videoBundle.condA.fps} · Frames = ${videoBundle.condA.numFrames} · Noise σ = ${vidExec.noiseStd} lv · Max Lag K = ${vidExec.maxLag} · Norm: ${vidExec.normMode}`
+      }
+      limitationsExtra={[
+        'Unreliable pitch or cycle estimates (under low SNR, broadband nonperiodic noise, non-stationary chirps, or sub-threshold lag peaks) are explicitly marked Unreliable / Withheld rather than reported as guaranteed frequency estimates.',
+        'Non-stationary frequency sweeps (chirps or ramping machine RPM) smear global autocorrelation peaks; use short-time STFT or spectrogram inspection for time-varying signals.',
+        'Unbiased 1/(N−k) ACF normalization amplifies edge variance at large lags; prefer biased 1/N normalization when locating weak periodic peaks.',
+      ]}
       applicationWorkbench={
         <MachineVibrationRig
           mode={appMode}

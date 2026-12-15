@@ -14,6 +14,7 @@ export interface MainQuestionAnswerSpec {
   symbols: SymbolDefinition[];
   theoryVsObservation: string;
   connectedApplications: string[];
+  engineeringSignificance: string;
   limitations: string;
 }
 
@@ -36,6 +37,7 @@ export interface ExpectedQuestionSpec {
   symbols: SymbolDefinition[];
   evidenceDemonstrates: string;
   theoryVsObservation: string;
+  engineeringSignificance: string;
   limitations: string;
 }
 

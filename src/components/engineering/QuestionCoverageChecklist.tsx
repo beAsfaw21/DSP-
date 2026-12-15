@@ -45,7 +45,7 @@ export const QuestionCoverageChecklist: React.FC = () => {
             <span>Question-to-Answer Coverage Checklist (All Five Investigators)</span>
           </div>
           <p className="text-[16px] text-[#52647A] leading-[1.6]">
-            Verifies that every original Main Investigation Question and every Expected, Application, and Defense Question has a visible direct answer, scientific reason, rendered LaTeX formula, symbol definitions, application evidence tie, theory-vs-observation note, and limitations.
+            Verifies that every original Main Investigation Question and every Expected, Application, and Defense Question has a visible direct answer, scientific reason, rendered LaTeX formula, symbol definitions, application evidence tie, theory-vs-observation note, engineering significance, and limitations.
           </p>
         </div>
 
