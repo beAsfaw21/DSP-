@@ -8,6 +8,7 @@ import {
   simulateTemperatureMonitoring,
   simulateWirelessInterference,
 } from './models';
+import { INVESTIGATORS } from '../data/investigators';
 
 test('medical sensor simulator isolates correlated vs white measurement noise', () => {
   const lowNoise = simulateMedicalSensor({
@@ -238,5 +239,18 @@ test('sensor frequency-domain analyzer identifies target & interference peaks an
     Math.max(withHum.stats.unbiasedVariance, 1e-6);
   assert.ok(relErr < 0.15, `Parseval relative error=${relErr}`);
 });
+
+test('all five investigators define non-empty assigned real-world applications and questions', () => {
+  assert.equal(INVESTIGATORS.length, 5);
+  assert.deepEqual(
+    INVESTIGATORS.map((inv) => inv.id),
+    ['inv01', 'inv02', 'inv03', 'inv04', 'inv05'],
+  );
+  for (const inv of INVESTIGATORS) {
+    assert.ok(inv.assignedApplications.length >= 3, `${inv.id} missing assignedApplications`);
+    assert.ok(inv.investigationQuestion.length > 10, `${inv.id} missing investigationQuestion`);
+  }
+});
+
 
 
