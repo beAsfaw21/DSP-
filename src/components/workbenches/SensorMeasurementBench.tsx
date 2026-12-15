@@ -225,7 +225,7 @@ export const SensorMeasurementBench: React.FC<SensorMeasurementBenchProps> = ({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2 text-xs font-semibold text-cyan-300">
           <Activity className="w-4 h-4 shrink-0" aria-hidden="true" />
-          <span>C. Understand the System: How Noise Enters a Sensor</span>
+          <span>E1. Interactive System Diagram: How Noise Enters a Sensor</span>
         </div>
         <span className="text-xs font-mono text-slate-400">
           Click any step below to see what happens to the signal

@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Calculator, Layers, SlidersHorizontal } from 'lucide-react';
 import { RichEquationSpec } from '../../data/investigatorIntelligence';
+import { FormattedMathText } from './FormattedMathText';
 import { MathFormula } from './MathFormula';
 
 export interface LiveEquationBinding {
@@ -111,7 +112,9 @@ export const EquationsGuideGrid: React.FC<EquationsGuideGridProps> = ({
                 <span>Live Numbers From Current Run</span>
               </div>
               <div className="font-mono tabular-nums text-xs sm:text-sm text-cyan-100 leading-relaxed">
-                {liveById[selectedEq.id] ?? 'Run the simulation to see live numbers here.'}
+                <FormattedMathText
+                  text={liveById[selectedEq.id] ?? 'Run the simulation to see live numbers here.'}
+                />
               </div>
             </div>
           </div>

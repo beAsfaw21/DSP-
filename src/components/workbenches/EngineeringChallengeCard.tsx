@@ -67,7 +67,7 @@ export const EngineeringChallengeCard: React.FC<EngineeringChallengeCardProps> =
         <div className="space-y-1 flex-1 min-w-0">
           <div className={`inline-flex items-center gap-1.5 text-xs font-semibold ${ACCENT_STYLES[accentColor].split(' ')[1]}`}>
             <Target className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-            <span>F. Solve This Engineering Problem: {title}</span>
+            <span>G. Engineering Problem &amp; Solution: {title}</span>
           </div>
           <p className="text-xs text-slate-200 leading-relaxed">{problemStory}</p>
           <p className="text-[11px] text-slate-400">

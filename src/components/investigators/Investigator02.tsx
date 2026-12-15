@@ -28,6 +28,10 @@ import {
   formatBytes,
 } from '../../utils/mediaBrowser';
 import {
+  FinalInvestigationAnswerData,
+  ResultsEvidenceData,
+} from '../../data/investigatorIntelligence';
+import {
   ComparativeDecision,
   evaluateInv2Alerts,
   ProposedAdjustment,
@@ -1333,6 +1337,51 @@ export const Investigator02: React.FC<Props> = ({
     </div>
   );
 
+  // Lightweight 3x3 spatial mean denoising preview computed strictly from executed imgBundle (no DSP engine mutation)
+  const imageDenoisePreview = useMemo(() => {
+    const { origRgba, condB, width, height } = imgBundle;
+    const noisy = condB.noisyRgba;
+    if (width < 3 || height < 3 || origRgba.length !== width * height * 4) {
+      return null;
+    }
+    let mseSum = 0;
+    const count = width * height * 3;
+    for (let y = 0; y < height; y++) {
+      for (let x = 0; x < width; x++) {
+        for (let c = 0; c < 3; c++) {
+          let acc = 0;
+          let hits = 0;
+          for (let dy = -1; dy <= 1; dy++) {
+            const yy = y + dy;
+            if (yy < 0 || yy >= height) continue;
+            for (let dx = -1; dx <= 1; dx++) {
+              const xx = x + dx;
+              if (xx < 0 || xx >= width) continue;
+              acc += noisy[(yy * width + xx) * 4 + c];
+              hits += 1;
+            }
+          }
+          const avg = Math.round(acc / hits);
+          const diff = avg - origRgba[(y * width + x) * 4 + c];
+          mseSum += diff * diff;
+        }
+      }
+    }
+    const smoothedMse = mseSum / Math.max(1, count);
+    const smoothedPsnrDb =
+      smoothedMse <= 1e-9 ? Infinity : 10 * Math.log10((255 * 255) / smoothedMse);
+    return {
+      noisyMse: condB.quality.mse,
+      noisyPsnrDb: condB.quality.psnrDb,
+      smoothedMse,
+      smoothedPsnrDb,
+      psnrGainDb:
+        Number.isFinite(smoothedPsnrDb) && Number.isFinite(condB.quality.psnrDb)
+          ? smoothedPsnrDb - condB.quality.psnrDb
+          : 0,
+    };
+  }, [imgBundle]);
+
   // Image canvases & histograms ALWAYS match imgBundle's own executed source dimensions & buffers
   const imageApplicationPlots = (
     <div className="space-y-4">
@@ -1380,6 +1429,25 @@ export const Investigator02: React.FC<Props> = ({
           </div>
         </div>
       </div>
+
+      {imageDenoisePreview && (
+        <div className="bg-[#080D18] border border-slate-800 rounded-lg p-3.5 text-xs space-y-1.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="font-semibold text-emerald-300">
+              Spatial 3×3 Box-Averaging Trade-Off Estimate ({imgBundle.labelB})
+            </span>
+            <span className="font-mono tabular-nums text-[11px] text-slate-200">
+              Noisy PSNR: {formatPsnrDb(imageDenoisePreview.noisyPsnrDb)} dB → 3×3 Mean:{' '}
+              {formatPsnrDb(imageDenoisePreview.smoothedPsnrDb)} dB (
+              {imageDenoisePreview.psnrGainDb >= 0 ? '+' : ''}
+              {imageDenoisePreview.psnrGainDb.toFixed(2)} dB)
+            </span>
+          </div>
+          <p className="text-[11px] text-slate-400 leading-relaxed">
+            Averaging 9 nearby pixels suppresses independent random grain on smooth patches, but can slightly blur fine edges on detailed test patterns when initial noise is very low.
+          </p>
+        </div>
+      )}
 
       <HistogramPdfPlot
         title={`Original Image Luminance Histogram (${imgBundle.width}×${imgBundle.height} px)`}
@@ -1605,6 +1673,157 @@ export const Investigator02: React.FC<Props> = ({
     };
   }, [appMode, tempData, tempExec, imgBundle]);
 
+  const resultsEvidence: ResultsEvidenceData = useMemo(() => {
+    if (appMode === 'temperature') {
+      const targetVar = tempExec.noiseStd * tempExec.noiseStd;
+      return {
+        items: [
+          {
+            metric: 'Sample Mean & Standard Error (SE)',
+            measuredValue: `Cond A: ${tempData.condA.stats.sampleMean.toFixed(3)} °C (SE ${tempData.condA.stats.standardErrorOfMean.toFixed(4)}) · Cond B: ${tempData.condB.stats.sampleMean.toFixed(3)} °C (SE ${tempData.condB.stats.standardErrorOfMean.toFixed(4)})`,
+            whatItMeasures:
+              'Estimated baseline temperature [[math:\\bar{x}]] and uncertainty [[math:\\text{SE} = s / \\sqrt{N}]].',
+            whatChangedAndWhy:
+              tempExec.compareMode === 'window'
+                ? `Increasing window size from N = ${tempExec.shortWindowN} to N = ${tempExec.longWindowN} pulled SE down by [[math:\\sqrt{N}]].`
+                : `Condition B (${tempExec.regimeB.replace('_', ' ')}) shifted away from the ${tempExec.nominalTempC.toFixed(1)} °C nominal setpoint while Condition A stayed near target.`,
+            engineeringMeaning:
+              'Large windows calm random jitter, whereas mean drift flags real heating/cooling changes.',
+          },
+          {
+            metric: 'Unbiased Variance s² vs Expected σ²',
+            measuredValue: `Cond A: ${tempData.condA.stats.unbiasedVariance.toFixed(4)} °C² · Cond B: ${tempData.condB.stats.unbiasedVariance.toFixed(4)} °C² (Noise σ² = ${targetVar.toFixed(4)})`,
+            whatItMeasures:
+              'Total spread via Bessel-corrected variance [[math:s^2 = \\frac{1}{N-1}\\sum (x_i - \\bar{x})^2]].',
+            whatChangedAndWhy:
+              tempData.condB.stats.unbiasedVariance > targetVar * 1.4
+                ? `Because Condition B is non-stationary (drift, step, or oscillation), total spread s² jumped well above baseline sensor noise σ² = ${targetVar.toFixed(3)} °C².`
+                : `Under steady conditions, s² converged closely toward the theoretical sensor noise variance σ² = ${targetVar.toFixed(3)} °C².`,
+            engineeringMeaning:
+              'When s² exceeds normal noise σ², the machine itself is shifting—taking a larger sample N will not fix it.',
+          },
+          {
+            metric: `Safety Threshold Exceedances (> ${(tempExec.nominalTempC + 3).toFixed(1)} °C)`,
+            measuredValue: `Cond A: ${tempData.condA.exceedanceCount} · Cond B: ${tempData.condB.exceedanceCount} samples`,
+            whatItMeasures:
+              'Count of readings crossing the high-temperature alarm limit.',
+            whatChangedAndWhy:
+              tempData.condB.exceedanceCount > tempData.condA.exceedanceCount
+                ? `Mean drift or oscillation in Condition B pushed ${tempData.condB.exceedanceCount} readings past the upper alarm boundary.`
+                : 'Both conditions kept exceedances low relative to the alarm band.',
+            engineeringMeaning:
+              'Tracking exceedances alongside variance distinguishes harmless jitter from unsafe process drift.',
+          },
+        ],
+        canConclude: [
+          `At [[math:N = ${tempData.condB.stats.n}]], steady-state standard error obeys [[math:\\text{SE} = \\sigma/\\sqrt{N}]] (theory lab SE drops 10× from N = 100 to N = 10,000).`,
+          `Condition A averaged ${tempData.condA.stats.sampleMean.toFixed(2)} °C (${tempData.condA.exceedanceCount} alarms) while Condition B averaged ${tempData.condB.stats.sampleMean.toFixed(2)} °C (${tempData.condB.exceedanceCount} alarms).`,
+          'Bessel correction (N − 1) prevents small samples from systematically under-estimating true variance.',
+        ],
+        cannotConclude: [
+          'Cannot treat this synthetic thermal sequence as real plant telemetry with sensor thermal lag or closed-loop PID delays.',
+          'Cannot pinpoint whether an elevated variance came from a heater fault, coolant blockage, or wiring drift without physical checks.',
+          'Cannot erase a real temperature step or drift merely by averaging over a huge window N—averaging blurs sudden shifts.',
+        ],
+      };
+    }
+
+    const totalChan = Math.max(1, imgBundle.condA.totalChannels);
+    const clipPctA = (100 * imgBundle.condA.clippedChannelCount) / totalChan;
+    const clipPctB = (100 * imgBundle.condB.clippedChannelCount) / totalChan;
+
+    return {
+      items: [
+        {
+          metric: 'Pixel Error (MSE & PSNR)',
+          measuredValue: `Cond A: ${formatPsnrDb(imgBundle.condA.quality.psnrDb)} dB (MSE ${imgBundle.condA.quality.mse.toFixed(1)}) · Cond B: ${formatPsnrDb(imgBundle.condB.quality.psnrDb)} dB (MSE ${imgBundle.condB.quality.mse.toFixed(1)})`,
+          whatItMeasures:
+            'Squared pixel distortion [[math:\\text{MSE}]] and logarithmic clarity score [[math:\\text{PSNR} = 10\\log_{10}(255^2 / \\text{MSE})]].',
+          whatChangedAndWhy:
+            imgBundle.stdA !== imgBundle.stdB
+              ? `Changing spatial noise intensity between σ_A = ${imgBundle.stdA} and σ_B = ${imgBundle.stdB} scaled MSE roughly with σ².`
+              : `Equal variance σ = ${imgBundle.stdA} produces nearly matching global PSNR across ${imgBundle.width}×${imgBundle.height} pixels even when seeds or distributions change.`,
+          engineeringMeaning:
+            'Higher PSNR reliably marks cleaner overall pixel fidelity, while MSE directly reflects total noise energy.',
+        },
+        {
+          metric: '8-Bit Saturation & Clipped RGB Channels',
+          measuredValue: `Cond A: ${imgBundle.condA.clippedChannelCount.toLocaleString()} (${clipPctA.toFixed(1)}%) · Cond B: ${imgBundle.condB.clippedChannelCount.toLocaleString()} (${clipPctB.toFixed(1)}%)`,
+          whatItMeasures:
+            'RGB sub-pixels forced against the hard 0 (black) or 255 (white) byte walls.',
+          whatChangedAndWhy:
+            imgBundle.condB.clippedChannelCount > 0 || imgBundle.condA.clippedChannelCount > 0
+              ? `Tail spikes plus brightness offset (μ = ${imgExec.imgNoiseMean}) pushed channels outside [0, 255], shrinking realized noise variance below theoretical σ².`
+              : 'At low noise and zero brightness offset, virtually no pixels hit 0 or 255.',
+          engineeringMeaning:
+            'Clipping permanently destroys highlight and shadow detail and biases measured image histograms toward 0 and 255.',
+        },
+        {
+          metric: 'Spatial Distribution & 3×3 Mean Denoising Trade-Off',
+          measuredValue: imageDenoisePreview
+            ? `Cond B 3×3 Mean: ${formatPsnrDb(imageDenoisePreview.smoothedPsnrDb)} dB (${imageDenoisePreview.psnrGainDb >= 0 ? '+' : ''}${imageDenoisePreview.psnrGainDb.toFixed(2)} dB vs noisy)`
+            : `Cond B Noise Var: ${imgBundle.condB.measuredNoiseStats.unbiasedVariance.toFixed(1)}`,
+          whatItMeasures:
+            'How 2D noise distribution tails and simple spatial box averaging affect image fidelity.',
+          whatChangedAndWhy:
+            'Because noise is spatially independent across adjacent pixels, averaging 9 neighbors cuts random variance—but blurs sharp edges.',
+          engineeringMeaning:
+            'Simple spatial smoothing helps when noise σ is high on flat zones, whereas edge-preserving filters are needed to protect fine lines.',
+        },
+      ],
+      canConclude: [
+        `On "${imgBundle.sourceLabel}" (${imgBundle.width}×${imgBundle.height} px), Cond A scored ${formatPsnrDb(imgBundle.condA.quality.psnrDb)} dB PSNR and Cond B scored ${formatPsnrDb(imgBundle.condB.quality.psnrDb)} dB PSNR.`,
+        'Realized post-clipping noise mean and variance diverge from target [[math:\\mu, \\sigma^2]] whenever pixels hit 0 or 255.',
+        'Global PSNR summarizes pixel energy well via [[math:10\\log_{10}(255^2/\\text{MSE})]], making σ comparisons quantitative.',
+      ],
+      cannotConclude: [
+        'Cannot claim PSNR tells you how annoying noise looks to human eyes across flat areas vs textured edges.',
+        'Cannot treat simple 3×3 spatial averaging as a lossless denoiser—it trades high-frequency edge sharpness for lower noise variance.',
+        'Cannot conflate 2D independent RGB spatial noise with lens optical blur, JPEG block compression, or motion blur.',
+      ],
+    };
+  }, [appMode, tempData, tempExec, imgBundle, imgExec, imageDenoisePreview]);
+
+  const finalAnswer: FinalInvestigationAnswerData = useMemo(() => {
+    if (appMode === 'temperature') {
+      return {
+        question:
+          'How many temperature readings N do we need to estimate the baseline reliably without hiding a real heating fault?',
+        whatWeDid: `We simulated N = ${tempData.condA.stats.n} readings (${tempData.labelA}) vs N = ${tempData.condB.stats.n} readings (${tempData.labelB}) around ${tempExec.nominalTempC.toFixed(1)} °C with sensor noise [[math:\\sigma = ${tempExec.noiseStd.toFixed(2)}]] °C, alongside theoretical convergence tests at N = 100, 1,000, and 10,000.`,
+        whatWeObserved: `Theory SE dropped 10× from ${theoretical.convergence[0].theoreticalSE.toFixed(4)} (N=100) to ${theoretical.convergence[2].theoreticalSE.toFixed(4)} (N=10,000). In the temperature run, ${tempData.labelA} measured mean = ${tempData.condA.stats.sampleMean.toFixed(2)} °C (s² = ${tempData.condA.stats.unbiasedVariance.toFixed(3)}, ${tempData.condA.exceedanceCount} alarms) vs ${tempData.labelB} mean = ${tempData.condB.stats.sampleMean.toFixed(2)} °C (s² = ${tempData.condB.stats.unbiasedVariance.toFixed(3)}, ${tempData.condB.exceedanceCount} alarms).`,
+        whyItHappened:
+          'Under steady conditions, random positive and negative sensor noise cancels at rate [[math:\\sigma/\\sqrt{N}]]. When real drift or step faults appear, the underlying mean moves and inflates total variance s².',
+        whatResultsMean:
+          'Sample averaging defeats stationary sensor noise, whereas rising variance s² above σ² signals real non-stationary process faults.',
+        recommendation:
+          'Use medium/large steady windows (N ≥ 200) to track baseline mean accurately, paired with shorter moving checks or variance alarms to catch sudden steps fast.',
+        limitations:
+          'Synthetic plant model with white noise; excludes thermocouple thermal lag, serial correlation drift, and closed-loop controller feedback.',
+        finalConclusion: `Increasing N shrinks random mean error predictably via [[math:1/\\sqrt{N}]], while comparing unbiased variance s² (${tempData.condA.stats.unbiasedVariance.toFixed(3)} vs ${tempData.condB.stats.unbiasedVariance.toFixed(3)}) and threshold exceedances (${tempData.condB.exceedanceCount} alarms) keeps real thermal faults visible.`,
+        supportingFormulaLatex: String.raw`\text{SE} = \frac{\sigma}{\sqrt{N}}, \qquad s^2 = \frac{1}{N-1}\sum_{i=1}^N (x_i - \bar{x})^2`,
+        supportingFormulaCaption: 'Average error shrinks as 1/√N, while Bessel-corrected s² tracks true process spread.',
+      };
+    }
+
+    return {
+      question:
+        'How does increasing spatial pixel noise change image histograms, byte clipping, MSE, and PSNR?',
+      whatWeDid: `We applied 2D spatial RGB noise across "${imgBundle.sourceLabel}" (${imgBundle.width}×${imgBundle.height} px) comparing ${imgBundle.labelA} against ${imgBundle.labelB}, plus an interactive 3×3 spatial mean estimate.`,
+      whatWeObserved: `${imgBundle.labelA} achieved PSNR = ${formatPsnrDb(imgBundle.condA.quality.psnrDb)} dB (${imgBundle.condA.clippedChannelCount.toLocaleString()} clipped channels), while ${imgBundle.labelB} measured PSNR = ${formatPsnrDb(imgBundle.condB.quality.psnrDb)} dB (${imgBundle.condB.clippedChannelCount.toLocaleString()} clipped channels).`,
+      whyItHappened:
+        'MSE grows with noise variance [[math:\\sigma^2]], widening the clean luminance histogram bars and pushing outer pixel values into hard [0, 255] byte limits.',
+      whatResultsMean:
+        'Measuring noisy luminance histograms and clipped channel counts reveals camera grain and brightness saturation immediately, even before comparing PSNR.',
+      recommendation:
+        'Prevent clipping first (zero brightness bias μ, control exposure/gain σ), and use edge-aware denoising instead of plain box blurring when sharp detail matters.',
+      limitations:
+        'Applies independent pixel-wise additive RGB noise in 8-bit sRGB rather than sensor Poisson shot noise or human perceptual SSIM.',
+      finalConclusion: `Spatial pixel statistics clearly quantify visual degradation: ${imgBundle.labelA} vs ${imgBundle.labelB} shows PSNR shifting from ${formatPsnrDb(imgBundle.condA.quality.psnrDb)} dB to ${formatPsnrDb(imgBundle.condB.quality.psnrDb)} dB alongside ${imgBundle.condB.clippedChannelCount.toLocaleString()} saturated byte channels.`,
+      supportingFormulaLatex: String.raw`\text{PSNR} = 10\log_{10}\!\left(\frac{255^2}{\text{MSE}}\right)`,
+      supportingFormulaCaption: 'PSNR converts pixel mean-squared error into an interpretable decibel image quality score.',
+    };
+  }, [appMode, tempData, tempExec, theoretical, imgBundle]);
+
   return (
     <InvestigatorLayout
       spec={spec}
@@ -1617,6 +1836,8 @@ export const Investigator02: React.FC<Props> = ({
       onApplyAdjustment={handleApplyAdjustment}
       liveEquationBindings={liveEquationBindings}
       comparativeDecision={comparativeDecision}
+      resultsEvidence={resultsEvidence}
+      finalAnswer={finalAnswer}
       disclaimer={
         appMode === 'temperature'
           ? 'These temperature logs (including overheating examples) are synthetic simulations made for learning—never live factory data.'
@@ -1680,7 +1901,7 @@ export const Investigator02: React.FC<Props> = ({
                   ? 'More readings average out random plus-and-minus fluctuations, making the average steady and accurate.'
                   : 'Real overheating, drift, or cycling pulls the actual temperature away from the target, so spread and alarms jump far above normal random noise.',
               mathProperty:
-                'The error of the sample average shrinks as SE = σ / √N (4× more readings cuts error in half). Dividing variance by N − 1 prevents short windows from looking artificially small.',
+                'The error of the sample average shrinks as [[math:\\text{SE} = \\sigma / \\sqrt{N}]] (4× more readings cuts error in half). Dividing variance by [[math:N - 1]] prevents short windows from looking artificially small.',
               engineeringConclusion:
                 'Use larger sample averages to measure steady background noise accurately, and use short moving checks to catch sudden overheating quickly.',
               whatToInvestigateNext:
@@ -1693,25 +1914,25 @@ export const Investigator02: React.FC<Props> = ({
           : {
               whatChanged:
                 imgExec.imgCompareMode === 'dist'
-                  ? `Condition A adds ${imgBundle.distA} pixel noise (σ = ${imgBundle.stdA}) while Condition B adds ${imgBundle.distB} pixel noise at the same brightness shift (${imgExec.imgNoiseMean}).`
+                  ? `Condition A adds ${imgBundle.distA} pixel noise ([[math:\\sigma = ${imgBundle.stdA}]]) while Condition B adds ${imgBundle.distB} pixel noise at the same brightness shift (${imgExec.imgNoiseMean}).`
                   : imgExec.imgCompareMode === 'seed'
-                    ? `Both photos have ${imgBundle.distA} noise (σ = ${imgBundle.stdA}) with different random seeds (${imgBundle.seedA} vs ${imgBundle.seedB}).`
-                    : `Condition A uses σ = ${imgBundle.stdA} pixel noise while Condition B uses σ = ${imgBundle.stdB} (${imgBundle.distA}).`,
+                    ? `Both photos have ${imgBundle.distA} noise ([[math:\\sigma = ${imgBundle.stdA}]]) with different random seeds (${imgBundle.seedA} vs ${imgBundle.seedB}).`
+                    : `Condition A uses [[math:\\sigma = ${imgBundle.stdA}]] pixel noise while Condition B uses [[math:\\sigma = ${imgBundle.stdB}]] (${imgBundle.distA}).`,
               whyItChanged:
                 imgExec.imgCompareMode === 'dist'
-                  ? 'Gaussian pixel noise produces a few harsher salt-and-pepper specks past ±√3·σ, while Uniform noise keeps pixel errors bounded before clamping to [0, 255].'
+                  ? 'Gaussian pixel noise produces a few harsher salt-and-pepper specks past [[math:\\pm\\sqrt{3}\\,\\sigma]], while Uniform noise keeps pixel errors bounded before clamping to [0, 255].'
                   : imgExec.imgCompareMode === 'seed'
                     ? `Changing seeds moves grainy specks to new pixels, while global PSNR and MSE stay nearly identical across all ${imgBundle.width * imgBundle.height} pixels.`
-                    : 'Stronger noise σ increases MSE quadratically (σ²), blurring smooth brightness steps and clipping bright/dark pixels at 0 and 255.',
+                    : 'Stronger noise [[math:\\sigma]] increases MSE quadratically ([[math:\\sigma^2]]), blurring smooth brightness steps and clipping bright/dark pixels at 0 and 255.',
               mathProperty:
-                'MSE averages squared pixel differences across all R, G, and B values, and PSNR = 10·log₁₀(255² / MSE) turns that error into an easy-to-compare decibel clarity score.',
+                'MSE averages squared pixel differences across all R, G, and B values, and [[math:\\text{PSNR} = 10\\log_{10}(255^2 / \\text{MSE})]] turns that error into an easy-to-compare decibel clarity score.',
               engineeringConclusion:
-                'Cutting camera or channel noise σ and avoiding brightness shifts prevents highlight/shadow clipping and restores crisp picture contrast.',
+                'Cutting camera or channel noise [[math:\\sigma]] and avoiding brightness shifts prevents highlight/shadow clipping and restores crisp picture contrast.',
               whatToInvestigateNext:
                 'Try switching Compare Mode to "Noise Strength" and raising Brightness Shift to +25 to watch the clipped pixel count jump.',
               whatEngineerShouldDo:
                 imgBundle.condB.clippedChannelCount > 0
-                  ? 'Lower noise strength σ or remove positive brightness bias so highlights and shadows stop clipping at 0 and 255.'
+                  ? 'Lower noise strength [[math:\\sigma]] or remove positive brightness bias so highlights and shadows stop clipping at 0 and 255.'
                   : 'Compare PSNR against the difference image to see how random pixel grain distributes across flat vs. detailed regions.',
             }
       }
@@ -1720,7 +1941,7 @@ export const Investigator02: React.FC<Props> = ({
           ? `In the Theory test, jumping from N = 100 to N = 10,000 cut expected average error from ${theoretical.convergence[0].theoreticalSE.toFixed(4)} to ${theoretical.convergence[2].theoreticalSE.toFixed(4)} (10× smaller). In the Temperature app, ${tempData.labelA} averaged ${tempData.condA.stats.sampleMean.toFixed(2)} °C (${tempData.condA.exceedanceCount} alarms) and ${tempData.labelB} averaged ${tempData.condB.stats.sampleMean.toFixed(2)} °C (${tempData.condB.exceedanceCount} alarms).`
           : `On "${imgBundle.sourceLabel}" (${imgBundle.width}×${imgBundle.height} px): ${imgBundle.labelA} measured PSNR = ${formatPsnrDb(imgBundle.condA.quality.psnrDb)} dB (${imgBundle.condA.clippedChannelCount.toLocaleString()} clipped), while ${imgBundle.labelB} measured PSNR = ${formatPsnrDb(imgBundle.condB.quality.psnrDb)} dB (${imgBundle.condB.clippedChannelCount.toLocaleString()} clipped).`
       }
-      directAnswerText={`Taking more samples N makes our averages and histograms steadily more accurate: average error shrinks at 1/√N (from ${theoretical.convergence[0].theoreticalSE.toFixed(4)} at N = 100 down to ${theoretical.convergence[2].theoreticalSE.toFixed(4)} at N = 10,000), sample variance s² settles near ${thExec.thVariance.toFixed(2)}, and noisy histograms smooth out toward the true bell or flat curve.`}
+      directAnswerText={`Taking more samples N makes our averages and histograms steadily more accurate: average error shrinks at [[math:1/\\sqrt{N}]] (from ${theoretical.convergence[0].theoreticalSE.toFixed(4)} at N = 100 down to ${theoretical.convergence[2].theoreticalSE.toFixed(4)} at N = 10,000), sample variance [[math:s^2]] settles near ${thExec.thVariance.toFixed(2)}, and noisy histograms smooth out toward the true bell or flat curve.`}
     />
   );
 };

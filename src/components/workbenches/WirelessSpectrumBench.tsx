@@ -176,7 +176,7 @@ export const WirelessSpectrumBench: React.FC<WirelessSpectrumBenchProps> = ({
         <div className="flex items-center gap-2 text-xs font-semibold text-sky-300">
           <Radio className="w-4 h-4 shrink-0" aria-hidden="true" />
           <span>
-            C. Understand the System:{' '}
+            E1. Interactive System Diagram:{' '}
             {mode === 'wireless'
               ? 'How Welch PSD Separates Signals, Noise & Interference'
               : 'How Windowing & Averaging Reveal Audio Frequencies'}
@@ -307,7 +307,7 @@ export const WirelessSpectrumBench: React.FC<WirelessSpectrumBenchProps> = ({
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-200">
               <BarChart2 className="w-3.5 h-3.5 text-sky-400" aria-hidden="true" />
-              G. Live Method Check (Same Signal, Different Tools)
+              Live Method Check (Same Signal, Different Tools)
             </span>
 
             <div className="inline-flex items-center gap-1 p-0.5 bg-[#0B1220] border border-slate-800 rounded">

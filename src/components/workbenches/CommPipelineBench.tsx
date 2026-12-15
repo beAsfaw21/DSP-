@@ -178,7 +178,7 @@ export const CommPipelineBench: React.FC<CommPipelineBenchProps> = ({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2 text-xs font-semibold text-sky-300">
           <Radio className="w-4 h-4 shrink-0" aria-hidden="true" />
-          <span>C. Understand the System: End-to-End Digital Transmission Chain</span>
+          <span>E1. Interactive System Diagram: End-to-End Digital Transmission Chain</span>
         </div>
 
         <div className="inline-flex items-center gap-1 p-0.5 bg-[#070B14] border border-slate-800 rounded-md">

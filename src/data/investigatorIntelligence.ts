@@ -63,18 +63,69 @@ export interface TroubleshootingItemSpec {
   alternativeTradeOff: string;
 }
 
+export interface SolutionComparisonItem {
+  option: string;
+  pros: string;
+  cons: string;
+}
+
+export interface AudienceQuestionSpec {
+  id: string;
+  category: string;
+  question: string;
+  answer: string;
+  formulaLatex?: string;
+}
+
+export interface LiveOutputEvidenceItem {
+  metric: string;
+  measuredValue: string;
+  whatItMeasures: string;
+  whatChangedAndWhy: string;
+  engineeringMeaning: string;
+}
+
+export interface ResultsEvidenceData {
+  items: LiveOutputEvidenceItem[];
+  canConclude: string[];
+  cannotConclude: string[];
+}
+
+export interface FinalInvestigationAnswerData {
+  question: string;
+  whatWeDid: string;
+  whatWeObserved: string;
+  whyItHappened: string;
+  whatResultsMean: string;
+  recommendation: string;
+  limitations: string;
+  finalConclusion: string;
+  supportingFormulaLatex?: string;
+  supportingFormulaCaption?: string;
+}
+
 export interface ApplicationBriefSpec {
   key: string;
   title: string;
   context: string;
+  whyImportant: string;
+  whereUsed: string;
   whatFailsWithoutIt: string;
   practicalQuestion: string;
+  whatWeWantToDiscover: string;
+  whySelectedApplication: string;
   engineeringObjective: string;
   selectedTechnique: string;
   techniqueRationale: string;
+  whyNotAlternatives: string;
+  whenAlternativesBetter: string;
   alternativesAndTradeOffs: string;
+  keyFormulaLatex: string;
+  keyFormulaCaption: string;
   limitations: string;
   proposedImprovements: string;
+  solutionComparison: SolutionComparisonItem[];
+  audienceQuestions: AudienceQuestionSpec[];
 }
 
 export interface InvestigatorIntelligenceSpec {
@@ -315,41 +366,176 @@ export const INVESTIGATOR_INTELLIGENCE: Record<InvestigatorId, InvestigatorIntel
     applicationBriefs: {
       medical: {
         key: 'medical',
-        title: 'Sensor Measurement Simulator (Educational Non-Clinical)',
+        title: 'Sensor Measurement Simulator (Synthetic Educational Model)',
         context:
-          'Medical and laboratory sensors pick up tiny millivolt signals. Random thermal noise, crooked zero-calibration, and slow drift sit on top of the true waveform.',
+          'Biomedical and laboratory front-end sensors measure tiny millivolt signals. Thermal agitation in resistors, crooked zero-calibration (DC offset), and slow drift always ride on top of the clean waveform.',
+        whyImportant:
+          'Even a tiny 0.3 mV error can trigger false threshold alarms, distort peak amplitude measurements, or hide weak signal changes if engineers do not separate bias, random spread, and rare outliers.',
+        whereUsed:
+          'Synthetic teaching model representing analog sensor front-ends in ECG/EEG telemetry amplifiers, wearable pulse sensors, bridge transducers, and laboratory data acquisition boards (non-clinical).',
         whatFailsWithoutIt:
-          'Without checking random noise vs. calibration offset, an engineer can mistake a steady zero-shift for random noise—or miss rare Gaussian spikes that trip thresholds.',
+          'Without separating steady offset from random noise and distribution tails, an engineer can waste time taking more samples when the real problem is DC calibration—or miss rare Gaussian spikes that cross safety limits.',
         practicalQuestion:
-          'How do bell-curve outliers, bounded Uniform limits, steady offset bias, and slow sample correlation change sensor accuracy (RMSE)?',
+          'How do bell-curve outliers, bounded Uniform limits, steady offset bias, and sample-to-sample correlation change sensor reliability and RMSE?',
+        whatWeWantToDiscover:
+          'Which error type dominates total sensor error (RMSE), why Gaussian and Uniform noise behave differently at equal variance, and how offset removal vs. noise reduction restores measurement accuracy.',
+        whySelectedApplication:
+          'This sensor setup directly brings Investigation 01 concepts to life: identical variance does not guarantee identical peak spikes, different random seeds produce distinct paths from the same statistical law, and steady DC bias plus AR(1) correlation both limit averaging accuracy.',
         engineeringObjective:
-          'Measure systematic offset vs. random spread and check whether noise spikes cross expected limits (synthetic waveform only, not real patient data).',
-        selectedTechnique: 'Additive signal + bias + seeded noise model comparing Gaussian vs. Uniform or Seed A vs. Seed B.',
-        techniqueRationale: 'Isolates one error source at a time so students see exactly what moves RMSE and peak error.',
+          'Measure systematic offset vs. random spread and check whether noise spikes cross expected limits (synthetic test waveform only, never real patient data or clinical diagnosis).',
+        selectedTechnique:
+          'Seeded additive signal + DC offset + noise model comparing Gaussian vs. Uniform (at equal σ) or Seed A vs. Seed B with live RMSE, SNR, histogram, and peak-spike meters.',
+        techniqueRationale:
+          'Isolates one random noise factor at a time—distribution tail shape, calibration bias, or AR(1) sample correlation—and compares its exact numeric effect against a known clean reference.',
+        whyNotAlternatives:
+          'We did not use a black-box neural denoiser or clinical ECG classifier because they hide the statistical error breakdown (μ² vs σ²) and risk giving a false impression of clinical validation.',
+        whenAlternativesBetter:
+          'Use Welch PSD and bandpass/notch filtering (Inv 04) when noise sits in a specific frequency band such as 50/60 Hz mains hum, or adaptive filtering when motion artifacts overlap the signal.',
         alternativesAndTradeOffs:
           'Gaussian captures realistic electronic hiss and rare spikes; Uniform models bounded digital rounding.',
+        keyFormulaLatex: String.raw`\text{RMSE} = \sqrt{b_{\text{offset}}^2 + \sigma^2}, \qquad |w_{\text{Uniform}}[n]| \le \sqrt{3}\,\sigma`,
+        keyFormulaCaption:
+          'Total sensor error combines steady offset (b_offset) and random jitter (σ); Uniform noise never crosses ±√3·σ whereas Gaussian noise can.',
         limitations:
-          'Synthetic test waveform only—does not simulate 50/60 Hz wall-plug hum, movement artifacts, or clinical diagnosis.',
+          'Synthetic 100 Hz educational test wave only—never reads real patient telemetry, excludes 50/60 Hz powerline hum and electrode motion, and is NOT a clinical medical device.',
         proposedImprovements:
-          'Subtract baseline offset first, then filter out noise frequencies outside the signal band.',
+          'Calibrate out steady DC offset first, lower front-end thermal noise or average multiple clean cycles, and inspect frequency bands when noise is colored.',
+        solutionComparison: [
+          {
+            option: 'Zero-Offset Calibration (Remove DC Bias)',
+            pros: 'Eliminates μ² error on every sample immediately without blurring fast waveform peaks.',
+            cons: 'Does not shrink random jitter σ or rare Gaussian outlier spikes.',
+          },
+          {
+            option: 'Hardware Quieting / Low-Noise Front-End (Lower σ)',
+            pros: 'Shrinks both average RMSE and maximum peak spikes while preserving true signal bandwidth.',
+            cons: 'Costs higher-grade components or power; cannot remove a steady zero-offset on its own.',
+          },
+          {
+            option: 'Time Averaging / Moving Filter',
+            pros: 'Reduces random jitter roughly by 1/√N when noise is uncorrelated white noise.',
+            cons: 'Much slower to shrink correlated AR(1) drift (limited by effective sample size) and blurs sharp signal peaks.',
+          },
+        ],
+        audienceQuestions: [
+          {
+            id: 'inv1-med-q1',
+            category: 'Noise Physics',
+            question: 'Why does sensor noise occur in real measurement electronics?',
+            answer:
+              'Tiny random electron motion in resistors and amplifiers creates Gaussian thermal noise, digital rounding in ADCs adds bounded Uniform quantization noise, temperature shifts create steady DC offsets, and slow component drift creates correlated AR(1) fluctuations.',
+          },
+          {
+            id: 'inv1-med-q2',
+            category: 'Distribution Shape',
+            question: 'Why do Gaussian and Uniform noise behave differently when they have the exact same variance?',
+            answer:
+              'Variance only measures average squared spread. Uniform noise is strictly trapped inside ±√3·σ (never crossing 1.732·σ), whereas Gaussian noise has infinite bell-curve tails that produce occasional spikes past 2·σ or 3·σ.',
+            formulaLatex: String.raw`\sigma_U^2 = \sigma_G^2 = \sigma^2 \quad \text{but} \quad \max|w_U| \le \sqrt{3}\,\sigma < \max|w_G|`,
+          },
+          {
+            id: 'inv1-med-q3',
+            category: 'Offset vs Random Noise',
+            question: 'Why does taking more samples NOT fix a steady DC offset?',
+            answer:
+              'Every sample carries the same bias b_offset in the same direction, so averaging N samples still gives b_offset. You must calibrate or subtract the DC offset first before averaging random noise.',
+            formulaLatex: String.raw`\text{RMSE} = \sqrt{b_{\text{offset}}^2 + \sigma^2}`,
+          },
+          {
+            id: 'inv1-med-q4',
+            category: 'Correlation',
+            question: 'What changes when sensor noise becomes correlated AR(1) instead of white?',
+            answer:
+              'Successive readings stay partially tied to earlier readings, so errors linger in smooth waves instead of canceling quickly. That lowers the effective independent sample count and slows down simple averaging.',
+            formulaLatex: String.raw`N_{\text{eff}} \approx N\,\frac{1-a}{1+a}`,
+          },
+          {
+            id: 'inv1-med-q5',
+            category: 'Validation',
+            question: 'How does your simulation prove an improvement works?',
+            answer:
+              'In the workbench problem scenario, clearing the +0.35 mV offset immediately cuts the bias term from RMSE, and reducing sensor σ drops total RMSE and peak spikes side-by-side in the live Before/After verification panel.',
+          },
+          {
+            id: 'inv1-med-q6',
+            category: 'Clinical Scope',
+            question: 'Can this tool be used to screen or diagnose real patient sensor data?',
+            answer:
+              'No. It is strictly a synthetic 100 Hz teaching simulation designed to demonstrate statistical noise modeling, RMSE, and SNR—it has no clinical calibration, regulatory validation, or patient interface.',
+          },
+        ],
       },
       audio: {
         key: 'audio',
-        title: 'Audio Signal & Noise Analysis Lab',
+        title: 'Audio Signal Generation & Noise Analysis Lab',
         context:
-          'Microphones and digital audio recorders mix hiss, quantization noise, and room rumble directly into sound waves.',
+          'Microphones, preamplifiers, and digital audio converters add broadband hiss (Gaussian), quantization error (Uniform dither), DC bias, and low-frequency room rumble (AR(1) noise) onto clean speech or music.',
+        whyImportant:
+          'Audio engineers cannot judge sound quality from a single loudness number alone: two noisy recordings with identical SNR can sound harsh and hissy versus warm and rumbly, or clip speakers due to hidden DC shifts.',
+        whereUsed:
+          'Audio recording chains, voice-call noise suppression testing, podcast/studio gain staging, and ADC quantization/dithering verification.',
         whatFailsWithoutIt:
-          'Listening without checking histograms and spectrograms makes it hard to separate DC offsets, rare sharp clicks, and low-frequency rumble.',
+          'Listening without inspecting time waveforms, noise histograms, and spectrograms hides steady DC shifts, rare Gaussian clipping peaks, and low-frequency rumble.',
         practicalQuestion:
-          'How do Gaussian, Uniform, and slow-drifting AR(1) noise change what you hear, the amplitude histogram, and the spectrogram?',
+          'How do Gaussian, Uniform, DC offset, and correlated AR(1) noise alter perceived audio quality, amplitude histograms, SNR, and the STFT spectrogram?',
+        whatWeWantToDiscover:
+          'How noise distribution and time correlation shape both measured SNR/peak headroom and what a listener actually hears in playback.',
+        whySelectedApplication:
+          'Audio turns abstract 1D statistics into something an audience can both see and hear live: identical variance sounds completely different between white hiss and AR(1) rumble, while DC shifts reduce usable headroom.',
         engineeringObjective:
-          'Listen to clean vs. noisy audio while tracking SNR, DC offset, and lag-1 correlation.',
-        selectedTechnique: 'Sample-by-sample noise mixing + live playback + STFT spectrogram.',
-        techniqueRationale: 'Lets you hear and measure the noise without touching the original clean sound.',
+          'Audition clean vs. degraded tracks while quantitatively comparing SNR, DC mean, lag-1 correlation, histogram fit, and STFT spectrogram floors.',
+        selectedTechnique:
+          'Seeded sample-by-sample noise injection onto harmonic/speech/uploaded mono clips paired with Web Audio playback, PDF histogram overlay, and STFT spectrogram.',
+        techniqueRationale:
+          'Allows exact controlled A/B comparison without altering the original reference clip, connecting statistical parameters directly to perceptual sound and spectrogram color.',
+        whyNotAlternatives:
+          'We did not use compressed MP3 perceptual codecs or opaque AI denoisers because psychoacoustic bit-allocation would mask the true Gaussian vs. Uniform and white vs. AR(1) noise physics.',
+        whenAlternativesBetter:
+          'Use Welch PSD (Inv 04) when you need high-precision steady dB/Hz noise floor measurements, or autocorrelation (Inv 03) when estimating musical pitch.',
         alternativesAndTradeOffs:
-          'Uniform dither avoids harsh Gaussian clicks at the same noise power, while AR(1) adds warm low-frequency rumble instead of bright hiss.',
-        limitations: 'Mono clips capped at 8 s / 24 kHz; does not model human ear masking curves.',
-        proposedImprovements: 'Add a DC-blocking filter to remove 0 Hz shift and match filters to quiet-frame noise.',
+          'Uniform dither avoids harsh Gaussian clicks at the same noise power, while AR(1) concentrates power in low frequencies instead of uniform hiss.',
+        keyFormulaLatex: String.raw`\text{SNR}_{\text{dB}} = 10\log_{10}\!\left(\frac{P_{\text{clean}}}{\mu_{\text{noise}}^2 + \sigma_{\text{noise}}^2}\right)`,
+        keyFormulaCaption:
+          'Total added noise power equals DC shift squared plus noise variance, directly lowering audio SNR.',
+        limitations:
+          'Mono audio capped at 8 s / 24 kHz; does not model human psychoacoustic masking curves or stereo room acoustics.',
+        proposedImprovements:
+          'Remove DC offset with a zero-calibration/high-pass block and reduce noise floor σ so harmonics stand clearly above the spectrogram floor.',
+        solutionComparison: [
+          {
+            option: 'Remove DC Offset (Center at 0.0 FS)',
+            pros: 'Eliminates wasted low-frequency energy and prevents asymmetric waveform clipping.',
+            cons: 'Does not reduce audible broadband hiss or rumble.',
+          },
+          {
+            option: 'Lower Input Noise Gain (Reduce σ)',
+            pros: 'Directly improves audio SNR and clears the STFT spectrogram background.',
+            cons: 'Requires cleaner preamp gain or quieter environment; residual hiss may remain.',
+          },
+        ],
+        audienceQuestions: [
+          {
+            id: 'inv1-aud-q1',
+            category: 'Perceptual Audio',
+            question: 'Why do white noise and AR(1) noise sound different even when they have the exact same SNR?',
+            answer:
+              'SNR only compares total power. White noise spreads power evenly across all frequencies (sounding like bright hiss), whereas positive AR(1) correlation concentrates power in low frequencies (sounding like dark bass rumble).',
+          },
+          {
+            id: 'inv1-aud-q2',
+            category: 'Clipping & Peaks',
+            question: 'Why does Gaussian noise risk occasional audio clicks or clipping more than Uniform noise at the same σ?',
+            answer:
+              'Gaussian noise has unbounded tails and occasionally spikes past ±3·σ, whereas Uniform noise never exceeds ±√3·σ.',
+          },
+          {
+            id: 'inv1-aud-q3',
+            category: 'Reproducibility',
+            question: 'Why does changing only the random seed still change the exact waveform?',
+            answer:
+              'A random seed initializes the PRNG sequence. Changing the seed generates an independent noise path with the same statistical mean, variance, and histogram, not identical point-by-point values.',
+          },
+        ],
       },
     },
   },
@@ -571,37 +757,168 @@ export const INVESTIGATOR_INTELLIGENCE: Record<InvestigatorId, InvestigatorIntel
         key: 'temperature',
         title: 'Industrial Temperature Monitoring Simulator (Synthetic)',
         context:
-          'Factory ovens and chemical tanks use temperature sensors that always have random electrical wiggle on top of the real heat.',
+          'Factory ovens, reactors, and chemical tanks rely on temperature probes whose random electrical jitter rides constantly on top of the true process temperature.',
+        whyImportant:
+          'Wrong averaging choices hurt operations in both directions: short noisy windows trigger expensive false shutdown alarms, while overly long windows delay detecting real overheating until equipment or product quality is damaged.',
+        whereUsed:
+          'Industrial process loops, HVAC thermal chambers, semiconductor curing ovens, and statistical quality-control alarm monitors (synthetic teaching simulation).',
         whatFailsWithoutIt:
-          'Averaging too few readings triggers expensive false alarms from random noise. Averaging too many readings hides a sudden overheating step until damage happens.',
+          'Without checking standard error convergence (1/√N) alongside sample variance (s²) and histograms, operators either chase random noise spikes as faults or miss genuine drift hidden inside a large average.',
         practicalQuestion:
-          'How big should the averaging window N be to tame sensor noise without hiding a real temperature drift or jump?',
+          'How many samples N should an engineer average to stabilize noisy temperature readings without hiding real temperature drift or sudden overheating?',
+        whatWeWantToDiscover:
+          'How averaging shrinks random jitter at 1/√N during steady operation, why Bessel N−1 correction matters on short windows, and how real faults break stationary variance.',
+        whySelectedApplication:
+          'Process temperature monitoring directly demonstrates Investigation 02 principles: finite-window mean convergence, unbiased variance estimation, histogram shape inspection, and the speed-vs-noise trade-off.',
         engineeringObjective:
-          'Test steady vs. faulty thermal regimes and measure how N shrinks average error by 1/√N.',
-        selectedTechnique: 'Side-by-side regime & window comparison + temperature histogram.',
-        techniqueRationale: 'Lets you see false alarms, variance jumps, and double peaks directly.',
+          'Compare short vs. long averaging windows and steady vs. faulty thermal regimes using standard error, unbiased variance, histograms, and alarm exceedance counts.',
+        selectedTechnique:
+          'Dual-window / dual-regime comparison measuring sample mean, SE = σ/√N, Bessel-corrected variance s², exceedance count, and PDF-overlaid histograms.',
+        techniqueRationale:
+          'Exposes both the clean 1/√N noise-reduction curve in steady state and the unmistakable jump in s² and bimodal histograms whenever real drift or a step change occurs.',
+        whyNotAlternatives:
+          'We did not rely only on a static alarm threshold on raw points because single noisy samples falsely cross thresholds constantly, nor on heavy black-box smoothing that hides physical spread.',
+        whenAlternativesBetter:
+          'Use an exponentially weighted moving average (EWMA) or CUSUM sequential detector in real factories when you need fast online step-change alerts with low false-alarm delay.',
         alternativesAndTradeOffs:
           'Long windows cut random SE by 1/√N in steady runs; short windows catch sudden jumps faster.',
-        limitations: 'Synthetic sensor simulation only—does not model probe thermal lag or multi-zone heat flow.',
-        proposedImprovements: 'Run a fast short-window alarm trigger alongside a slow steady baseline average.',
+        keyFormulaLatex: String.raw`\text{SE}(\bar{x}) = \frac{\sigma}{\sqrt{N}}, \qquad s^2 = \frac{1}{N - 1}\sum_{n=0}^{N-1}(x[n] - \bar{x})^2`,
+        keyFormulaCaption:
+          'Cutting random average wobble in half requires 4× more samples; dividing by N−1 keeps short-window variance unbiased.',
+        limitations:
+          'Synthetic sensor time-series only—does not model thermocouple thermal lag, heat-transfer physics, or closed-loop PID controller dynamics.',
+        proposedImprovements:
+          'Pair a long steady baseline average with a fast short-window or CUSUM alarm check so steady readings stay calm while sudden temperature jumps trigger immediately.',
+        solutionComparison: [
+          {
+            option: 'Increase Averaging Window N (e.g., 40 → 1,000)',
+            pros: 'Shrinks random mean wobble (SE) by √(N₂/N₁) = 5× and eliminates noise-driven false alarms in steady state.',
+            cons: 'Reacts slowly to sudden step overheating because pre-fault and post-fault readings get blended together.',
+          },
+          {
+            option: 'Short Window + Regime/Variance Check (s² vs σ²)',
+            pros: 'Detects sudden overheating and slow drift quickly whenever s² jumps far above calibrated sensor σ².',
+            cons: 'Single short averages remain noisier (higher SE), requiring confirmation logic or dual windows.',
+          },
+        ],
+        audienceQuestions: [
+          {
+            id: 'inv2-temp-q1',
+            category: 'Convergence Physics',
+            question: 'Why does taking 4 times more readings only cut the average error in half instead of by 4×?',
+            answer:
+              'Independent random errors partially cancel each other out rather than adding linearly: variance shrinks as 1/N, so standard error (its square root) shrinks as 1/√N. You need 100× more samples for 10× tighter precision.',
+            formulaLatex: String.raw`\text{SE}(\bar{x}) = \frac{\sigma}{\sqrt{N}}`,
+          },
+          {
+            id: 'inv2-temp-q2',
+            category: 'Stationarity & Faults',
+            question: 'Why does sample variance s² jump far above sensor σ² when a machine drifts or overheats?',
+            answer:
+              'When true temperature moves, s² measures both random sensor jitter AND the real temperature swing across the window. Checking s² against known sensor σ² is an instant diagnostic for non-stationary drift.',
+          },
+          {
+            id: 'inv2-temp-q3',
+            category: 'Bessel Correction',
+            question: 'Why do engineers divide sample variance by N − 1 instead of N?',
+            answer:
+              'Because the sample’s own average x̄ sits closer to the sampled data than the true unknown mean μ, dividing by N slightly under-reports spread on short windows. Dividing by N − 1 removes that bias.',
+          },
+          {
+            id: 'inv2-temp-q4',
+            category: 'Engineering Trade-Off',
+            question: 'If larger N lowers error, why not always use N = 10,000 in factory alarms?',
+            answer:
+              'A 10,000-sample average reacts far too slowly to sudden overheating and smears the fault until it is too late. Real plants balance window length or pair slow baselines with fast CUSUM/EWMA detectors.',
+          },
+          {
+            id: 'inv2-temp-q5',
+            category: 'Limitations',
+            question: 'What real-world sensor behaviors are excluded from this temperature model?',
+            answer:
+              'It uses synthetic readings without probe thermal time constants, spatial temperature gradients inside the tank, or closed-loop PID heater feedback.',
+          },
+        ],
       },
       image: {
         key: 'image',
-        title: '2D Image Noise & Pixel Clipping Lab',
+        title: '2D Image Noise, Clipping & Spatial Filtering Lab',
         context:
-          'Digital cameras capture brightness across thousands of pixels. Sensor noise makes flat colors grainy and pushes bright or dark pixels against the 0–255 edge.',
+          'Digital camera sensors accumulate readout and electronic grain across 2D pixel grids. Every color channel is clamped to 8-bit integers [0, 255], distorting bright highlights and dark shadows under heavy noise.',
+        whyImportant:
+          'Camera engineers and machine-vision systems must quantify how sensor grain degrades detail (MSE/PSNR), spot 8-bit saturation clipping, and balance noise removal against edge blurring.',
+        whereUsed:
+          'Industrial machine-vision inspection cameras, low-light imaging calibration, medical/scientific microscopy acquisition, and photographic denoising pipelines.',
         whatFailsWithoutIt:
-          'Checking only visual grain misses 8-bit clipping, which silently ruins highlights/shadows and shrinks measured variance.',
+          'Relying only on visual guesswork overlooks 8-bit clipping spikes at 0 and 255—which silently compress measured variance below true σ² and erase contrast in bright and dark regions.',
         practicalQuestion:
-          'How do Gaussian vs. Uniform noise and noise strength σ change image PSNR, histograms, and 0/255 pixel clipping?',
+          'How do noise model, noise strength σ, and 8-bit [0, 255] clipping alter image PSNR, luminance histograms, and denoising trade-offs?',
+        whatWeWantToDiscover:
+          'How pixel noise translates to MSE and PSNR, why clipping shrinks realized noise variance below target σ², and how simple spatial smoothing trades edge sharpness for higher PSNR.',
+        whySelectedApplication:
+          'A 2D image contains tens of thousands of pixel samples at once, making Law-of-Large-Numbers histogram smoothness crystal clear while revealing real hardware [0, 255] nonlinear clipping and spatial blur trade-offs.',
         engineeringObjective:
-          'Measure RGB image quality (MSE, PSNR) alongside brightness and error histograms.',
-        selectedTechnique: 'Real-time pixel noise simulation + dual-image & histogram viewer.',
-        techniqueRationale: 'Operates on real pixels while keeping the uploaded photo intact.',
+          'Measure RGB MSE, RMSE, PSNR, SNR, clipped channel count, luminance histograms, and live spatial smoothing vs. edge blur trade-offs.',
+        selectedTechnique:
+          'Seeded 2D RGB additive noise (Gaussian vs. Uniform) with BT.601 luminance histograms, clipping counter, and live 3×3 spatial smoothing comparison.',
+        techniqueRationale:
+          'Operates non-destructively on built-in or uploaded images so viewers can directly compare noisy vs. denoised images alongside exact MSE, PSNR, and pixel histograms.',
+        whyNotAlternatives:
+          'We did not use AI super-resolution or heavy multi-frame burst stacking because single-frame statistical MSE, clipping, and local filter blur trade-offs would be obscured.',
+        whenAlternativesBetter:
+          'Use edge-preserving bilateral or Non-Local Means filtering (or multi-frame burst averaging) in production cameras when sharp object edges must survive strong denoising.',
         alternativesAndTradeOffs:
-          'Gaussian models analog sensor read noise; Uniform mimics quantization; blurring filters reduce noise but soften sharp edges.',
-        limitations: 'Adds noise equally to R, G, and B channels; excludes JPEG compression blocks.',
-        proposedImprovements: 'Use edge-aware denoising (like bilateral filtering) when PSNR falls below 25 dB.',
+          'Gaussian models analog sensor read noise; Uniform mimics quantization; 3×3 spatial averaging cuts flat-area noise but softens fine edges.',
+        keyFormulaLatex: String.raw`\text{MSE} = \frac{1}{3WH}\sum (I_{\text{noisy}} - I_{\text{orig}})^2, \qquad \text{PSNR} = 10\log_{10}\!\left(\frac{255^2}{\text{MSE}}\right)`,
+        keyFormulaCaption:
+          'Doubling noise standard deviation multiplies MSE by 4× and lowers PSNR by ~6 dB until 0/255 clipping compresses extremes.',
+        limitations:
+          'Additive signal-independent RGB noise without photon Poisson shot noise, Bayer demosaicing, or JPEG block compression.',
+        proposedImprovements:
+          'Lower analog sensor noise/gain, center brightness bias at 0 to avoid clipping, or apply edge-aware denoising when noise cannot be avoided at capture.',
+        solutionComparison: [
+          {
+            option: 'Reduce Sensor Noise Gain (Lower σ) & Zero Bias',
+            pros: 'Restores true sharpness and high PSNR without blurring fine edges or textures.',
+            cons: 'Requires brighter lighting, longer exposure, or lower sensor ISO.',
+          },
+          {
+            option: 'Apply 3×3 Spatial Mean Smoothing',
+            pros: 'Reduces random noise variance in flat image patches (demonstrated live in the lab preview).',
+            cons: 'Blurs sharp edges and fine details, which can actually lower PSNR on clean or high-detail photos.',
+          },
+        ],
+        audienceQuestions: [
+          {
+            id: 'inv2-img-q1',
+            category: '8-Bit Hardware Limits',
+            question: 'Why does measured pixel noise variance sometimes turn out smaller than the target σ² you selected?',
+            answer:
+              'Standard 8-bit pixels cannot go below 0 or above 255. Any noisy value pushed outside [0, 255] gets clamped to the wall, shrinking the tail spread and creating visible spikes at 0 and 255 in the histogram.',
+          },
+          {
+            id: 'inv2-img-q2',
+            category: 'Quality Metrics',
+            question: 'What is the difference between MSE, RMSE, PSNR, and Image SNR?',
+            answer:
+              'MSE is average squared pixel error (levels²), RMSE is its square root in pixel levels, PSNR compares peak white 255 against RMSE in dB, and SNR compares actual image signal energy against noise energy in dB.',
+            formulaLatex: String.raw`\text{PSNR} = 10\log_{10}\!\left(\frac{255^2}{\text{MSE}}\right), \qquad \text{SNR} = 10\log_{10}\!\left(\frac{P_{\text{signal}}}{\text{MSE}}\right)`,
+          },
+          {
+            id: 'inv2-img-q3',
+            category: 'Denoising Trade-Offs',
+            question: 'If a 3×3 smoothing filter reduces random grain, why doesn’t it always improve every photo?',
+            answer:
+              'Averaging 9 neighbor pixels cuts flat-area random noise, but smears sharp edges and thin lines. On noisy flat regions PSNR rises; on crisp detailed edges or low-noise images, edge blur creates new MSE error.',
+          },
+          {
+            id: 'inv2-img-q4',
+            category: 'Gaussian vs Uniform',
+            question: 'How do Gaussian and Uniform pixel noise look different at equal σ?',
+            answer:
+              'Gaussian noise produces occasional harsher bright/dark salt-and-pepper specks from its tails and hits 0/255 clipping sooner, while Uniform grain stays tightly capped inside ±√3·σ.',
+          },
+        ],
       },
     },
   },
@@ -820,40 +1137,162 @@ export const INVESTIGATOR_INTELLIGENCE: Record<InvestigatorId, InvestigatorIntel
     applicationBriefs: {
       vibration: {
         key: 'vibration',
-        title: 'Machine Vibration Simulator (Synthetic)',
+        title: 'Industrial Machine Vibration Analysis (Synthetic)',
         context:
-          'Spinning motors and fans shake in two ways: random background rattle and repeating bumps once per shaft turn.',
+          'Rotating motors, fans, and pumps always vibrate from two mixed sources: random broadband/AR(1) structural turbulence and repeating impacts synchronized to each shaft turn (e.g., imbalance or misalignment).',
+        whyImportant:
+          'Catching weak periodic shaft vibration early prevents catastrophic bearing seizures and unplanned factory downtime, while avoiding unnecessary tear-downs when shaking is only normal random flow turbulence.',
+        whereUsed:
+          'Preventive maintenance accelerometers on industrial motors, HVAC blowers, wind turbine gearboxes, and precision CNC spindles (synthetic educational rig).',
         whatFailsWithoutIt:
-          'Looking at raw vibration waves or overall RMS alone tells you shaking got louder, but cannot tell if it is just random turbulence or a repeating shaft spin.',
+          'Looking only at raw time waveforms or overall RMS acceleration shows that vibration got louder—but cannot reveal whether a weak repeating shaft bump is buried inside random static.',
         practicalQuestion:
-          'How does autocorrelation uncover repeating shaft rotation buried inside noisy machine vibration?',
+          'How can autocorrelation distinguish repeating periodic machine vibration from random background noise?',
+        whatWeWantToDiscover:
+          'Why random noise fades toward zero at larger delays while periodic rotation reinforces itself at multiples of the rotation period T = fs / (RPM/60).',
+        whySelectedApplication:
+          'Rotating machinery directly embodies Investigation 03: time-lag autocorrelation suppresses zero-mean random noise across lags while amplifying hidden cyclic motion and quantifying AR(1) memory.',
         engineeringObjective:
-          'Separate random shaking from repeating spin periods T = fs / (RPM/60) without misclaiming mechanical fault diagnosis.',
-        selectedTechnique: 'Normalized ACF + interactive lag-to-period probe + Biased/Unbiased check.',
-        techniqueRationale: 'Random bumps cancel out at larger delays while repeating spin aligns with itself again and again.',
+          'Uncover repeating rotation periods buried in random vibration, convert lag k_p to shaft RPM/Hz, and check Biased vs. Unbiased lag behavior without over-claiming part-level fault diagnosis.',
+        selectedTechnique:
+          'Normalized sample autocorrelation ρ[k] paired with a 95% white-noise band (±1.96/√N), Biased vs. Unbiased comparison, and interactive lag-to-Hz probe.',
+        techniqueRationale:
+          'Random static forgets itself as lag increases, whereas every periodic cycle lines up with itself again at k = k_p, 2k_p, 3k_p—making hidden periodicity immediately visible in the time-lag domain.',
+        whyNotAlternatives:
+          'A single time-domain RMS meter misses periodicity completely, and an un-windowed periodogram can look cluttered without showing exact time-lag repeat spacing and AR(1) decay.',
+        whenAlternativesBetter:
+          'Switch to Welch PSD (Inv 04) when multiple closely spaced harmonics or bearing defect sidebands overlap, or STFT spectrograms when machine speed ramps up or down rapidly.',
         alternativesAndTradeOffs:
-          'ACF finds the main repeating spin period easily; Welch PSD (Inv 04) separates higher harmonics better.',
+          'ACF spots the main repeating spin period effortlessly; Welch PSD (Inv 04) separates higher harmonics and narrow tones.',
+        keyFormulaLatex: String.raw`\rho[k] = \frac{R_{xx}[k]}{R_{xx}[0]}, \qquad f_0 = \frac{f_s}{k_p} = \frac{\text{RPM}}{60}`,
+        keyFormulaCaption:
+          'Peaks in normalized autocorrelation ρ[k] at lag k_p reveal the repeat rate f₀ matching shaft RPM/60.',
         limitations:
-          'Shows repeating motion in simulated acceleration only—real maintenance always checks spectra and physical hardware too.',
-        proposedImprovements: 'Follow up with Welch PSD in Investigator 04 to separate harmonics.',
+          'Synthetic acceleration simulator only—detecting periodicity confirms repeating motion at frequency f₀, NOT which exact bearing, gear tooth, or coupling is worn without spectral and physical inspection.',
+        proposedImprovements:
+          'Confirm repeating lag frequency against shaft RPM, use Biased (1/N) ACF at large lags, and follow up with Welch PSD (Inv 04) to inspect harmonic families.',
+        solutionComparison: [
+          {
+            option: 'Use Biased (1/N) ACF & Check Peaks Outside ±1.96/√N',
+            pros: 'Prevents tail variance blow-up at large lags so false end-of-plot ripples are never mistaken for slow periodicity.',
+            cons: 'Gradually tapers repeating peak amplitudes linearly as k approaches N.',
+          },
+          {
+            option: 'Pair ACF Period Check With Welch PSD (Inv 04)',
+            pros: 'ACF nails the fundamental shaft repeat period while Welch PSD cleanly resolves multiple harmonics and random noise floor tilt.',
+            cons: 'Requires choosing segment length N_seg and window type in the frequency analyzer.',
+          },
+        ],
+        audienceQuestions: [
+          {
+            id: 'inv3-vib-q1',
+            category: 'Physical Intuition',
+            question: 'Why does autocorrelation cancel random noise while keeping repeating shaft vibration?',
+            answer:
+              'Random noise values at distant time shifts do not match each other, so positive and negative products average near zero inside ±1.96/√N. A periodic wave lines up crest-with-crest every full turn T = fs/f₀, producing strong positive peaks.',
+            formulaLatex: String.raw`\rho[k_{\text{white}}] \approx 0 \; (\text{within } \pm 1.96/\sqrt{N}), \qquad \rho[m k_p] > 0`,
+          },
+          {
+            id: 'inv3-vib-q2',
+            category: 'Diagnostic Limits',
+            question: 'If autocorrelation finds a strong peak at 30 Hz, does that prove a bearing is broken?',
+            answer:
+              'No. Autocorrelation proves there is a repeating motion every 1/30 s (matching 1,800 RPM), which could be rotor imbalance, shaft misalignment, or normal load pulsing. Engineers use Welch PSD and physical inspection to identify the exact mechanical part.',
+          },
+          {
+            id: 'inv3-vib-q3',
+            category: 'Estimator Choice',
+            question: 'Why do Unbiased (1/(N − k)) ACF plots look wild and noisy near the right edge?',
+            answer:
+              'At large lag k, only N − k overlapping pairs remain. Dividing by a tiny N − k magnifies random chance fluctuations. Biased (1/N) keeps tail variance bounded and mathematically positive-semidefinite.',
+          },
+          {
+            id: 'inv3-vib-q4',
+            category: 'When Frequency Wins',
+            question: 'When should an engineer switch from autocorrelation to Welch PSD or STFT?',
+            answer:
+              'Use Welch PSD when several independent vibration frequencies or harmonics mix together, and use STFT spectrograms when machine speed ramps continuously so the period shifts over time.',
+          },
+          {
+            id: 'inv3-vib-q5',
+            category: 'AR(1) Background',
+            question: 'How do you tell slow AR(1) background rumble apart from periodic shaft vibration?',
+            answer:
+              'AR(1) rumble starts high at lag 1 and decays smoothly toward zero like a^|k| without bouncing back up. Periodic vibration bounces back into repeating positive and negative cycles at k_p, 2k_p, 3k_p.',
+          },
+        ],
       },
       audio: {
         key: 'audio',
-        title: 'Audio Autocorrelation & Pitch Lab',
+        title: 'Audio Autocorrelation & Pitch Estimation Lab',
         context:
-          'Sung notes and spoken vowels repeat cleanly every few milliseconds, while hiss and background noise obscure those cycles.',
+          'Speech vowels and musical instruments repeat at a steady fundamental period, while room hiss and colored noise blur the waveform.',
+        whyImportant:
+          'Reliable pitch detection underpins speech tuners, hearing-aid coding, and voice diagnostics—and breaks down immediately if noise or frequency glides are misread.',
+        whereUsed:
+          'Vocal pitch trackers, instrument tuners, speech voiced/unvoiced detectors, and background noise color identification.',
         whatFailsWithoutIt:
-          'Raw noisy waveforms hide the repeating cycle, making pitch hard to read by eye.',
+          'Reading a noisy time trace by eye cannot pinpoint the fundamental period, and a naive peak-picker mistakes random tail ripples or AR(1) humps for musical pitch.',
         practicalQuestion:
-          'How do white noise and correlated AR(1) noise change audio autocorrelation and pitch detection?',
+          'How do white noise and correlated AR(1) noise change audio autocorrelation and reliable pitch detection?',
+        whatWeWantToDiscover:
+          'How lag k_p yields pitch frequency f₀ = fs / k_p, why AR(1) noise builds a short-lag hump, and why pitch estimation fails on heavy noise or sliding chirps.',
+        whySelectedApplication:
+          'Audio pitch tracking connects time-lag similarity directly to musical notes you can play live while demonstrating finite-sample noise bounds and non-stationary chirp failure.',
         engineeringObjective:
-          'Measure sample memory ρ[1] and pull out pitch frequency f₀ = fs / k_p from real audio.',
-        selectedTechnique: 'Biased/Unbiased ACF + clickable peak lag-to-Hz converter.',
-        techniqueRationale: 'Separates repeating musical cycles from short-range background noise correlation.',
+          'Measure lag-1 noise memory ρ[1], convert reliable repeating peaks into Hz (f₀ = fs / k_p), and verify safety gates when signals are swept or drowned in noise.',
+        selectedTechnique:
+          'Symmetric/nonnegative ACF (Biased vs. Unbiased) with clickable peak lag-to-Hz readout, safety pitch gate, and isolated white vs. AR(1) noise references.',
+        techniqueRationale:
+          'Directly isolates fundamental period k_p even when harmonics are complex, while clearly surfacing finite-sample bounds and chirp limitations.',
+        whyNotAlternatives:
+          'We did not use global Welch PSD alone because ACF directly reveals the fundamental period even when the fundamental frequency is weaker than upper harmonics.',
+        whenAlternativesBetter:
+          'Use an STFT Spectrogram (Inv 04) or short 25 ms frame YIN tracking whenever pitch glides rapidly (chirps or expressive speech).',
         alternativesAndTradeOffs:
           'Great on steady tones and speech vowels; STFT spectrograms are needed for chirps and fast glides.',
-        limitations: 'Assumes one steady pitch over the analyzed segment.',
-        proposedImprovements: 'Analyze 30 ms sliding windows when pitch glides over time.',
+        keyFormulaLatex: String.raw`f_0 = \frac{f_s}{k_p}, \qquad \tau_p = \frac{k_p}{f_s}`,
+        keyFormulaCaption:
+          'The first strong repeating peak lag k_p maps directly to pitch period τ_p and fundamental frequency f₀.',
+        limitations:
+          'Global clip ACF assumes a single steady pitch across the whole analyzed window and hides estimates when signals are noisy or non-stationary.',
+        proposedImprovements:
+          'Use Biased (1/N) normalization, keep noise below the signal harmonics, and inspect sweeping sounds with an STFT spectrogram (Inv 04).',
+        solutionComparison: [
+          {
+            option: 'Use Biased (1/N) Normalization + Safety Gate',
+            pros: 'Prevents huge false pitch peaks at large lags and refuses to report fake Hz on pure noise.',
+            cons: 'Still smears fast sliding chirps across the whole clip.',
+          },
+          {
+            option: 'Short-Window STFT / Frame Tracking (Inv 04)',
+            pros: 'Tracks time-varying chirps and spoken pitch contours cleanly.',
+            cons: 'Shorter windows widen frequency resolution Δf.',
+          },
+        ],
+        audienceQuestions: [
+          {
+            id: 'inv3-aud-q1',
+            category: 'Pitch Math',
+            question: 'How does autocorrelation calculate musical pitch in Hertz from lag samples?',
+            answer:
+              'If the waveform repeats every k_p samples at sample rate fs, one cycle lasts τ_p = k_p / fs seconds, so the fundamental frequency is f₀ = fs / k_p Hz.',
+          },
+          {
+            id: 'inv3-aud-q2',
+            category: 'Failure Modes',
+            question: 'Why does the pitch detector hide its answer on a chirp or very noisy clip?',
+            answer:
+              'A chirp changes frequency continuously so no single delay aligns the whole clip, while heavy noise inflates R[0] and pushes normalized peaks down near the ±1.96/√N random floor.',
+          },
+          {
+            id: 'inv3-aud-q3',
+            category: 'Noise Identification',
+            question: 'How can you tell white hiss from smooth AR(1) noise just by looking at the ACF plot?',
+            answer:
+              'White hiss drops straight into ±1.96/√N by lag k = 1, whereas positive AR(1) noise creates a smooth exponential ramp a^|k| across lags 1, 2, 3, ...',
+          },
+        ],
       },
     },
   },
@@ -1087,39 +1526,174 @@ export const INVESTIGATOR_INTELLIGENCE: Record<InvestigatorId, InvestigatorIntel
     applicationBriefs: {
       wireless: {
         key: 'wireless',
-        title: 'Wireless Interference Spectrum Analyzer (Baseband/IF)',
+        title: 'Wireless Interference & Spectrum Analyzer (Baseband/IF)',
         context:
-          'Radio receivers listen for a wanted communication band while other transmitters and colored circuit noise share the air.',
+          'Radio receivers listen for a weak desired communication band while colored thermal/circuit noise and narrowband interfering transmitters share the same spectrum.',
+        whyImportant:
+          'Narrowband jammers and colored noise slash Signal-to-Interference-plus-Noise Ratio (SINR), and poor spectral windowing can smear one loud jammer right across a weaker target channel.',
+        whereUsed:
+          'Cellular and Wi-Fi RF interference hunting, cognitive radio channel sensing, satellite receiver front-end diagnostics, and EMC emissions testing (baseband simulation).',
         whatFailsWithoutIt:
-          'In a time-domain oscilloscope plot, an interferer and a wanted signal mash into one messy squiggle—you cannot tell what frequency is jamming you.',
+          'In a raw time-domain oscilloscope plot, the wanted signal, colored noise, and jammers mash into one unreadable waveform—you cannot tell which frequency is corrupting the receiver.',
         practicalQuestion:
-          'How do colored noise and narrowband jammers lower receiver SINR, and how do Welch PSD and window tapers help spot them?',
+          'How do colored noise and narrowband interference degrade receiver SINR, and how do Welch PSD and window tapers isolate them?',
+        whatWeWantToDiscover:
+          'How frequency-domain power density turns messy time signals into smooth noise floors plus sharp jammer spikes, and how Hann windowing prevents leakage from hiding nearby signals.',
+        whySelectedApplication:
+          'Wireless spectrum sensing showcases Investigation 04 directly: Wiener-Khinchin shapes the colored floor, Welch averaging suppresses 5.6 dB periodogram ripple, and window choice governs sidelobe leakage.',
         engineeringObjective:
-          'Find hidden interferer frequencies, uncover weak desired signals buried under window leakage, and measure SINR.',
-        selectedTechnique: 'Welch PSD (Hann vs. Rectangular) + power budget meter + SINR calculation.',
-        techniqueRationale: 'Turns messy time waves into clear frequency spikes and smooth noise floors.',
+          'Trace Tx Desired Signal + Noise + Interference → Window & Welch PSD → Frequency Peak & Band Power → SINR diagnostics and mitigation.',
+        selectedTechnique:
+          'Welch averaged PSD (Hann vs. Rectangular window, adjustable N_seg and overlap) paired with single-sided amplitude spectrum, band-power integrator, and SINR meter.',
+        techniqueRationale:
+          'A single raw FFT always keeps ~5.6 dB of random noise ripple no matter how long the signal is. Welch averages K overlapping Hann-tapered segments to produce a smooth, reliable floor with >15 dB lower sidelobe leakage.',
+        whyNotAlternatives:
+          'We did not use a single unaveraged FFT because its random noise spikes look like fake interferers, nor time-domain ACF alone because overlapping multi-tone jammers are much clearer separated by Hz.',
+        whenAlternativesBetter:
+          'Use an STFT Spectrogram when interference hops or chirps in time, or parametric MUSIC/AR estimation when two ultra-close tones sit closer than Δf = fs / N_seg on short data.',
         alternativesAndTradeOffs:
-          'Welch beats single raw FFTs on noisy floors; Hann beats Rectangular for seeing weak signals near strong jammers.',
-        limitations: 'Simplified baseband model—excludes antenna gain, hardware amplifier clipping, and multipath echo.',
-        proposedImprovements: 'Place a narrow notch filter at the peak frequency found by Welch PSD.',
+          'Welch beats single raw FFTs on noisy floors; Hann beats Rectangular for spotting weak carriers next to strong jammers.',
+        keyFormulaLatex: String.raw`\hat{P}(f) = \frac{2}{K\,f_s\sum h[n]^2}\sum_{m=0}^{K-1}|\text{FFT}(x_m h)|^2, \qquad \text{SINR}_{\text{dB}} = 10\log_{10}\!\left(\frac{P_{\text{desired}}}{P_{\text{noise}} + P_{\text{int}}}\right)`,
+        keyFormulaCaption:
+          'Welch averages K windowed segments to steady the PSD floor in dB/Hz, while SINR tracks useful power vs. noise plus interference.',
+        limitations:
+          'Baseband real-valued simulation—excludes RF carrier upconversion, antenna radiation patterns, amplifier nonlinearity, and fading multipath.',
+        proposedImprovements:
+          'Use Hann windowing with ≥50% overlap, choose N_seg to resolve adjacent carriers, and place a digital notch filter or retune away from identified jammer peaks.',
+        solutionComparison: [
+          {
+            option: 'Switch Window From Rectangular to Hann',
+            pros: 'Drops off-bin spectral leakage skirts by 15+ dB immediately so weak nearby desired carriers become visible.',
+            cons: 'Slightly widens main-lobe peak width from 1.0·Δf to 1.5·Δf.',
+          },
+          {
+            option: 'Increase Segment Length N_seg (e.g., 128 → 512)',
+            pros: 'Halves/quarters frequency bin width Δf so closely spaced tones separate cleanly.',
+            cons: 'Reduces number of averaged segments K, making random noise-floor ripple slightly bumpier.',
+          },
+          {
+            option: 'Digital Notch Filter / Channel Retune at Peak Hz',
+            pros: 'Suppresses strong narrowband interference directly to recover receiver SINR.',
+            cons: 'Notching also attenuates any useful desired signal energy sitting inside the notched frequency band.',
+          },
+        ],
+        audienceQuestions: [
+          {
+            id: 'inv4-wire-q1',
+            category: 'Method Choice',
+            question: 'Why use Welch PSD instead of just taking one big FFT of the whole recording?',
+            answer:
+              'A single raw FFT (periodogram) has constant ~5.6 dB random ripple on noise floors regardless of recording length. Welch splits the signal into K overlapping segments and averages them, cutting floor variance cleanly by ~1/K.',
+          },
+          {
+            id: 'inv4-wire-q2',
+            category: 'Windowing & Leakage',
+            question: 'Why did the weak desired signal disappear under a Rectangular window and reappear under Hann?',
+            answer:
+              'When a strong interferer falls between FFT bin centers, a sharp Rectangular cut produces high -13 dB sidelobe skirts that flood neighboring bins. A smooth Hann taper suppresses sidelobes below -31 dB.',
+          },
+          {
+            id: 'inv4-wire-q3',
+            category: 'Units & Interpretation',
+            question: 'What is the difference between Amplitude Spectrum |X(f)| and Power Spectral Density (PSD)?',
+            answer:
+              'Amplitude spectrum |X(f)| measures pure tone voltage height (V) and shrinks broadband noise when N grows. PSD measures power per 1 Hz slice (V²/Hz or dB/Hz), so broadband noise floors stay consistent and integrate to total signal variance.',
+          },
+          {
+            id: 'inv4-wire-q4',
+            category: 'Resolution Trade-Off',
+            question: 'What happens if you make Welch segment length N_seg huge to get super-thin Δf bins?',
+            answer:
+              'Finer Δf = fs / N_seg separates closer tones, but on a fixed recording length it leaves fewer segments K to average—so the broadband noise floor becomes jagged again.',
+            formulaLatex: String.raw`\Delta f = \frac{f_s}{N_{\text{seg}}}, \qquad K \approx \frac{N - N_{\text{seg}}}{N_{\text{seg}}(1 - \text{overlap})} + 1`,
+          },
+          {
+            id: 'inv4-wire-q5',
+            category: 'Mitigation',
+            question: 'Once Welch PSD spots an interferer at 233 Hz, what can an engineer actually do?',
+            answer:
+              'You can place a narrow digital notch filter centered on 233 Hz (trading small signal loss near 233 Hz for huge SINR gain) or shift the communication channel to a clean frequency band.',
+          },
+          {
+            id: 'inv4-wire-q6',
+            category: 'Sampling Limit',
+            question: 'What happens if an interferer frequency is set above fs/2?',
+            answer:
+              'By the Nyquist sampling theorem, frequencies above fs/2 alias (fold back) into lower frequencies inside [0, fs/2], creating misleading peaks unless fs is raised or an anti-aliasing filter is placed before sampling.',
+          },
+        ],
       },
       audio: {
         key: 'audio',
-        title: 'Audio Frequency & Spectrogram Lab',
+        title: 'Audio Frequency & STFT Spectrogram Lab',
         context:
-          'Real audio mixes steady musical harmonics, moving voice formants, sweeps, hiss, and power-line hum.',
+          'Audio tracks blend steady musical harmonics, colored room noise, electrical hums, and time-varying speech or chirps.',
+        whyImportant:
+          'Sound engineers and speech systems must read harmonic heights, noise-floor colors, and sliding frequency sweeps accurately without confusing steady tones with moving chirps.',
+        whereUsed:
+          'Audio mastering spectral equalizers, acoustic hum removal, speech formant analysis, and bioacoustics spectrograms.',
         whatFailsWithoutIt:
-          'Using only one graph misses half the story: Welch smears moving chirps flat, while single FFTs make hiss floors jitter wildly.',
+          'Using a stationary Welch PSD alone blurs rising chirps into a flat band, while a raw FFT buries quiet harmonics inside jagged noise ripples.',
         practicalQuestion:
-          'When should an engineer use Amplitude Spectrum, Welch PSD, or an STFT Spectrogram?',
+          'When should an engineer use Amplitude Spectrum |X(f)|, Welch PSD, or an STFT Spectrogram to analyze audio?',
+        whatWeWantToDiscover:
+          'How each spectral tool excels at a distinct task: amplitude |X(f)| for tone strength, Welch PSD for steady noise color and Parseval energy, and STFT for changing frequencies over time.',
+        whySelectedApplication:
+          'Lets presenters play harmonic tones, speech-like formants, and linear chirps live while contrasting all three frequency views side-by-side.',
         engineeringObjective:
-          'Compare Condition A and B across sound playback, Welch PSD, Amplitude |X(f)|, band power, and STFT spectrograms.',
-        selectedTechnique: 'Synchronized Welch PSD + Amplitude Spectrum + STFT Spectrogram.',
-        techniqueRationale: 'Matches the right frequency tool to steady tones, noise floors, or changing sweeps.',
+          'Compare Condition A and B across live sound playback, Welch PSD, Amplitude Spectrum |X(f)|, band power integration, and time-frequency STFT spectrograms.',
+        selectedTechnique:
+          'Synchronized Welch PSD + single-sided Amplitude Spectrum + STFT Spectrogram with clickable peak cursors and band-power integration.',
+        techniqueRationale:
+          'Directly demonstrates why stationary spectra succeed on steady harmonics/noise while time-frequency spectrograms are essential whenever pitch changes.',
+        whyNotAlternatives:
+          'Relying on only one spectrum plot cannot simultaneously give clean noise-floor dB/Hz density, exact tone amplitude in FS, and time localization for chirps.',
+        whenAlternativesBetter:
+          'Use STFT Spectrogram for speech and chirps; use Welch PSD for steady noise color; use Wavelet scalograms if ultra-fast transient clicks need millisecond resolution.',
         alternativesAndTradeOffs:
-          'Hann prevents leakage skirts; Rectangular gives tighter peaks; STFT shows time-varying chirps.',
-        limitations: 'Stationary Welch PSD blurs chirps; STFT trades time sharpness for frequency sharpness.',
-        proposedImprovements: 'Use STFT spectrograms whenever sounds sweep or speak over time.',
+          'Hann prevents leakage skirts; Rectangular gives slightly narrower peaks; STFT shows time-varying chirps.',
+        keyFormulaLatex: String.raw`\Delta f = \frac{f_s}{N_{\text{seg}}}, \qquad \int_0^{f_s/2} \hat{P}(f)\,df \approx \sigma_x^2`,
+        keyFormulaCaption:
+          'Segment length sets bin width Δf, and integrating Welch PSD recovers total signal variance by Parseval’s theorem.',
+        limitations:
+          'Stationary Welch PSD averages over time and blurs chirps; STFT trades time sharpness against frequency step Δf.',
+        proposedImprovements:
+          'Select Hann + 50% overlap as default, adjust N_seg to match harmonic spacing, and switch to STFT spectrograms for chirps or speech.',
+        solutionComparison: [
+          {
+            option: 'Use Welch PSD (Hann, 50% Overlap)',
+            pros: 'Cleanest estimate of steady noise color (white vs AR(1)) and exact band-power integration.',
+            cons: 'Smears frequency sweeps (chirps) across time.',
+          },
+          {
+            option: 'Use STFT Spectrogram',
+            pros: 'Reveals rising chirps, speech formants, and intermittent whistles across time.',
+            cons: 'Coarser frequency step when short time windows are needed.',
+          },
+        ],
+        audienceQuestions: [
+          {
+            id: 'inv4-aud-q1',
+            category: 'Tool Selection',
+            question: 'When is a Spectrogram (STFT) strictly better than Welch PSD?',
+            answer:
+              'Whenever frequencies change over time—such as a linear chirp or spoken words. Welch averages the whole clip together, erasing when each frequency happened, whereas STFT maps frequency versus time.',
+          },
+          {
+            id: 'inv4-aud-q2',
+            category: 'Math & Units',
+            question: 'Why does changing FFT size change the noise level in Amplitude Spectrum |X(f)| but NOT in Welch PSD?',
+            answer:
+              'Amplitude Spectrum divides by coherent window sum (preserving pure sine amplitude in FS), so broadband noise splits across finer bins and drops. Welch PSD divides by bandwidth (Hz), keeping V²/Hz or FS²/Hz invariant.',
+          },
+          {
+            id: 'inv4-aud-q3',
+            category: 'Spectral Centroid',
+            question: 'Why does positive AR(1) noise shift the Spectral Centroid downward while white noise shifts it up?',
+            answer:
+              'Positive AR(1) puts most energy at low frequencies near 0 Hz (lowering the power-weighted center frequency), whereas white noise spreads energy flat all the way to fs/2.',
+          },
+        ],
       },
     },
   },
@@ -1339,57 +1913,233 @@ export const INVESTIGATOR_INTELLIGENCE: Record<InvestigatorId, InvestigatorIntel
     applicationBriefs: {
       comm: {
         key: 'comm',
-        title: 'Digital Communication Link Simulator (BPSK / Gray-QPSK)',
+        title: 'Digital Communication Link Simulator (BPSK & Gray-QPSK)',
         context:
-          'Every wireless phone, Wi-Fi router, and satellite turns 0s and 1s into radio symbol patterns that get battered by channel noise on the way to the receiver.',
+          'Every smartphone, Wi-Fi router, and satellite turns binary 0s and 1s into radio symbols that travel through noisy wireless channels (AWGN). Thermal noise scatters received symbols around their ideal constellation targets.',
+        whyImportant:
+          'When channel noise pushes symbols past decision boundaries, bits flip—causing dropped packets, garbled sensor telemetry, and corrupted media unless engineers balance Eb/N0 margin, modulation efficiency, and error correction.',
+        whereUsed:
+          'Satellite links, 4G/5G cellular adaptive modulation, Wi-Fi transceivers, deep-space telemetry, and telemetry modem design.',
         whatFailsWithoutIt:
-          'Sending bits without measuring SNR, constellation scatter, and modulation limits causes sudden link dropouts or wasted transmit power.',
+          'Guessing reliability without measuring SNR (Eb/N0), constellation EVM, and theoretical Q-function waterfalls leads to sudden link cliffs—or over-spending battery power when Gray-QPSK could double speed.',
         practicalQuestion:
-          'How do channel SNR (Eb/N0) and modulation (BPSK vs. Gray-QPSK) control constellation scatter, EVM, and bit errors?',
+          'How do channel SNR (Eb/N0) and modulation choice (BPSK vs. Gray-QPSK) control constellation scatter, BER, and throughput?',
+        whatWeWantToDiscover:
+          'Why BER plunges exponentially with Eb/N0, why finite sample counts N see an empirical < 1/N floor, and how Gray-coded QPSK doubles bits/symbol at identical bit error probability.',
+        whySelectedApplication:
+          'Digital communication ties all five random signal concepts together—Gaussian AWGN generation, finite-sample statistical error bounds, I/Q variance/EVM, and end-to-end decision theory.',
         engineeringObjective:
-          'Trace a signal through Source → Modulator → AWGN Channel → Demodulator → Recovered Bits and check BER vs. theory.',
-        selectedTechnique: 'Seeded coherent BPSK and Gray-coded QPSK simulation with analytical Q-function benchmark.',
-        techniqueRationale: 'Lets you inspect every stage—waveform, I/Q constellation, bit flips, and waterfall curve—in one place.',
+          'Demonstrate Source → Symbol Mapper → AWGN Channel → Slicer → Recovered Bits visually while benchmarking Monte Carlo BER against analytical theory.',
+        selectedTechnique:
+          'Seeded Monte Carlo baseband BPSK and Gray-coded QPSK simulation with live I/Q constellation scatter, EVM %, bit-flip inspector, and log-scale BER waterfall plot.',
+        techniqueRationale:
+          'Connects noise variance σ² = N₀/2 directly to constellation crossing events and exposes finite-sample Monte Carlo limits alongside exact Q-function predictions.',
+        whyNotAlternatives:
+          'We did not hide channel noise behind full FEC-coded 64-QAM packets first because forward error correction hides the fundamental Gaussian Q-function curve and masks raw bit-error physics.',
+        whenAlternativesBetter:
+          'Use LDPC/Turbo FEC with adaptive 16-QAM/64-QAM in production Wi-Fi/5G links at moderate-to-high SNR, or FSK/LoRa spread spectrum when phase synchronization fails at very low SNR.',
         alternativesAndTradeOffs:
           'Gray-QPSK doubles throughput vs. BPSK at equal Eb/N0; higher QAM modes push speed further at high SNR cost.',
-        limitations: 'Baseband uncoded model with perfect timing sync and plain AWGN (no multipath echo or FEC).',
-        proposedImprovements: 'Add error-correcting codes (like Hamming or LDPC) when SNR drops below 6 dB.',
+        keyFormulaLatex: String.raw`P_b = Q\!\left(\sqrt{\frac{2E_b}{N_0}}\right), \qquad \sigma^2 = \frac{1}{2 \cdot 10^{(E_b/N_0)_{\text{dB}}/10}}`,
+        keyFormulaCaption:
+          'Each +3 dB rise in Eb/N0 halves noise variance σ² and drives bit error probability P_b steeply downward.',
+        limitations:
+          'Baseband uncoded simulation assuming perfect carrier phase/timing synchronization and memoryless AWGN (excludes multipath fading, Doppler shift, and error-correction coding).',
+        proposedImprovements:
+          'Maintain ≥ 7–8 dB Eb/N0 on uncoded links, select Gray-QPSK to double spectral efficiency at equal Eb/N0, or add Forward Error Correction (FEC) for noisy channels below 5 dB.',
+        solutionComparison: [
+          {
+            option: 'Boost Channel SNR (Eb/N0 ≥ 7.5 dB)',
+            pros: 'Cuts Gaussian tail crossings exponentially (>100× fewer bit errors from 1.5 to 7.5 dB) with no coding overhead.',
+            cons: 'Requires higher transmit power, better antenna gain, or shorter link distance.',
+          },
+          {
+            option: 'Switch BPSK to Gray-Coded QPSK (Matched Eb/N0)',
+            pros: 'Doubles bit rate (2 bits/symbol vs 1 bit/symbol) at identical bit-error probability P_b.',
+            cons: 'Doubles symbol error probability (P_s ≈ 2·P_b) and demands stricter carrier phase lock.',
+          },
+          {
+            option: 'Add Forward Error Correction (FEC, Conceptual)',
+            pros: 'Allows near-error-free links even at 2–5 dB SNR by correcting flipped bits.',
+            cons: 'Consumes extra parity bandwidth (lower net payload throughput) and adds encoder/decoder latency.',
+          },
+        ],
+        audienceQuestions: [
+          {
+            id: 'inv5-comm-q1',
+            category: 'Simulation vs Theory',
+            question: 'Why did my simulation show 0 bit errors at 10 dB when the theory curve is NOT zero?',
+            answer:
+              'At 10 dB Eb/N0, theoretical BER is ~3.87×10⁻⁶ (about 1 error per 258,000 bits). Over a finite 2,000-bit test, seeing 0 errors only proves BER is roughly below 1/N (5×10⁻⁴)—you need N ≥ 10/P_b bits to measure rare errors directly.',
+          },
+          {
+            id: 'inv5-comm-q2',
+            category: 'Modulation Physics',
+            question: 'How can Gray-QPSK send TWICE as many bits per symbol as BPSK without worsening BER?',
+            answer:
+              'QPSK places 1 bit on the I axis and 1 bit on an independent perpendicular Q axis, doubling total symbol energy Es = 2·Eb so each bit keeps the exact same Eb/N0 distance from zero—and Gray labeling ensures adjacent quadrants differ by only 1 bit.',
+            formulaLatex: String.raw`P_b(\text{BPSK}) = P_b(\text{Gray-QPSK}) = Q\!\left(\sqrt{\frac{2E_b}{N_0}}\right)`,
+          },
+          {
+            id: 'inv5-comm-q3',
+            category: 'EVM vs BER',
+            question: 'Why check RMS EVM % if BER is already zero?',
+            answer:
+              'Constellation EVM measures how wide the symbol cloud spreads before bits start crossing the boundary. High EVM warns an engineer that the link is nearing the steep BER waterfall cliff even when 0 errors happened yet.',
+          },
+          {
+            id: 'inv5-comm-q4',
+            category: 'Real Radio Systems',
+            question: 'What prevents a real phone or Wi-Fi link from falling apart at 2–4 dB SNR?',
+            answer:
+              'Real wireless standards wrap bits in Forward Error Correction (LDPC, Turbo, or Polar codes) plus interleaving and adaptive modulation so bit errors are corrected before reaching your screen.',
+          },
+        ],
       },
       image: {
         key: 'image',
         title: 'Image Bitstream Transmission Lab (AWGN)',
         context:
-          'Sending pictures over noisy radio links turns invisible channel bit errors into visible pixel corruption.',
+          'When uncompressed RGB images travel bit-by-bit across a noisy digital radio link, random channel bit errors transform directly into distorted pixel bytes at the receiver.',
+        whyImportant:
+          'Abstract BER numbers like 1% look small on paper, yet 1% bit flips shatter visual quality because flipping a Most Significant Bit (weight 128) creates glaring neon pixel speckles.',
+        whereUsed:
+          'Uncompressed spacecraft/satellite imaging telemetry, raw industrial camera wireless links, and teaching unequal bit-weight vulnerability in digital media transmission.',
         whatFailsWithoutIt:
-          'Looking at abstract BER percentages like 1% sounds harmless—until you see how 1% uncoded bit flips wreck pixel colors.',
+          'Without linking BER to bit-plane weights (128 down to 1) and PSNR, engineers underestimate how fiercely a modest 1–3% channel BER damages visual telemetry.',
         practicalQuestion:
-          'Why do small bit error rates on raw RGB bytes create huge bright speckles in transmitted images?',
+          'Why do tiny channel bit-error rates create giant bright RGB speckles in transmitted images?',
+        whatWeWantToDiscover:
+          'How MSB bit flips (b7 = ±128, b6 = ±64) drive 93.8% of image MSE via E[MSE] ≈ 21,845 · P_b, and what SNR restores crisp image fidelity.',
+        whySelectedApplication:
+          'Transmitting real pixels through the BPSK/QPSK modem makes invisible Gaussian bit flips immediately visible to an audience while quantifying the exact 21,845× MSE multiplier.',
         engineeringObjective:
-          'Send real 64×64 RGB pixel bitstreams across seeded AWGN and inspect reconstructed pictures and pixel difference maps.',
-        selectedTechnique: '24-bit-per-pixel MSB-first serialization → BPSK/QPSK AWGN → image reconstruction.',
-        techniqueRationale: 'Connects radio BER directly to visual MSE, PSNR, and bright MSB pixel artifacts.',
+          'Send a 64×64 RGB image bitstream (98,304 bits) through two AWGN conditions in a Web Worker and inspect reconstructed photos, |Rx − Tx| difference maps, and bit-level errors.',
+        selectedTechnique:
+          '24-bpp MSB-first bitstream serialization → BPSK/Gray-QPSK AWGN → image reconstruction, pixel corruption count, 4× difference map, and PSNR/MSE readouts.',
+        techniqueRationale:
+          'Allows live interactive demonstration of end-to-end digital media transmission with instant visual proof of how channel SNR controls picture integrity.',
+        whyNotAlternatives:
+          'We did not transmit compressed JPEG/PNG files because a single bit error in a Huffman header crashes the entire decoder, hiding the smooth MSB vs. LSB speckle relationship.',
+        whenAlternativesBetter:
+          'Real systems transmit compressed JPEG/HEIF packets wrapped in strong FEC + ARQ packet retransmission so headers and payloads arrive error-free.',
         alternativesAndTradeOffs:
           'Uncoded pixels show isolated speckles; real compressed JPEGs break completely if headers get corrupted.',
-        limitations: 'Sized at 64×64 RGB for fast live updates; excludes JPEG compression and FEC.',
-        proposedImprovements: 'Protect high-weight MSB bits with Error Correction Coding (Unequal Error Protection).',
+        keyFormulaLatex: String.raw`\mathbb{E}[\text{MSE}_{\text{channel}}] \approx P_b \sum_{k=0}^{7} 2^{2k} = 21{,}845 \cdot P_b`,
+        keyFormulaCaption:
+          'Just 1% BER (P_b = 0.01) creates expected MSE ≈ 218.5 (PSNR ≈ 24.7 dB) due to high-weight MSB bit flips.',
+        limitations:
+          'Payload scaled to 64×64 RGB for responsive Web Worker simulation; models raw uncoded pixel bytes without JPEG compression or FEC.',
+        proposedImprovements:
+          'Raise channel SNR above 8–9 dB (dropping P_b < 10⁻⁴) or apply Unequal Error Protection / FEC on upper pixel bit planes.',
+        solutionComparison: [
+          {
+            option: 'Raise Channel SNR (e.g., 2 dB → 8.5 dB)',
+            pros: 'Slashes MSB bit flips below 10⁻⁴ and pushes reconstructed PSNR above 35–45 dB.',
+            cons: 'Requires stronger link margin or transmit power.',
+          },
+          {
+            option: 'Protect Upper Bits (b7–b5) With FEC / Unequal Protection',
+            pros: 'Eliminates harsh ±128/±64 speckles while spending minimal parity bits on low-weight LSBs.',
+            cons: 'Adds encoder/decoder logic and slight parity bit overhead.',
+          },
+        ],
+        audienceQuestions: [
+          {
+            id: 'inv5-img-q1',
+            category: 'Visual Distortion',
+            question: 'Why does a tiny 1% BER ruin an image with bright wrong-color dots when 99% of bits arrived fine?',
+            answer:
+              'Each RGB byte stores brightness in binary weights from 128 (MSB) down to 1 (LSB). Flipping just one MSB jumps red, green, or blue by 128 levels, creating 21,845 · P_b average MSE.',
+          },
+          {
+            id: 'inv5-img-q2',
+            category: 'Compression Reality',
+            question: 'What would happen if we sent a compressed JPEG or PNG file through this same noisy channel?',
+            answer:
+              'Raw pixels degrade gracefully with isolated dots. Compressed JPEG/PNG files rely on headers and variable-length coding, so even a few uncoded bit errors usually scramble the rest of the image or prevent it from opening at all.',
+          },
+          {
+            id: 'inv5-img-q3',
+            category: 'Throughput',
+            question: 'Does switching to Gray-QPSK hurt image PSNR at the same Eb/N0?',
+            answer:
+              'No—at matched Eb/N0, Gray-QPSK shares the same bit-error probability P_b as BPSK, so image PSNR remains nearly identical while sending the picture twice as fast in symbols.',
+          },
+        ],
       },
       video: {
         key: 'video',
         title: 'Video Frame Sequence Transmission Lab (AWGN)',
         context:
-          'Streaming live video over noisy wireless links causes changing frame-by-frame speckles as random noise fluctuates.',
+          'Live wireless video streams transmit sequences of RGB frames continuously across fluctuating noise, causing frame-by-frame sparkles and PSNR wobble over time.',
+        whyImportant:
+          'Testing only one snapshot misses temporal flickering and frame-to-frame quality variance across an entire video link.',
+        whereUsed:
+          'Drone FPV telemetry video, wireless security camera feeds, remote inspection rovers, and link-margin verification.',
         whatFailsWithoutIt:
-          'Checking only one static frame hides how link quality bounces up and down from frame to frame.',
+          'Evaluating a link on one lucky frame hides random drops in worst-case frame PSNR that make real video unwatchable.',
         practicalQuestion:
-          'How does channel SNR shape aggregate BER, frame-by-frame PSNR stability, and animated playback across a video clip?',
+          'How does channel SNR shape aggregate BER, frame-by-frame PSNR stability, and synchronized video playback?',
+        whatWeWantToDiscover:
+          'How random AWGN produces slight frame-to-frame BER/PSNR variation around expected P_b, and what SNR eliminates distracting sparkles across every frame.',
+        whySelectedApplication:
+          'Video transmission extends bit-level communication statistics into real-time moving playback, letting presenters show synchronized Condition A vs. Condition B streams side-by-side.',
         engineeringObjective:
-          'Send a 24-frame sequence through two independent wireless conditions and compare synchronized video playback and PSNR timelines.',
-        selectedTechnique: 'Per-frame seeded AWGN bitstream transmission + dual synchronized video player.',
-        techniqueRationale: 'Isolates random wireless noise effects cleanly per frame without codec crashes.',
+          'Transmit up to 45 extracted RGB frames (48×36) through Condition A and B links in a Web Worker and track aggregate BER, mean/min/max PSNR, and frame timelines.',
+        selectedTechnique:
+          'Frame-independent 24-bpp AWGN bitstream transmission + synchronized HTML5 canvas player + per-frame BER and PSNR charts.',
+        techniqueRationale:
+          'Keeps frames isolated so viewers see exact channel error physics per frame without H.264 inter-frame freeze artifacts.',
+        whyNotAlternatives:
+          'We did not encode and stream compressed H.264/MP4 packets directly because single header errors stall the browser video decoder instead of showing graceful channel error statistics.',
+        whenAlternativesBetter:
+          'Production streaming video uses H.264/HEVC compression combined with strong FEC, packet interleaving, and ARQ/adaptive bitrate switching.',
         alternativesAndTradeOffs:
-          'Frame-independent raw pixels degrade gently; real H.264 streams need FEC + retransmission to prevent smeared frames.',
-        limitations: 'Up to 24 frames at 48×36 RGB for instant browser playback.',
-        proposedImprovements: 'Add FEC and packet retransmission for stable wireless video.',
+          'Frame-independent raw pixels degrade gracefully; real H.264 streams need FEC + retransmission to prevent smeared frames.',
+        keyFormulaLatex: String.raw`\text{PSNR}_t = 10\log_{10}\!\left(\frac{255^2}{\text{MSE}_t}\right), \qquad \text{BER}_{\text{agg}} = \frac{\sum_t E_t}{\sum_t N_{\text{bits},t}}`,
+        keyFormulaCaption:
+          'Each video frame experiences independent channel bit errors around P_b, creating natural min-to-max PSNR variation across playback.',
+        limitations:
+          'Frames scaled to 48×36 RGB without inter-frame motion compression, FEC, or MP4 muxing.',
+        proposedImprovements:
+          'Keep channel Eb/N0 ≥ 8–9 dB on uncoded links, or add FEC + automatic repeat request (ARQ) packet recovery for real-time compressed video.',
+        solutionComparison: [
+          {
+            option: 'Maintain Link Margin Above 8.5 dB Eb/N0',
+            pros: 'Eliminates distracting frame-by-frame RGB sparkles across the entire clip.',
+            cons: 'Demands stronger RF link budget or adaptive rate fallback at long range.',
+          },
+          {
+            option: 'Per-Frame FEC + Packet Retransmission (Production)',
+            pros: 'Delivers lossless decoded video frames even across bursty 3–6 dB wireless channels.',
+            cons: 'Adds buffering delay and bandwidth overhead.',
+          },
+        ],
+        audienceQuestions: [
+          {
+            id: 'inv5-vid-q1',
+            category: 'Temporal Stability',
+            question: 'Why does PSNR bounce slightly from frame to frame even when SNR stays fixed?',
+            answer:
+              'Each frame draws a fresh set of random Gaussian noise samples. Because bit errors are random events occurring with probability P_b, some frames catch slightly more MSB flips than others.',
+          },
+          {
+            id: 'inv5-vid-q2',
+            category: 'Video Codecs',
+            question: 'Why does this lab transmit each frame independently instead of MP4 inter-frame encoding?',
+            answer:
+              'Inter-frame codecs copy pixels from earlier frames, so one corrupted reference frame smears errors across dozens of following frames. Independent frames let us observe true channel BER frame-by-frame.',
+          },
+          {
+            id: 'inv5-vid-q3',
+            category: 'Throughput & Modulation',
+            question: 'Does switching a video link from BPSK to Gray-QPSK double video bandwidth efficiency at the same PSNR?',
+            answer:
+              'Yes, when Eb/N0 (energy per bit) is held equal: Gray-QPSK transmits 2 bits per symbol instead of 1, doubling symbol-level video throughput while matching BPSK bit error probability P_b and average frame PSNR.',
+            formulaLatex: String.raw`P_b = Q\!\left(\sqrt{\frac{2E_b}{N_0}}\right), \qquad R_{\text{QPSK}} = 2\,R_{\text{BPSK}}\;\text{bits/sym}`,
+          },
+        ],
       },
     },
   },

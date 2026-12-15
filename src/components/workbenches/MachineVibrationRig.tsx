@@ -183,7 +183,7 @@ export const MachineVibrationRig: React.FC<MachineVibrationRigProps> = ({
         <div className="flex items-center gap-2 text-xs font-semibold text-teal-300">
           <Cog className="w-4 h-4 shrink-0" aria-hidden="true" />
           <span>
-            C. Understand the System:{' '}
+            E1. Interactive System Diagram:{' '}
             {mode === 'vibration'
               ? 'How Autocorrelation Finds Repeating Vibration'
               : 'How Autocorrelation Finds Musical Pitch Through Noise'}
@@ -428,7 +428,7 @@ export const MachineVibrationRig: React.FC<MachineVibrationRigProps> = ({
           <div className="pt-3 border-t border-slate-800 space-y-2 text-xs">
             <div className="flex flex-wrap items-center justify-between gap-1">
               <span className="font-semibold text-slate-200">
-                G. Method Check: Biased (<MathFormula tex="1/N" />) vs. Unbiased (<MathFormula tex="1/(N-k)" />)
+                Estimator Check: Biased (<MathFormula tex="1/N" />) vs. Unbiased (<MathFormula tex="1/(N-k)" />)
               </span>
               <span className="font-mono tabular-nums text-slate-400">
                 at k = {clampedProbeLag}: {probeRhoBiased.toFixed(3)} vs {probeRhoUnbiased.toFixed(3)}

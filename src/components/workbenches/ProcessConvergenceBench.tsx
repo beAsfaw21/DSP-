@@ -196,7 +196,7 @@ export const ProcessConvergenceBench: React.FC<ProcessConvergenceBenchProps> = (
             <ImageIcon className="w-4 h-4 shrink-0" aria-hidden="true" />
           )}
           <span>
-            C. Understand the System:{' '}
+            E1. Interactive System Diagram:{' '}
             {mode === 'temperature'
               ? 'How Sample Count N Calms Random Temperature Noise'
               : 'How Pixel Noise & 8-Bit Clipping Affect Image Quality'}

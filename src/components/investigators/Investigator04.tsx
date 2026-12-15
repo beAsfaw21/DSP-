@@ -26,6 +26,10 @@ import { runAudioFrequencyAnalysisAsync, runAudioNoiseAsync } from '../../dsp/mu
 import { useExperimentState } from '../../hooks/useExperimentState';
 import { decodeUploadedAudioFile, downloadBlob, formatBytes } from '../../utils/mediaBrowser';
 import {
+  FinalInvestigationAnswerData,
+  ResultsEvidenceData,
+} from '../../data/investigatorIntelligence';
+import {
   ComparativeDecision,
   evaluateInv4Alerts,
   ProposedAdjustment,
@@ -1884,6 +1888,40 @@ export const Investigator04: React.FC<Props> = ({
             </div>
           </div>
         </div>
+
+        {/* Targeted Notch Suppression Conceptual Estimate */}
+        {rxExec.intModeB !== 'none' && wirelessData.condB.interferencePower > 1e-6 && (() => {
+          const peakHz = wirelessData.condB.welchPsd.peakFreq;
+          const df = wirelessData.condB.welchPsd.df;
+          const notchRadius = Math.max(2 * df, 30);
+          const remainingNoiseAndInt = Math.max(1e-6, wirelessData.condB.noisePower);
+          const estPostNotchSinrDb = rxExec.desiredSignalEnabled
+            ? 10 * Math.log10(Math.max(1e-9, wirelessData.condB.desiredSignalPower) / remainingNoiseAndInt)
+            : null;
+          const desiredCarrierHz = Math.min(rxExec.desiredCenterFreqHz, rxExec.rxFs * 0.42);
+          const carrierOverlap =
+            rxExec.desiredSignalEnabled && Math.abs(desiredCarrierHz - peakHz) <= notchRadius;
+          return (
+            <div className="bg-[#0F1624] border border-emerald-500/30 rounded p-2.5 text-[11px] space-y-1">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="font-semibold text-emerald-300">
+                  Targeted Welch Notch Estimate (centered at {peakHz.toFixed(1)} Hz, ±{notchRadius.toFixed(0)} Hz)
+                </span>
+                {estPostNotchSinrDb !== null && (
+                  <span className="font-mono tabular-nums text-slate-200">
+                    Current SINR: {formatSnrDb(wirelessData.condB.sinrDb)} dB → Ideal Notch Estimate:{' '}
+                    {carrierOverlap ? 'Blocked (carrier overlap!)' : `${formatSnrDb(estPostNotchSinrDb)} dB`}
+                  </span>
+                )}
+              </div>
+              <p className="text-slate-400">
+                {carrierOverlap
+                  ? `Warning: Desired carrier (${desiredCarrierHz.toFixed(0)} Hz) sits inside the jammer notch band—a notch filter would erase the useful signal too. Shift carrier frequency instead.`
+                  : 'Removing only this narrow jammer spike preserves nearby carriers, assuming the interference tone stays steady inside the notch bandwidth.'}
+              </p>
+            </div>
+          );
+        })()}
       </div>
     </div>
   );
@@ -2810,6 +2848,154 @@ export const Investigator04: React.FC<Props> = ({
     };
   }, [appMode, wirelessData, audioBundle]);
 
+  const resultsEvidence: ResultsEvidenceData = useMemo(() => {
+    if (appMode === 'wireless') {
+      const df = wirelessData.condB.welchPsd.df;
+      const kSeg = wirelessData.condB.welchPsd.numSegments;
+      const peakHz = wirelessData.condB.welchPsd.peakFreq;
+      const peakDb = wirelessData.condB.welchPsd.peakPsdDb;
+      return {
+        items: [
+          {
+            metric: 'Receiver SINR vs Noise/Interference',
+            measuredValue: rxExec.desiredSignalEnabled
+              ? `Cond A: ${formatSnrDb(wirelessData.condA.snrDb)} dB · Cond B: ${formatSnrDb(wirelessData.condB.sinrDb)} dB`
+              : `Cond A Power: ${wirelessData.condA.welchPsd.totalIntegratedPower.toFixed(4)} V² · Cond B: ${wirelessData.condB.welchPsd.totalIntegratedPower.toFixed(4)} V²`,
+            whatItMeasures:
+              'Ratio of useful carrier power to combined background noise plus narrowband jammer power: [[math:\\text{SINR}_{\\text{dB}} = 10\\log_{10}(P_s / (P_n + P_i))]].',
+            whatChangedAndWhy:
+              wirelessData.condB.interferencePower > 0.01
+                ? `Interference added ${wirelessData.condB.interferencePower.toFixed(3)} V² of concentrated tone power on top of ${wirelessData.condB.noisePower.toFixed(3)} V² background noise.`
+                : `With no jammer active, channel quality depends strictly on background noise variance (${wirelessData.condB.noisePower.toFixed(3)} V²).`,
+            engineeringMeaning:
+              'Even a single narrow jammer destroys total receiver SINR unless located and notched or avoided in frequency.',
+          },
+          {
+            metric: 'Dominant Interference Peak & Integrated Power',
+            measuredValue: `Peak: ${peakHz.toFixed(1)} Hz (${peakDb.toFixed(1)} dB/Hz) · Band [A: ${rxBandPowerA.toFixed(3)} | B: ${rxBandPowerB.toFixed(3)} V²]`,
+            whatItMeasures:
+              'Exact frequency coordinate of the strongest spectral emitter and power integrated via [[math:\\sum S_{xx}(f)\\Delta f]].',
+            whatChangedAndWhy:
+              'Flat white noise stays evenly spread near the baseline floor, while sine jammers pile high power onto one narrow bin.',
+            engineeringMeaning:
+              'Gives engineers the exact center frequency needed to configure a targeted notch filter or move channels.',
+          },
+          {
+            metric: 'Welch Resolution & Window Leakage',
+            measuredValue: `Δf = ${df.toFixed(2)} Hz · K = ${kSeg} ${wirelessData.condB.welchPsd.windowType} blocks`,
+            whatItMeasures:
+              'Frequency bin spacing [[math:\\Delta f = f_s / N_{\\text{seg}}]] and variance smoothing across K averaged blocks.',
+            whatChangedAndWhy:
+              rxExec.rxWindow === 'rectangular'
+                ? 'Rectangular window creates higher −13 dB sidelobe skirts that leak strong jammer energy into nearby carrier frequencies.'
+                : 'Hann tapering keeps sidelobes below −31 dB so faint signals remain visible next to strong emitters.',
+            engineeringMeaning:
+              'Choosing Hann windowing and balancing N_seg vs K prevents false floor clutter without hiding closely spaced peaks.',
+          },
+        ],
+        canConclude: [
+          `At [[math:f_s = ${rxExec.rxFs}\\text{ Hz}]] with ${kSeg} averaged ${wirelessData.condB.welchPsd.windowType} segments ([[math:\\Delta f = ${df.toFixed(2)}\\text{ Hz}]]), Welch PSD cleanly locates the dominant emitter at ${peakHz.toFixed(1)} Hz (${peakDb.toFixed(1)} dB/Hz).`,
+          `Integrated PSD area matches total time-domain variance via Parseval’s relation ([[math:\\int S_{xx}(f)\\,df \\approx \\sigma_x^2]]).`,
+          `Condition A stayed near a flat floor (${wirelessData.condA.theoreticalNoiseFloorDbHz.toFixed(1)} dB/Hz), while Condition B added ${rxExec.noiseModeB} tilt and/or jammer spikes.`,
+        ],
+        cannotConclude: [
+          'Cannot resolve two tones separated by less than ≈ 1.5–2 bins ([[math:\\Delta f]]) without increasing Welch segment length N_seg.',
+          'Cannot treat this real-valued baseband model as physical RF hardware with mixer phase noise, antenna multipath fading, or IQ imbalances.',
+          'Cannot blindly apply a notch filter if the desired communication signal overlaps the exact jammer frequency.',
+        ],
+      };
+    }
+
+    return {
+      items: [
+        {
+          metric: 'Welch Resolution & Block Count Trade-Off',
+          measuredValue: `Cond A: Δf=${audioBundle.freqA.welchPsd.df.toFixed(1)} Hz (K=${audioBundle.freqA.welchPsd.numSegments}) · Cond B: Δf=${audioBundle.freqB.welchPsd.df.toFixed(1)} Hz (K=${audioBundle.freqB.welchPsd.numSegments})`,
+          whatItMeasures:
+            'Frequency step [[math:\\Delta f = f_s / N_{\\text{seg}}]] balanced against K averaged blocks.',
+          whatChangedAndWhy:
+            'Increasing segment length N_seg sharpens frequency peaks, while averaging more overlapping blocks K smooths random floor ripples.',
+          engineeringMeaning:
+            'Pick smaller N_seg when you need smoother broadband noise floors, and larger N_seg when separating tight musical harmonics.',
+        },
+        {
+          metric: 'PSD S_xx(f) vs Amplitude Spectrum |X(f)|',
+          measuredValue: `Cond A Peak: ${audioBundle.freqA.amplitudeSpectrum.peakAmplitude.toFixed(4)} FS (${audioBundle.freqA.welchPsd.peakPsdDb.toFixed(1)} dB/Hz) · Cond B: ${audioBundle.freqB.amplitudeSpectrum.peakAmplitude.toFixed(4)} FS`,
+          whatItMeasures:
+            'Per-Hertz power density [[math:S_{xx}(f)]] (whose integral equals variance) vs zero-padded single-tone peak height [[math:|X(f)|]].',
+          whatChangedAndWhy:
+            'Periodic tones stand tall in both views, while broadband noise changes vertical scale smoothly with frequency bandwidth.',
+          engineeringMeaning:
+            'Use Welch PSD to compare random noise floors accurately, and Amplitude |X(f)| to read individual sinusoid amplitudes.',
+        },
+        {
+          metric: 'Spectral Centroid & Time-Frequency Tracking',
+          measuredValue: `Centroids: Cond A ${audioBundle.freqA.spectralCentroidHz.toFixed(0)} Hz · Cond B ${audioBundle.freqB.spectralCentroidHz.toFixed(0)} Hz`,
+          whatItMeasures:
+            'Brightness balance (center of spectral energy) plus time evolution in the STFT spectrogram.',
+          whatChangedAndWhy:
+            'Positive AR(1) correlation pulls the centroid lower toward bass frequencies, while high-frequency tones or white noise lift it upward.',
+          engineeringMeaning:
+            'Combining Welch PSD with the STFT spectrogram ensures moving chirps and speech transitions are never misread as static spectra.',
+        },
+      ],
+      canConclude: [
+        `Welch PSD cleanly separates steady tones, white hiss, and AR(1) bass tilt across [[math:\\Delta f = ${audioBundle.freqA.welchPsd.df.toFixed(1)}\\text{ Hz}]] / [[math:${audioBundle.freqB.welchPsd.df.toFixed(1)}\\text{ Hz}]] steps.`,
+        'Hann windowing reduces off-bin spectral leakage skirts compared with Rectangular windowing.',
+        'STFT spectrograms show when frequencies change over time (such as chirps), avoiding clip-wide averaging confusion.',
+      ],
+      cannotConclude: [
+        'Cannot measure instantaneous pitch changes (like chirps or spoken syllables) from a single clip-averaged Welch PSD plot alone.',
+        'Cannot mix Amplitude |X(f)| units (FS) with Power Density S_xx(f) units (FS²/Hz) as if they measure the same physical quantity.',
+        'Cannot overcome finite record duration limits without trading time resolution vs frequency sharpness.',
+      ],
+    };
+  }, [appMode, wirelessData, rxExec, rxBandPowerA, rxBandPowerB, audioBundle]);
+
+  const finalAnswer: FinalInvestigationAnswerData = useMemo(() => {
+    if (appMode === 'wireless') {
+      const df = wirelessData.condB.welchPsd.df;
+      const kSeg = wirelessData.condB.welchPsd.numSegments;
+      return {
+        question:
+          'How can Welch Power Spectral Density separate hidden narrowband interference and colored noise from a noisy wireless receiver signal?',
+        whatWeDid: `We analyzed Cond A (clean white floor) vs Cond B (${rxExec.noiseModeB} floor + ${rxExec.intModeB} interference) at [[math:f_s = ${rxExec.rxFs}\\text{ Hz}]] using ${kSeg} averaged ${rxExec.rxWindow} segments ([[math:\\Delta f = ${df.toFixed(2)}\\text{ Hz}]]).`,
+        whatWeObserved: `Condition B total integrated power reached ${wirelessData.condB.welchPsd.totalIntegratedPower.toFixed(4)} V² with dominant peak at ${wirelessData.condB.welchPsd.peakFreq.toFixed(1)} Hz (${wirelessData.condB.welchPsd.peakPsdDb.toFixed(1)} dB/Hz)${rxExec.desiredSignalEnabled ? `, dropping SINR to ${formatSnrDb(wirelessData.condB.sinrDb)} dB` : ''}.`,
+        whyItHappened:
+          'By the Wiener-Khinchin theorem ([[math:S_{xx}(f) = \\mathcal{F}\\{R_{xx}[k]\\}]]), white noise spreads flatly, AR(1) correlation concentrates power into slow low frequencies, and periodic jammers pile power into sharp spectral spikes.',
+        whatResultsMean:
+          'Welch averaging smooths random noise variance across K blocks while keeping narrow emitters tall and accurately pinpointed in frequency.',
+        recommendation:
+          rxExec.rxWindow === 'rectangular'
+            ? 'Switch to a Hann window with 50% overlap to curb −13 dB leakage skirts, then notch or tune away from the detected interference frequency.'
+            : 'Keep Hann windowing with 50% overlap, use Δf to verify jammer frequency, and target a narrow notch filter only if the desired carrier sits outside that band.',
+        limitations:
+          'Baseband educational PSD model without analog RF selectivity, nonlinear ADC clipping, or frequency-hopping jammers.',
+        finalConclusion: `Welch PSD turns noisy time waveforms into clear spectral evidence: pinpointing interference at ${wirelessData.condB.welchPsd.peakFreq.toFixed(1)} Hz (${wirelessData.condB.welchPsd.peakPsdDb.toFixed(1)} dB/Hz) and confirming Parseval energy conservation across ${kSeg} averaged blocks.`,
+        supportingFormulaLatex: String.raw`\hat{S}_{xx}^{\text{Welch}}(f) = \frac{1}{K}\sum_{m=1}^{K}\hat{P}_{m}(f), \qquad \Delta f = \frac{f_s}{N_{\text{seg}}}`,
+        supportingFormulaCaption: 'Averaging K overlapping windowed blocks lowers noise floor variance while resolving narrow tones.',
+      };
+    }
+
+    return {
+      question:
+        'How do Welch segment size, windowing, and amplitude vs PSD plots work together to inspect audio frequencies clearly?',
+      whatWeDid: `We compared ${audioBundle.labelA} (N_seg=${audioExec.npersegA}, ${audioExec.windowA}) vs ${audioBundle.labelB} (N_seg=${audioExec.npersegB}, ${audioExec.windowB}) using Welch PSD, Amplitude Spectrum |X(f)|, and STFT spectrograms.`,
+      whatWeObserved: `${audioBundle.labelA} resolved Δf = ${audioBundle.freqA.welchPsd.df.toFixed(1)} Hz (peak ${audioBundle.freqA.welchPsd.peakFreq.toFixed(1)} Hz, centroid ${audioBundle.freqA.spectralCentroidHz.toFixed(0)} Hz) vs ${audioBundle.labelB} Δf = ${audioBundle.freqB.welchPsd.df.toFixed(1)} Hz (peak ${audioBundle.freqB.welchPsd.peakFreq.toFixed(1)} Hz, centroid ${audioBundle.freqB.spectralCentroidHz.toFixed(0)} Hz).`,
+      whyItHappened:
+        'Longer segments sharpen frequency spacing Δf at the expense of fewer averaged blocks K; Hann tapering suppresses side-bin leakage by over 18 dB relative to Rectangular truncation.',
+      whatResultsMean:
+        'Selecting the right segment size and Hann window keeps weak tones visible next to strong sounds, while STFT tracks moving chirps.',
+      recommendation:
+        'Default to Hann windowing with 50% overlap, inspect Welch PSD for noise floors/variance, Amplitude |X(f)| for tone heights, and STFT whenever frequencies sweep over time.',
+      limitations:
+        'Mono baseband analysis (≤ 24 kHz) without human perceptual loudness curves or spatial stereo phase.',
+      finalConclusion: `Pairing Hann-windowed Welch PSD with Amplitude spectra and STFT spectrograms cleanly isolates steady audio tones (${audioBundle.freqB.welchPsd.peakFreq.toFixed(1)} Hz), noise color tilts, and time-varying sweeps.`,
+      supportingFormulaLatex: String.raw`\int_0^{f_s/2} S_{xx}(f)\,df \approx \sigma_x^2, \qquad \Delta f = \frac{f_s}{N_{\text{seg}}}`,
+      supportingFormulaCaption: 'Area under Welch PSD equals signal variance; N_seg trades bin resolution against block variance.',
+    };
+  }, [appMode, wirelessData, rxExec, audioBundle, audioExec]);
+
   return (
     <InvestigatorLayout
       spec={spec}
@@ -2822,6 +3008,8 @@ export const Investigator04: React.FC<Props> = ({
       onApplyAdjustment={handleApplyAdjustment}
       liveEquationBindings={liveEquationBindings}
       comparativeDecision={comparativeDecision}
+      resultsEvidence={resultsEvidence}
+      finalAnswer={finalAnswer}
       applicationTitleOverride={
         appMode === 'wireless'
           ? spec.applicationTitle
@@ -2919,7 +3107,7 @@ export const Investigator04: React.FC<Props> = ({
               whyItChanged:
                 'Smooth AR(1) noise tilts the floor toward low frequencies, while narrow interference tones pile huge power onto single frequencies—standing high above the flat noise floor and useful signal.',
               mathProperty:
-                'The Wiener-Khinchin theorem links time memory directly to frequency shape: S_xx(f) = F{R_xx[k]}. Also by Parseval’s law, adding up the area under the PSD curve equals the signal’s total variance.',
+                'The Wiener-Khinchin theorem links time memory directly to frequency shape: [[math:S_{xx}(f) = \\mathcal{F}\\{R_{xx}[k]\\}]]. Also by Parseval’s law, adding up the area under the PSD curve equals the signal’s total variance.',
               engineeringConclusion:
                 'Raw time plots look like a messy squiggle when signals mix together; Welch PSD cleanly pinpoints exact jammer frequencies so engineers can notch them out or tune to cleaner channels.',
               whatToInvestigateNext:
@@ -2932,9 +3120,9 @@ export const Investigator04: React.FC<Props> = ({
           : {
               whatChanged: `${audioBundle.labelA} (total power = ${audioBundle.freqA.welchPsd.totalIntegratedPower.toFixed(4)} FS², peak = ${audioBundle.freqA.welchPsd.peakFreq.toFixed(1)} Hz) vs ${audioBundle.labelB} (total power = ${audioBundle.freqB.welchPsd.totalIntegratedPower.toFixed(4)} FS², peak = ${audioBundle.freqB.welchPsd.peakFreq.toFixed(1)} Hz).`,
               whyItChanged:
-                'Noise color (flat hiss vs low-frequency rumble), whistle tones, window choice (Hann vs Rectangular), and block size N_seg directly control how clearly true audio harmonics stand out.',
+                'Noise color (flat hiss vs low-frequency rumble), whistle tones, window choice (Hann vs Rectangular), and block size [[math:N_{\\text{seg}}]] directly control how clearly true audio harmonics stand out.',
               mathProperty:
-                'Welch PSD measures power per Hertz (area equals variance), while Amplitude Spectrum |X(f)| shows exact peak wave height in FS.',
+                'Welch PSD measures power per Hertz (area equals variance), while Amplitude Spectrum [[math:|X(f)|]] shows exact peak wave height in FS.',
               engineeringConclusion:
                 'Using Welch PSD for clean noise floors, Amplitude Spectrum for exact tone strength, and Spectrograms for moving pitch gives the complete picture of any sound.',
               whatToInvestigateNext:
@@ -2945,10 +3133,10 @@ export const Investigator04: React.FC<Props> = ({
       }
       interpretationText={
         appMode === 'wireless'
-          ? `At fs = ${rxExec.rxFs} Hz with ${wirelessData.condB.welchPsd.numSegments} ${wirelessData.condB.welchPsd.windowType} segments (step Δf = ${wirelessData.condB.welchPsd.df.toFixed(2)} Hz), Cond A stays near a flat ${wirelessData.condA.theoreticalNoiseFloorDbHz.toFixed(1)} dB/Hz floor while Cond B peaks at ${wirelessData.condB.welchPsd.peakFreq.toFixed(1)} Hz (${wirelessData.condB.welchPsd.peakPsdDb.toFixed(1)} dB/Hz).`
-          : `${audioBundle.labelA} measures frequencies in steps of Δf = ${audioBundle.freqA.welchPsd.df.toFixed(1)} Hz (${audioBundle.freqA.welchPsd.numSegments} blocks), while ${audioBundle.labelB} uses Δf = ${audioBundle.freqB.welchPsd.df.toFixed(1)} Hz (${audioBundle.freqB.welchPsd.numSegments} blocks).`
+          ? `At [[math:f_s = ${rxExec.rxFs}\\text{ Hz}]] with ${wirelessData.condB.welchPsd.numSegments} ${wirelessData.condB.welchPsd.windowType} segments (step [[math:\\Delta f = ${wirelessData.condB.welchPsd.df.toFixed(2)}\\text{ Hz}]]), Cond A stays near a flat ${wirelessData.condA.theoreticalNoiseFloorDbHz.toFixed(1)} dB/Hz floor while Cond B peaks at ${wirelessData.condB.welchPsd.peakFreq.toFixed(1)} Hz (${wirelessData.condB.welchPsd.peakPsdDb.toFixed(1)} dB/Hz).`
+          : `${audioBundle.labelA} measures frequencies in steps of [[math:\\Delta f = ${audioBundle.freqA.welchPsd.df.toFixed(1)}\\text{ Hz}]] (${audioBundle.freqA.welchPsd.numSegments} blocks), while ${audioBundle.labelB} uses [[math:\\Delta f = ${audioBundle.freqB.welchPsd.df.toFixed(1)}\\text{ Hz}]] (${audioBundle.freqB.welchPsd.numSegments} blocks).`
       }
-      directAnswerText={`Time correlation shifts where random noise energy sits across frequency without changing total power: white noise (a = 0) spreads evenly everywhere, while positive correlation (a = ${thExec.corrA.toFixed(2)}) piles power at low frequencies (and negative a piles it at high frequencies), matching S_xx(f) = F{R_xx[k]}.`}
+      directAnswerText={`Time correlation shifts where random noise energy sits across frequency without changing total power: white noise (a = 0) spreads evenly everywhere, while positive correlation (a = ${thExec.corrA.toFixed(2)}) piles power at low frequencies (and negative a piles it at high frequencies), matching [[math:S_{xx}(f) = \\mathcal{F}\\{R_{xx}[k]\\}]].`}
     />
   );
 };
