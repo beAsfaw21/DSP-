@@ -111,40 +111,40 @@ export const AudioPlayerBar: React.FC<AudioPlayerBarProps> = ({ tracks }) => {
   };
 
   return (
-    <div className="bg-[#0D1422] border border-slate-800 rounded-lg p-3.5 space-y-3">
+    <div className="bg-[#FFFFFF] border border-[#DCE3EB] rounded-xl p-4 sm:p-5 space-y-4 shadow-xs">
       {/* Unified Accessible Audio Transport Console */}
-      <div className="flex flex-wrap items-center justify-between gap-3 bg-[#080D18] border border-slate-800 rounded-md px-3 py-2.5">
-        <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-3 bg-[#F5F7FA] border border-[#DCE3EB] rounded-lg px-4 py-3">
+        <div className="flex flex-wrap items-center gap-2.5">
           <button
             type="button"
             onClick={() => void handleTogglePlay()}
             aria-label={isPlaying ? `Pause ${activeTrack?.label ?? 'audio'}` : `Play ${activeTrack?.label ?? 'audio'}`}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold bg-cyan-400 text-slate-950 rounded hover:bg-cyan-300 transition-colors whitespace-nowrap"
+            className="inline-flex items-center gap-1.5 px-4 py-2 text-[16px] font-semibold bg-[#175CD3] text-white rounded-md hover:bg-[#144EB8] transition-colors whitespace-nowrap"
           >
-            {isPlaying ? <Pause className="w-3.5 h-3.5" aria-hidden="true" /> : <Play className="w-3.5 h-3.5" aria-hidden="true" />}
+            {isPlaying ? <Pause className="w-4 h-4" aria-hidden="true" /> : <Play className="w-4 h-4" aria-hidden="true" />}
             {isPlaying ? 'Pause' : 'Play'}
           </button>
           <button
             type="button"
             onClick={handleStop}
             aria-label="Stop and rewind audio"
-            className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-slate-300 border border-slate-700 rounded hover:border-slate-500 whitespace-nowrap"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-[16px] font-medium text-[#172B4D] bg-[#FFFFFF] border border-[#DCE3EB] rounded-md hover:border-[#175CD3] whitespace-nowrap"
           >
-            <Square className="w-3 h-3" aria-hidden="true" />
+            <Square className="w-3.5 h-3.5" aria-hidden="true" />
             Stop
           </button>
-          <span className="text-xs font-medium text-slate-200 ml-1">
+          <span className="text-[16px] font-medium text-[#52647A] ml-1">
             {isPlaying ? 'Playing:' : 'Selected:'}{' '}
-            <strong className="text-cyan-300">{activeTrack?.label}</strong>
+            <strong className="text-[#175CD3]">{activeTrack?.label}</strong>
           </span>
         </div>
 
         {/* Timeline Scrubber */}
-        <div className="flex-1 min-w-[180px] flex items-center gap-2 text-[11px] font-mono tabular-nums text-slate-400">
+        <div className="flex-1 min-w-[200px] flex items-center gap-2.5 text-[15px] font-mono tabular-nums text-[#52647A]">
           <label htmlFor="audio-playback-scrub" className="sr-only">
             Audio playback position
           </label>
-          <span className="w-11 text-right">{formatSec(currentTime)}</span>
+          <span className="w-14 text-right">{formatSec(currentTime)}</span>
           <input
             id="audio-playback-scrub"
             type="range"
@@ -159,7 +159,7 @@ export const AudioPlayerBar: React.FC<AudioPlayerBarProps> = ({ tracks }) => {
             }}
             className="w-full"
           />
-          <span className="w-11">{formatSec(displayDuration)}</span>
+          <span className="w-14">{formatSec(displayDuration)}</span>
         </div>
 
         {/* Volume Control */}
@@ -168,12 +168,12 @@ export const AudioPlayerBar: React.FC<AudioPlayerBarProps> = ({ tracks }) => {
             type="button"
             onClick={() => setMuted((m) => !m)}
             aria-label={muted ? 'Unmute audio playback' : 'Mute audio playback'}
-            className="p-1 text-slate-300 hover:text-white border border-slate-700 rounded"
+            className="p-1.5 text-[#172B4D] bg-[#FFFFFF] border border-[#DCE3EB] rounded hover:border-[#175CD3]"
           >
             {muted || volume === 0 ? (
-              <VolumeX className="w-3.5 h-3.5 text-amber-300" aria-hidden="true" />
+              <VolumeX className="w-4 h-4 text-[#B45309]" aria-hidden="true" />
             ) : (
-              <Volume2 className="w-3.5 h-3.5 text-cyan-300" aria-hidden="true" />
+              <Volume2 className="w-4 h-4 text-[#175CD3]" aria-hidden="true" />
             )}
           </button>
           <label htmlFor="audio-playback-volume" className="sr-only">
@@ -191,9 +191,9 @@ export const AudioPlayerBar: React.FC<AudioPlayerBarProps> = ({ tracks }) => {
               setMuted(false);
               setVolume(v);
             }}
-            className="w-20"
+            className="w-24"
           />
-          <span className="text-[11px] font-mono tabular-nums text-slate-400 w-9 text-right">
+          <span className="text-[15px] font-mono tabular-nums text-[#52647A] w-11 text-right">
             {Math.round((muted ? 0 : volume) * 100)}%
           </span>
         </div>
@@ -215,25 +215,25 @@ export const AudioPlayerBar: React.FC<AudioPlayerBarProps> = ({ tracks }) => {
       )}
 
       {/* Track Selector Cards + Per-Condition Listen & WAV Export */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
         {tracks.map((track) => {
           const isActive = activeTrack?.id === track.id;
           const labelColor =
             track.accent === 'amber'
-              ? 'text-amber-300'
+              ? 'text-[#B45309]'
               : track.accent === 'emerald'
-                ? 'text-emerald-300'
-                : 'text-cyan-300';
+                ? 'text-[#15803D]'
+                : 'text-[#175CD3]';
 
           return (
             <div
               key={track.id}
-              className={`bg-[#080D18] border rounded-lg p-3 space-y-2 transition-colors ${
-                isActive ? 'border-cyan-500/50' : 'border-slate-800'
+              className={`bg-[#F5F7FA] border rounded-lg p-3.5 space-y-2.5 transition-colors ${
+                isActive ? 'border-[#175CD3]' : 'border-[#DCE3EB]'
               }`}
             >
               <div className="flex items-center justify-between gap-2">
-                <span className={`text-xs font-semibold truncate ${labelColor}`}>{track.label}</span>
+                <span className={`text-[16px] font-semibold truncate ${labelColor}`}>{track.label}</span>
                 <button
                   type="button"
                   onClick={() => {
@@ -244,9 +244,9 @@ export const AudioPlayerBar: React.FC<AudioPlayerBarProps> = ({ tracks }) => {
                     );
                   }}
                   aria-label={`Download ${track.label} WAV`}
-                  className="inline-flex items-center gap-1 text-[11px] text-slate-300 hover:text-white border border-slate-700 rounded px-2 py-0.5 whitespace-nowrap shrink-0"
+                  className="inline-flex items-center gap-1 text-[14px] font-medium text-[#172B4D] bg-[#FFFFFF] border border-[#DCE3EB] rounded px-2.5 py-1 hover:border-[#175CD3] whitespace-nowrap shrink-0"
                 >
-                  <Download className="w-3 h-3" aria-hidden="true" />
+                  <Download className="w-3.5 h-3.5" aria-hidden="true" />
                   WAV
                 </button>
               </div>
@@ -256,27 +256,27 @@ export const AudioPlayerBar: React.FC<AudioPlayerBarProps> = ({ tracks }) => {
                   onClick={() =>
                     isActive ? void handleTogglePlay() : void handleSelectTrack(track.id, true)
                   }
-                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded text-[11px] font-medium transition-colors whitespace-nowrap ${
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-[15px] font-semibold transition-colors whitespace-nowrap ${
                     isActive && isPlaying
-                      ? 'bg-cyan-400 text-slate-950 font-semibold'
+                      ? 'bg-[#175CD3] text-white'
                       : isActive
-                        ? 'bg-cyan-500/20 text-cyan-200 border border-cyan-500/40'
-                        : 'bg-[#0D1422] text-slate-300 border border-slate-700 hover:border-slate-500'
+                        ? 'bg-[#EFF6FF] text-[#175CD3] border border-[#175CD3]/40'
+                        : 'bg-[#FFFFFF] text-[#172B4D] border border-[#DCE3EB] hover:border-[#175CD3]'
                   }`}
                 >
                   {isActive && isPlaying ? (
                     <>
-                      <Pause className="w-3 h-3" aria-hidden="true" />
+                      <Pause className="w-3.5 h-3.5" aria-hidden="true" />
                       Pause
                     </>
                   ) : (
                     <>
-                      <Play className="w-3 h-3" aria-hidden="true" />
+                      <Play className="w-3.5 h-3.5" aria-hidden="true" />
                       {isActive ? 'Play Selected' : 'Listen'}
                     </>
                   )}
                 </button>
-                <span className="text-[11px] font-mono tabular-nums text-slate-400">
+                <span className="text-[14px] font-mono tabular-nums text-[#52647A]">
                   {track.samples.length.toLocaleString()} @ {track.sampleRate} Hz
                 </span>
               </div>

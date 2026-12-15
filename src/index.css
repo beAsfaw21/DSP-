@@ -1,5 +1,4 @@
 @import "tailwindcss";
-@custom-variant dark (&:where(.dark, .dark *));
 
 @layer base {
   :root {
@@ -10,16 +9,18 @@
 
   body {
     font-family: var(--font-sans);
-    background-color: #060a12;
-    color: #f1f5f9;
+    background-color: #FFFFFF;
+    color: #172B4D;
+    font-size: 17px;
     letter-spacing: 0.005em;
-    line-height: 1.55;
+    line-height: 1.6;
     -webkit-font-smoothing: antialiased;
   }
 
   h1, h2, h3, h4 {
     font-family: var(--font-display);
     text-wrap: balance;
+    color: #172B4D;
   }
 
   code, pre, .font-mono {
@@ -27,12 +28,23 @@
     font-variant-numeric: tabular-nums;
   }
 
+  select,
+  input[type="text"],
+  input[type="number"],
+  textarea {
+    background-color: #FFFFFF;
+    color: #172B4D;
+    border-color: #DCE3EB;
+    font-size: 17px;
+  }
+
   button:focus-visible,
   a:focus-visible,
   input:focus-visible,
   select:focus-visible,
+  textarea:focus-visible,
   summary:focus-visible {
-    outline: 2px solid #22d3ee;
+    outline: 2px solid #175CD3;
     outline-offset: 2px;
   }
 }
@@ -43,10 +55,10 @@
 
 /* Precision instrument coordinate grid strictly for schematic viewports */
 .lab-grid-surface {
-  background-color: #070b14;
+  background-color: #F5F7FA;
   background-image:
-    linear-gradient(to right, rgba(148, 163, 184, 0.055) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(148, 163, 184, 0.055) 1px, transparent 1px);
+    linear-gradient(to right, rgba(23, 43, 77, 0.05) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(23, 43, 77, 0.05) 1px, transparent 1px);
   background-size: 24px 24px;
 }
 
@@ -68,28 +80,29 @@
 
 /* Custom scientific range slider styling */
 input[type="range"] {
-  accent-color: #06b6d4;
+  accent-color: #175CD3;
+  height: 1.5rem;
 }
 
-/* KaTeX dark-laboratory presentation & highlighted variable tokens */
+/* KaTeX light-laboratory presentation & highlighted variable tokens */
 .katex-lab {
-  color: #f8fafc;
+  color: #172B4D;
 }
 
 .katex-lab .katex {
-  font-size: 1.06em;
+  font-size: 1.18em;
 }
 
 .katex-lab-display .katex-display {
-  margin: 0.25rem 0;
+  margin: 0.35rem 0;
   overflow-x: auto;
   overflow-y: hidden;
-  padding-bottom: 0.25rem;
+  padding-bottom: 0.3rem;
 }
 
 .math-var-active {
-  color: #22d3ee !important;
-  text-shadow: 0 0 12px rgba(34, 211, 238, 0.35);
+  color: #175CD3 !important;
+  font-weight: 600;
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -13,14 +13,14 @@ export const OutputExplanationsPanel: React.FC<OutputExplanationsPanelProps> = (
   return (
     <section
       aria-label="What These Numbers Mean"
-      className="bg-[#0F1624] border border-slate-800 rounded-lg p-5 space-y-4"
+      className="bg-[#FFFFFF] border border-[#DCE3EB] rounded-xl p-6 space-y-5 shadow-xs"
     >
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#DCE3EB] pb-3.5">
         <div>
-          <h2 className="text-sm font-semibold uppercase tracking-wider text-slate-200">
+          <h2 className="text-[22px] sm:text-[24px] font-semibold text-[#172B4D]">
             What These Output Numbers Mean
           </h2>
-          <p className="text-xs text-slate-400 mt-0.5">
+          <p className="text-[17px] text-[#52647A] mt-0.5">
             Plain-English guide to every measured number, its formula, and what high or low values tell you.
           </p>
         </div>
@@ -28,13 +28,13 @@ export const OutputExplanationsPanel: React.FC<OutputExplanationsPanelProps> = (
           type="button"
           onClick={() => setOpenAll((v) => !v)}
           aria-expanded={openAll}
-          className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-cyan-300 border border-slate-700 rounded-md hover:border-cyan-500/50 bg-[#080D18]"
+          className="inline-flex items-center gap-1.5 px-4 py-2 text-[16px] font-semibold text-[#175CD3] border border-[#DCE3EB] rounded-md hover:border-[#175CD3] bg-[#F5F7FA]"
         >
           {openAll ? 'Compact View' : 'Show Full Guide'}
           {openAll ? (
-            <ChevronUp className="w-3.5 h-3.5" aria-hidden="true" />
+            <ChevronUp className="w-4 h-4" aria-hidden="true" />
           ) : (
-            <ChevronDown className="w-3.5 h-3.5" aria-hidden="true" />
+            <ChevronDown className="w-4 h-4" aria-hidden="true" />
           )}
         </button>
       </div>
@@ -43,40 +43,40 @@ export const OutputExplanationsPanel: React.FC<OutputExplanationsPanelProps> = (
         {outputs.map((item) => (
           <article
             key={item.metric}
-            className="bg-[#080D18] border border-slate-800 rounded-lg p-4 space-y-2.5 flex flex-col justify-between"
+            className="bg-[#F5F7FA] border border-[#DCE3EB] rounded-xl p-4 space-y-3 flex flex-col justify-between"
           >
-            <div className="space-y-2">
+            <div className="space-y-2.5">
               <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1">
-                <h3 className="text-sm font-semibold text-cyan-300">{item.metric}</h3>
-                <span className="text-xs font-mono text-slate-400">{item.units}</span>
+                <h3 className="text-[19px] font-semibold text-[#175CD3]">{item.metric}</h3>
+                <span className="text-[15px] font-mono text-[#52647A]">{item.units}</span>
               </div>
-              <p className="text-xs text-slate-200 leading-relaxed">{item.whatItMeasures}</p>
-              <div className="bg-[#0F1624] border border-slate-800 rounded px-3 py-2 text-slate-100 overflow-x-auto">
+              <p className="text-[17px] text-[#172B4D] leading-[1.6]">{item.whatItMeasures}</p>
+              <div className="bg-[#FFFFFF] border border-[#DCE3EB] rounded-lg px-3.5 py-2.5 text-[#172B4D] overflow-x-auto">
                 <MathFormula tex={item.formulaLatex} ariaLabel={item.formulaSummary} />
               </div>
             </div>
 
             {openAll && (
-              <dl className="pt-2.5 border-t border-slate-800/80 space-y-2 text-xs leading-relaxed">
+              <dl className="pt-3 border-t border-[#DCE3EB] space-y-2.5 text-[16px] leading-[1.6]">
                 <div>
-                  <dt className="text-emerald-300 font-semibold">If Higher</dt>
-                  <dd className="text-slate-300">{item.higherMeans}</dd>
+                  <dt className="text-[#15803D] font-semibold">If Higher</dt>
+                  <dd className="text-[#172B4D]">{item.higherMeans}</dd>
                 </div>
                 <div>
-                  <dt className="text-amber-300 font-semibold">If Lower</dt>
-                  <dd className="text-slate-300">{item.lowerMeans}</dd>
+                  <dt className="text-[#B45309] font-semibold">If Lower</dt>
+                  <dd className="text-[#172B4D]">{item.lowerMeans}</dd>
                 </div>
                 <div>
-                  <dt className="text-slate-200 font-semibold">Why Engineers Check It</dt>
-                  <dd className="text-slate-300">{item.engineeringSignificance}</dd>
+                  <dt className="text-[#172B4D] font-semibold">Why Engineers Check It</dt>
+                  <dd className="text-[#52647A]">{item.engineeringSignificance}</dd>
                 </div>
                 <div>
-                  <dt className="text-rose-300 font-semibold">Watch Out For</dt>
-                  <dd className="text-slate-400">{item.limitations}</dd>
+                  <dt className="text-[#B42318] font-semibold">Watch Out For</dt>
+                  <dd className="text-[#52647A]">{item.limitations}</dd>
                 </div>
                 <div>
-                  <dt className="text-cyan-300 font-semibold">Check Alongside</dt>
-                  <dd className="text-slate-300 font-mono">{item.companionMetrics.join(' · ')}</dd>
+                  <dt className="text-[#175CD3] font-semibold">Check Alongside</dt>
+                  <dd className="text-[#172B4D] font-mono text-[15px]">{item.companionMetrics.join(' · ')}</dd>
                 </div>
               </dl>
             )}

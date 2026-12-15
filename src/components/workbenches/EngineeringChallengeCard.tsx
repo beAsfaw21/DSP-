@@ -24,13 +24,6 @@ interface EngineeringChallengeCardProps {
   testId?: string;
 }
 
-const ACCENT_STYLES = {
-  cyan: 'border-cyan-500/35 text-cyan-300',
-  emerald: 'border-emerald-500/35 text-emerald-300',
-  teal: 'border-teal-500/35 text-teal-300',
-  sky: 'border-sky-500/35 text-sky-300',
-};
-
 export const EngineeringChallengeCard: React.FC<EngineeringChallengeCardProps> = ({
   title,
   problemStory,
@@ -38,7 +31,6 @@ export const EngineeringChallengeCard: React.FC<EngineeringChallengeCardProps> =
   onLoadProblem,
   solutions,
   liveMetrics,
-  accentColor = 'cyan',
   testId,
 }) => {
   const [problemLoaded, setProblemLoaded] = useState(false);
@@ -61,17 +53,17 @@ export const EngineeringChallengeCard: React.FC<EngineeringChallengeCardProps> =
   return (
     <div
       data-testid={testId}
-      className="bg-[#070B14] border border-slate-800 rounded-md p-4 space-y-3"
+      className="bg-[#F5F7FA] border border-[#DCE3EB] rounded-lg p-5 space-y-4"
     >
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="space-y-1 flex-1 min-w-0">
-          <div className={`inline-flex items-center gap-1.5 text-xs font-semibold ${ACCENT_STYLES[accentColor].split(' ')[1]}`}>
-            <Target className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div className="space-y-1.5 flex-1 min-w-0">
+          <div className="inline-flex items-center gap-2 text-[18px] font-semibold text-[#175CD3]">
+            <Target className="w-5 h-5 shrink-0" aria-hidden="true" />
             <span>G. Engineering Problem &amp; Solution: {title}</span>
           </div>
-          <p className="text-xs text-slate-200 leading-relaxed">{problemStory}</p>
-          <p className="text-[11px] text-slate-400">
-            <strong className="text-slate-300">Goal: </strong>
+          <p className="text-[17px] text-[#172B4D] leading-[1.6]">{problemStory}</p>
+          <p className="text-[16px] text-[#52647A] leading-[1.6]">
+            <strong className="text-[#172B4D]">Goal: </strong>
             {goalText}
           </p>
         </div>
@@ -79,16 +71,16 @@ export const EngineeringChallengeCard: React.FC<EngineeringChallengeCardProps> =
         <button
           type="button"
           onClick={handleTriggerProblem}
-          className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded border border-amber-500/50 bg-amber-500/15 text-amber-200 hover:bg-amber-500/25 transition-colors whitespace-nowrap shrink-0"
+          className="inline-flex items-center gap-2 px-4 py-2.5 text-[16px] font-semibold rounded-md border border-[#FCD34D] bg-[#FFFBEB] text-[#B45309] hover:bg-[#FEF3C7] transition-colors whitespace-nowrap shrink-0"
         >
           {problemLoaded ? (
             <>
-              <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
+              <RotateCcw className="w-4 h-4" aria-hidden="true" />
               Reload Problem
             </>
           ) : (
             <>
-              <PlayCircle className="w-3.5 h-3.5" aria-hidden="true" />
+              <PlayCircle className="w-4 h-4" aria-hidden="true" />
               Load Problem Scenario
             </>
           )}
@@ -96,9 +88,9 @@ export const EngineeringChallengeCard: React.FC<EngineeringChallengeCardProps> =
       </div>
 
       {/* Testable Solution Buttons */}
-      <div className="flex flex-wrap items-center gap-2 pt-1">
-        <span className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-400 mr-1">
-          <Wrench className="w-3 h-3" aria-hidden="true" />
+      <div className="flex flex-wrap items-center gap-2.5 pt-1">
+        <span className="inline-flex items-center gap-1.5 text-[16px] font-medium text-[#52647A] mr-1">
+          <Wrench className="w-4 h-4" aria-hidden="true" />
           Try a fix:
         </span>
         {solutions.map((sol) => {
@@ -108,10 +100,10 @@ export const EngineeringChallengeCard: React.FC<EngineeringChallengeCardProps> =
               key={sol.id}
               type="button"
               onClick={() => handleTrySolution(sol)}
-              className={`px-3 py-1.5 rounded text-xs font-medium border transition-colors ${
+              className={`px-4 py-2 rounded-md text-[16px] font-medium border transition-colors ${
                 isSelected
-                  ? 'bg-emerald-500/20 border-emerald-400/70 text-emerald-200'
-                  : 'bg-[#0B1220] border-slate-700 text-slate-200 hover:border-cyan-500/60 hover:text-cyan-200'
+                  ? 'bg-[#F0FDF4] border-[#15803D] text-[#15803D]'
+                  : 'bg-[#FFFFFF] border-[#DCE3EB] text-[#172B4D] hover:border-[#175CD3] hover:text-[#175CD3]'
               }`}
             >
               {sol.label}
@@ -122,30 +114,30 @@ export const EngineeringChallengeCard: React.FC<EngineeringChallengeCardProps> =
 
       {/* Live Before -> After Verification Box */}
       {appliedSolution && beforeMetrics && (
-        <div className="bg-[#0B1220] border border-emerald-500/35 rounded p-3 space-y-2 text-xs">
-          <div className="flex items-center gap-1.5 font-semibold text-emerald-300">
-            <CheckCircle2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+        <div className="bg-[#FFFFFF] border border-[#BBF7D0] rounded-md p-4 space-y-3 text-[16px]">
+          <div className="flex items-center gap-2 font-semibold text-[#15803D]">
+            <CheckCircle2 className="w-5 h-5 shrink-0" aria-hidden="true" />
             <span>Result After Trying &ldquo;{appliedSolution.label}&rdquo;</span>
           </div>
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             {liveMetrics.map((afterItem, idx) => {
               const beforeItem = beforeMetrics[idx];
               return (
                 <div
                   key={afterItem.label}
-                  className="bg-[#070B14] border border-slate-800 rounded px-2.5 py-1.5 min-w-0"
+                  className="bg-[#F5F7FA] border border-[#DCE3EB] rounded px-3.5 py-2.5 min-w-0"
                 >
-                  <div className="text-[11px] text-slate-400 truncate">{afterItem.label}</div>
-                  <div className="flex flex-wrap items-center gap-1 font-mono tabular-nums text-xs mt-0.5">
-                    <span className="text-amber-300">{beforeItem?.value ?? '—'}</span>
-                    <ArrowRight className="w-3 h-3 text-slate-500 shrink-0" aria-hidden="true" />
-                    <span className="text-emerald-300 font-semibold">{afterItem.value}</span>
+                  <div className="text-[14px] text-[#52647A] truncate">{afterItem.label}</div>
+                  <div className="flex flex-wrap items-center gap-1.5 font-mono tabular-nums text-[16px] mt-1">
+                    <span className="text-[#B45309] font-medium">{beforeItem?.value ?? '—'}</span>
+                    <ArrowRight className="w-4 h-4 text-[#52647A] shrink-0" aria-hidden="true" />
+                    <span className="text-[#15803D] font-bold">{afterItem.value}</span>
                   </div>
                 </div>
               );
             })}
           </div>
-          <p className="text-slate-200 leading-relaxed">{appliedSolution.explanation}</p>
+          <p className="text-[#172B4D] text-[17px] leading-[1.6]">{appliedSolution.explanation}</p>
         </div>
       )}
     </div>

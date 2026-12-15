@@ -12,7 +12,7 @@ interface SpectrogramCanvasProps {
   testId?: string;
 }
 
-/** Viridis-inspired dark laboratory scientific colormap from floorDb to ceilDb */
+/** Viridis-inspired scientific colormap from floorDb to ceilDb */
 function dbToRgb(norm: number): [number, number, number] {
   const t = Math.max(0, Math.min(1, norm));
   if (t < 0.25) {
@@ -34,7 +34,7 @@ function dbToRgb(norm: number): [number, number, number] {
 export const SpectrogramCanvas: React.FC<SpectrogramCanvasProps> = ({
   title,
   spectrogram,
-  height = 230,
+  height = 240,
   bandHighlightHz,
   testId,
 }) => {
@@ -107,12 +107,12 @@ export const SpectrogramCanvas: React.FC<SpectrogramCanvasProps> = ({
   return (
     <div
       data-testid={testId}
-      className="bg-[#0D1422] border border-slate-800 rounded-lg p-3.5 space-y-2.5"
+      className="bg-[#FFFFFF] border border-[#DCE3EB] rounded-xl p-4 sm:p-5 space-y-3 shadow-xs"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h4 className="text-xs font-semibold text-slate-200 tracking-wide">{title}</h4>
-        <div className="flex items-center gap-2">
-          <div className="text-[11px] font-mono tabular-nums text-slate-400">
+        <h4 className="text-[19px] font-semibold text-[#172B4D]">{title}</h4>
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="text-[14px] font-mono tabular-nums text-[#52647A]">
             FFT={spectrogram.fftSize} · hop={spectrogram.hopSize} · {spectrogram.windowType} · df=
             {spectrogram.df.toFixed(1)} Hz
           </div>
@@ -120,29 +120,29 @@ export const SpectrogramCanvas: React.FC<SpectrogramCanvasProps> = ({
             type="button"
             aria-label={`Download ${title} PNG`}
             onClick={handleDownloadPng}
-            className="inline-flex items-center gap-1 px-1.5 py-0.5 text-[10px] font-mono text-slate-400 hover:text-slate-100 border border-slate-800 rounded hover:border-slate-700"
+            className="inline-flex items-center gap-1 px-2.5 py-1 text-[14px] font-mono font-medium text-[#52647A] hover:text-[#172B4D] border border-[#DCE3EB] bg-[#F5F7FA] rounded hover:border-[#175CD3]"
           >
-            <Download className="w-2.5 h-2.5" aria-hidden="true" />
+            <Download className="w-3.5 h-3.5" aria-hidden="true" />
             PNG
           </button>
         </div>
       </div>
 
-      <div className="flex gap-2 items-stretch">
+      <div className="flex gap-2.5 items-stretch">
         {/* Y-axis labels */}
-        <div className="flex flex-col justify-between text-[10px] font-mono tabular-nums text-slate-400 py-0.5 w-12 text-right shrink-0">
-          <span>{(nyquist / 1000).toFixed(1)}kHz</span>
-          <span>{(nyquist / 2000).toFixed(1)}kHz</span>
+        <div className="flex flex-col justify-between text-[13px] font-mono tabular-nums text-[#52647A] py-0.5 w-16 text-right shrink-0">
+          <span>{(nyquist / 1000).toFixed(1)} kHz</span>
+          <span>{(nyquist / 2000).toFixed(1)} kHz</span>
           <span>0 Hz</span>
         </div>
 
-        <div className="flex-1 min-w-0 space-y-1">
+        <div className="flex-1 min-w-0 space-y-1.5">
           <div className="relative">
             <canvas
               ref={canvasRef}
               style={{ height: `${height}px` }}
               aria-label={`${title} STFT spectrogram (${spectrogram.windowType} window, FFT ${spectrogram.fftSize}, df ${spectrogram.df.toFixed(1)} Hz)`}
-              className="w-full block rounded border border-slate-800 cursor-crosshair bg-[#070B14]"
+              className="w-full block rounded-md border border-[#DCE3EB] cursor-crosshair bg-[#0C1028]"
               onMouseMove={(e) => {
                 const rect = e.currentTarget.getBoundingClientRect();
                 const fx = Math.max(0, Math.min(0.999, (e.clientX - rect.left) / rect.width));
@@ -165,7 +165,7 @@ export const SpectrogramCanvas: React.FC<SpectrogramCanvasProps> = ({
               (bandHighlightHz[0] > 0 || bandHighlightHz[1] < nyquist - 1) && (
                 <div
                   aria-hidden="true"
-                  className="pointer-events-none absolute inset-x-0 border-y border-dashed border-cyan-300/60 bg-cyan-400/5"
+                  className="pointer-events-none absolute inset-x-0 border-y-2 border-dashed border-white/85 bg-white/10"
                   style={{
                     top: `${bandTopPct}%`,
                     height: `${Math.max(1, bandBottomPct - bandTopPct)}%`,
@@ -173,7 +173,7 @@ export const SpectrogramCanvas: React.FC<SpectrogramCanvasProps> = ({
                 />
               )}
           </div>
-          <div className="flex justify-between text-[10px] font-mono tabular-nums text-slate-400">
+          <div className="flex justify-between text-[13px] font-mono tabular-nums text-[#52647A]">
             <span>0.00 s</span>
             <span>Time (s) · fs={spectrogram.sampleRate} Hz</span>
             <span>{maxTime.toFixed(2)} s</span>
@@ -181,11 +181,11 @@ export const SpectrogramCanvas: React.FC<SpectrogramCanvasProps> = ({
         </div>
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono tabular-nums text-slate-400 pt-0.5">
+      <div className="flex flex-wrap items-center justify-between gap-2 text-[14px] font-mono tabular-nums text-[#52647A] pt-1">
         <div className="flex items-center gap-2">
           <span>Low ({floorDb.toFixed(0)} dB)</span>
           <span
-            className="inline-block w-24 h-2 rounded-xs border border-slate-700"
+            className="inline-block w-28 h-2.5 rounded-xs border border-[#DCE3EB]"
             style={{
               background:
                 'linear-gradient(90deg, rgb(12,16,40), rgb(40,54,120), rgb(15,169,180), rgb(180,209,85), rgb(250,234,40))',
@@ -194,7 +194,7 @@ export const SpectrogramCanvas: React.FC<SpectrogramCanvasProps> = ({
           <span>Peak ({ceilDb.toFixed(0)} dB)</span>
         </div>
         {hoverInfo && (
-          <span className="text-cyan-300">
+          <span className="text-[#175CD3] font-semibold">
             t={hoverInfo.time.toFixed(2)}s · f={hoverInfo.freq.toFixed(0)}Hz · {hoverInfo.db.toFixed(1)} dB
           </span>
         )}

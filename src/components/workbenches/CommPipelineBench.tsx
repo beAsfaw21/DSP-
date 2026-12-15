@@ -207,23 +207,23 @@ export const CommPipelineBench: React.FC<CommPipelineBenchProps> = ({
   return (
     <section
       aria-label="Interactive Digital Communication Transceiver Workbench"
-      className="bg-[#0B1220] border border-slate-800 rounded-lg p-4 sm:p-5 space-y-4"
+      className="bg-[#FFFFFF] border border-[#DCE3EB] rounded-lg shadow-xs p-5 sm:p-6 space-y-5"
       data-testid="inv5-comm-workbench"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2 text-xs font-semibold text-sky-300">
-          <Radio className="w-4 h-4 shrink-0" aria-hidden="true" />
+        <div className="flex items-center gap-2 text-[20px] font-bold text-[#172B4D]">
+          <Radio className="w-5 h-5 text-[#175CD3] shrink-0" aria-hidden="true" />
           <span>E1. Interactive System Diagram: End-to-End Digital Transmission Chain</span>
         </div>
 
-        <div className="inline-flex items-center gap-1 p-0.5 bg-[#070B14] border border-slate-800 rounded-md">
+        <div className="inline-flex items-center gap-1 p-1 bg-[#F5F7FA] border border-[#DCE3EB] rounded-md">
           <button
             type="button"
             onClick={() => setInspectCond('A')}
-            className={`px-2.5 py-1 text-xs font-medium rounded transition-colors ${
+            className={`px-3 py-1.5 text-[15px] font-medium rounded transition-colors ${
               inspectCond === 'A'
-                ? 'bg-cyan-500/20 text-cyan-200'
-                : 'text-slate-400 hover:text-slate-200'
+                ? 'bg-[#175CD3] text-[#FFFFFF]'
+                : 'text-[#52647A] hover:text-[#172B4D]'
             }`}
           >
             Inspect A ({modulationA.toUpperCase()} {snrA.toFixed(1)} dB)
@@ -231,10 +231,10 @@ export const CommPipelineBench: React.FC<CommPipelineBenchProps> = ({
           <button
             type="button"
             onClick={() => setInspectCond('B')}
-            className={`px-2.5 py-1 text-xs font-medium rounded transition-colors ${
+            className={`px-3 py-1.5 text-[15px] font-medium rounded transition-colors ${
               inspectCond === 'B'
-                ? 'bg-amber-500/20 text-amber-200'
-                : 'text-slate-400 hover:text-slate-200'
+                ? 'bg-[#B45309] text-[#FFFFFF]'
+                : 'text-[#52647A] hover:text-[#172B4D]'
             }`}
           >
             Inspect B ({modulationB.toUpperCase()} {snrB.toFixed(1)} dB)
@@ -243,7 +243,7 @@ export const CommPipelineBench: React.FC<CommPipelineBenchProps> = ({
       </div>
 
       {/* Clickable 5-Stage Transceiver Block Diagram */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5">
         {stages.map((st, idx) => {
           const active = activeStage === st.id;
           return (
@@ -251,24 +251,24 @@ export const CommPipelineBench: React.FC<CommPipelineBenchProps> = ({
               <button
                 type="button"
                 onClick={() => setActiveStage(st.id)}
-                className={`flex-1 min-w-0 text-left rounded-md border px-3 py-2.5 transition-colors ${
+                className={`flex-1 min-w-0 text-left rounded-md border px-3.5 py-2.5 transition-colors ${
                   active
-                    ? 'bg-sky-500/15 border-sky-400/70 text-slate-50'
-                    : 'bg-[#070B14] border-slate-800 text-slate-300 hover:border-slate-600'
+                    ? 'bg-[#EFF6FF] border-[#175CD3] text-[#172B4D]'
+                    : 'bg-[#F5F7FA] border-[#DCE3EB] text-[#172B4D] hover:border-[#175CD3]'
                 }`}
               >
-                <div className="flex items-center justify-between text-[11px] font-mono text-sky-400">
+                <div className="flex items-center justify-between text-[14px] font-mono font-semibold text-[#175CD3]">
                   <span>Step {st.num}</span>
-                  <Cpu className="w-3 h-3 text-slate-500" aria-hidden="true" />
+                  <Cpu className="w-4 h-4 text-[#52647A]" aria-hidden="true" />
                 </div>
-                <div className="text-xs font-semibold mt-0.5 truncate">{st.title}</div>
-                <div className="text-[11px] font-mono tabular-nums text-slate-400 mt-0.5 truncate">
+                <div className="text-[16px] font-semibold mt-0.5 truncate">{st.title}</div>
+                <div className="text-[14px] font-mono tabular-nums text-[#52647A] mt-0.5 truncate">
                   {st.subtitle}
                 </div>
               </button>
               {idx < stages.length - 1 && (
-                <div className="hidden lg:flex items-center text-slate-600 shrink-0">
-                  <ArrowRight className="w-3 h-3" aria-hidden="true" />
+                <div className="hidden lg:flex items-center text-[#52647A] shrink-0">
+                  <ArrowRight className="w-4 h-4" aria-hidden="true" />
                 </div>
               )}
             </div>
@@ -277,10 +277,10 @@ export const CommPipelineBench: React.FC<CommPipelineBenchProps> = ({
       </div>
 
       {/* Dynamic Stage Inspector Panel */}
-      <div className="lab-grid-surface border border-slate-800 rounded-md p-4 space-y-3">
+      <div className="lab-grid-surface border border-[#DCE3EB] rounded-md p-5 space-y-4">
         {activeStage === 'source' && (
-          <div className="space-y-2.5 text-xs">
-            <div className="font-semibold text-slate-100">
+          <div className="space-y-3 text-[16px]">
+            <div className="font-semibold text-[#172B4D] text-[18px]">
               Step 01 ·{' '}
               {mode === 'comm'
                 ? 'Bits Ready to Send (First 24 Bits)'
@@ -289,52 +289,52 @@ export const CommPipelineBench: React.FC<CommPipelineBenchProps> = ({
                   : 'Why High Bits (MSB) Matter Most in Pictures'}
             </div>
             {mode === 'comm' ? (
-              <div className="flex flex-wrap gap-1.5 font-mono">
+              <div className="flex flex-wrap gap-2 font-mono">
                 {txBitsSample.slice(0, 24).map((b, idx) => (
                   <span
                     key={idx}
-                    className="w-6 h-6 inline-flex items-center justify-center rounded border border-slate-700 bg-[#070B14] text-slate-100"
+                    className="w-8 h-8 inline-flex items-center justify-center rounded border border-[#DCE3EB] bg-[#FFFFFF] text-[#172B4D] font-semibold"
                   >
                     {b}
                   </span>
                 ))}
               </div>
             ) : mode === 'audio' ? (
-              <div className="grid grid-cols-4 sm:grid-cols-8 gap-2 font-mono tabular-nums">
+              <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2.5 font-mono tabular-nums">
                 {AUDIO_PCM_WEIGHTS.map((bp) => (
                   <div
                     key={bp.bit}
-                    className={`rounded border p-2 text-center ${
+                    className={`rounded border p-2.5 text-center ${
                       bp.bit >= 13
-                        ? 'bg-rose-950/25 border-rose-500/40 text-rose-200'
-                        : 'bg-[#070B14] border-slate-800 text-slate-300'
+                        ? 'bg-[#FEF2F2] border-[#FECACA] text-[#B42318]'
+                        : 'bg-[#FFFFFF] border-[#DCE3EB] text-[#172B4D]'
                     }`}
                   >
-                    <div className="text-[11px] font-semibold">{bp.label}</div>
-                    <div className="text-[11px]">{bp.step}</div>
-                    <div className="text-[10px] font-sans text-slate-400">{bp.impact}</div>
+                    <div className="text-[14px] font-semibold">{bp.label}</div>
+                    <div className="text-[14px]">{bp.step}</div>
+                    <div className="text-[13px] font-sans text-[#52647A]">{bp.impact}</div>
                   </div>
                 ))}
               </div>
             ) : (
-              <div className="grid grid-cols-4 sm:grid-cols-8 gap-2 font-mono tabular-nums">
+              <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2.5 font-mono tabular-nums">
                 {BIT_PLANE_WEIGHTS.map((bp) => (
                   <div
                     key={bp.bit}
-                    className={`rounded border p-2 text-center ${
+                    className={`rounded border p-2.5 text-center ${
                       bp.bit >= 6
-                        ? 'bg-rose-950/25 border-rose-500/40 text-rose-200'
-                        : 'bg-[#070B14] border-slate-800 text-slate-300'
+                        ? 'bg-[#FEF2F2] border-[#FECACA] text-[#B42318]'
+                        : 'bg-[#FFFFFF] border-[#DCE3EB] text-[#172B4D]'
                     }`}
                   >
-                    <div className="text-[11px] font-semibold">{bp.label}</div>
-                    <div className="text-xs">±{bp.weight}</div>
-                    <div className="text-[10px] text-slate-400">{bp.mseShare} MSE</div>
+                    <div className="text-[14px] font-semibold">{bp.label}</div>
+                    <div className="text-[15px]">±{bp.weight}</div>
+                    <div className="text-[13px] text-[#52647A]">{bp.mseShare} MSE</div>
                   </div>
                 ))}
               </div>
             )}
-            <p className="text-slate-400">
+            <p className="text-[#52647A] text-[16px] leading-[1.6]">
               {mode === 'comm'
                 ? 'We send known 1s and 0s so we can count every mistake the noisy channel makes at the end.'
                 : mode === 'audio'
@@ -345,23 +345,23 @@ export const CommPipelineBench: React.FC<CommPipelineBenchProps> = ({
         )}
 
         {activeStage === 'modulator' && (
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
-            <div className="bg-[#070B14] border border-slate-800 rounded p-3 space-y-1">
-              <div className="font-semibold text-cyan-300">How Bits Become Symbols ({activeMod.toUpperCase()})</div>
-              <p className="text-slate-300 leading-relaxed">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-[16px]">
+            <div className="bg-[#FFFFFF] border border-[#DCE3EB] rounded p-4 space-y-1.5">
+              <div className="font-semibold text-[#175CD3]">How Bits Become Symbols ({activeMod.toUpperCase()})</div>
+              <p className="text-[#52647A] leading-[1.6]">
                 {activeMod === 'bpsk'
                   ? 'BPSK sends 1 bit per symbol: 0 becomes −1 and 1 becomes +1 on the horizontal line.'
                   : 'Gray-QPSK sends 2 bits per symbol onto (±1, ±1). Adjacent corners differ by only 1 bit so a small noise push usually flips just 1 bit instead of 2.'}
               </p>
             </div>
-            <div className="bg-[#070B14] border border-slate-800 rounded p-3 space-y-1 font-mono tabular-nums">
-              <div className="font-sans font-semibold text-amber-300">
+            <div className="bg-[#FFFFFF] border border-[#DCE3EB] rounded p-4 space-y-1.5 font-mono tabular-nums">
+              <div className="font-sans font-semibold text-[#B45309]">
                 Compare at <MathFormula tex={`E_b/N_0 = ${activeSnr.toFixed(1)}`} /> dB
               </div>
-              <div className="text-slate-200">
+              <div className="text-[#172B4D]">
                 Expected BER <MathFormula tex="P_b" /> (same for both): {thBerAtSnr.toExponential(3)}
               </div>
-              <div className="text-slate-300">
+              <div className="text-[#52647A]">
                 BPSK symbol err: {bpskSer.toExponential(3)} · QPSK symbol err: {qpskSer.toExponential(3)}
               </div>
             </div>
@@ -369,57 +369,57 @@ export const CommPipelineBench: React.FC<CommPipelineBenchProps> = ({
         )}
 
         {activeStage === 'channel' && (
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
-            <div className="bg-[#070B14] border border-slate-800 rounded p-3 space-y-1">
-              <div className="text-slate-400">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-[16px]">
+            <div className="bg-[#FFFFFF] border border-[#DCE3EB] rounded p-4 space-y-1.5">
+              <div className="text-[#52647A]">
                 Condition {inspectCond} <MathFormula tex="E_b/N_0" />
               </div>
-              <div className="text-lg font-mono font-bold tabular-nums text-sky-300">
+              <div className="text-[22px] font-mono font-bold tabular-nums text-[#175CD3]">
                 {activeSnr.toFixed(1)} dB
               </div>
-              <div className="text-[11px] font-mono text-slate-400">
+              <div className="text-[14px] font-mono text-[#52647A]">
                 Power ratio = {Math.pow(10, activeSnr / 10).toFixed(2)}×
               </div>
             </div>
-            <div className="bg-[#070B14] border border-slate-800 rounded p-3 space-y-1">
-              <div className="text-slate-400">
+            <div className="bg-[#FFFFFF] border border-[#DCE3EB] rounded p-4 space-y-1.5">
+              <div className="text-[#52647A]">
                 Noise Power <MathFormula tex="\sigma^2 = N_0/2" />
               </div>
-              <div className="text-lg font-mono font-bold tabular-nums text-amber-300">
+              <div className="text-[22px] font-mono font-bold tabular-nums text-[#B45309]">
                 {activeNoiseVar.toFixed(4)}
               </div>
-              <div className="text-[11px] font-mono text-slate-400">
+              <div className="text-[14px] font-mono text-[#52647A]">
                 Noise spread σ = {Math.sqrt(activeNoiseVar).toFixed(4)}
               </div>
             </div>
-            <div className="bg-[#070B14] border border-slate-800 rounded p-3 space-y-1">
-              <div className="text-slate-400">
+            <div className="bg-[#FFFFFF] border border-[#DCE3EB] rounded p-4 space-y-1.5">
+              <div className="text-[#52647A]">
                 Expected BER <MathFormula tex="Q(\sqrt{2E_b/N_0})" />
               </div>
-              <div className="text-lg font-mono font-bold tabular-nums text-emerald-300">
+              <div className="text-[22px] font-mono font-bold tabular-nums text-[#15803D]">
                 {thBerAtSnr.toExponential(2)}
               </div>
-              <div className="text-[11px] text-slate-400">Uncoded link (no error-correction code)</div>
+              <div className="text-[14px] text-[#52647A]">Uncoded link (no error-correction code)</div>
             </div>
           </div>
         )}
 
         {activeStage === 'demod' && (
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
-            <div className="bg-[#070B14] border border-slate-800 rounded p-3 space-y-1">
-              <div className="text-slate-300 font-semibold">How the Receiver Guesses Bits</div>
-              <p className="text-slate-400 leading-relaxed">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-[16px]">
+            <div className="bg-[#FFFFFF] border border-[#DCE3EB] rounded p-4 space-y-1.5">
+              <div className="text-[#172B4D] font-semibold">How the Receiver Guesses Bits</div>
+              <p className="text-[#52647A] leading-[1.6]">
                 {activeMod === 'bpsk'
                   ? 'If the received signal is above 0, it picks 1; below 0, it picks 0. If random noise pushes +1 past 0, a bit flips!'
                   : 'It checks the sign of I and Q separately. Crossing one axis only flips 1 of the 2 bits thanks to Gray coding.'}
               </p>
             </div>
-            <div className="bg-[#070B14] border border-slate-800 rounded p-3 space-y-1 font-mono tabular-nums">
-              <div className="font-sans font-semibold text-cyan-300">Constellation Blur (EVM)</div>
-              <div className="text-base font-bold text-slate-100">
+            <div className="bg-[#FFFFFF] border border-[#DCE3EB] rounded p-4 space-y-1.5 font-mono tabular-nums">
+              <div className="font-sans font-semibold text-[#175CD3]">Constellation Blur (EVM)</div>
+              <div className="text-[20px] font-bold text-[#172B4D]">
                 Cond {inspectCond} RMS EVM = {activeEvm.toFixed(2)}%
               </div>
-              <div className="text-[11px] text-slate-400">
+              <div className="text-[14px] text-[#52647A]">
                 Cond A: {berSummaryA} | Cond B: {berSummaryB}
               </div>
             </div>
@@ -427,18 +427,18 @@ export const CommPipelineBench: React.FC<CommPipelineBenchProps> = ({
         )}
 
         {activeStage === 'recovery' && (
-          <div className="space-y-2.5 text-xs">
+          <div className="space-y-3 text-[16px]">
             {mode === 'comm' ? (
               <>
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="font-semibold text-slate-100">
+                  <span className="font-semibold text-[#172B4D]">
                     Step 05 · Sent vs. Received Bits (First 24 Bits · Cond {inspectCond})
                   </span>
-                  <span className="font-mono text-slate-400">
+                  <span className="font-mono text-[#52647A] text-[15px]">
                     Green = correct · Red = bit flipped by noise
                   </span>
                 </div>
-                <div className="flex flex-wrap gap-1.5 font-mono">
+                <div className="flex flex-wrap gap-2 font-mono">
                   {txBitsSample.slice(0, 24).map((txBit, idx) => {
                     const rxBit = activeRxBits[idx] ?? txBit;
                     const err = txBit !== rxBit;
@@ -446,18 +446,18 @@ export const CommPipelineBench: React.FC<CommPipelineBenchProps> = ({
                       <div
                         key={idx}
                         title={`Bit #${idx}: Sent=${txBit}, Got=${rxBit}`}
-                        className={`px-1.5 py-1 rounded border text-center min-w-[30px] ${
+                        className={`px-2 py-1.5 rounded border text-center min-w-[36px] ${
                           err
-                            ? 'bg-rose-950/40 border-rose-500/70 text-rose-200'
-                            : 'bg-emerald-950/25 border-emerald-500/40 text-emerald-200'
+                            ? 'bg-[#FEF2F2] border-[#FECACA] text-[#B42318]'
+                            : 'bg-[#F0FDF4] border-[#BBF7D0] text-[#15803D]'
                         }`}
                       >
-                        <div className="text-[11px] font-bold">{rxBit}</div>
+                        <div className="text-[15px] font-bold">{rxBit}</div>
                         <div className="flex justify-center mt-0.5">
                           {err ? (
-                            <XCircle className="w-2.5 h-2.5 text-rose-400" aria-hidden="true" />
+                            <XCircle className="w-3.5 h-3.5 text-[#B42318]" aria-hidden="true" />
                           ) : (
-                            <CheckCircle2 className="w-2.5 h-2.5 text-emerald-400" aria-hidden="true" />
+                            <CheckCircle2 className="w-3.5 h-3.5 text-[#15803D]" aria-hidden="true" />
                           )}
                         </div>
                       </div>
@@ -466,14 +466,14 @@ export const CommPipelineBench: React.FC<CommPipelineBenchProps> = ({
                 </div>
               </>
             ) : (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 font-mono tabular-nums">
-                <div className="bg-[#070B14] border border-cyan-500/35 rounded p-3">
-                  <div className="font-sans font-semibold text-cyan-300">Condition A Result</div>
-                  <div className="text-slate-100 mt-1">{mediaQualitySummaryA ?? berSummaryA}</div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 font-mono tabular-nums">
+                <div className="bg-[#FFFFFF] border border-[#DCE3EB] rounded p-4">
+                  <div className="font-sans font-semibold text-[#175CD3]">Condition A Result</div>
+                  <div className="text-[#172B4D] font-bold mt-1">{mediaQualitySummaryA ?? berSummaryA}</div>
                 </div>
-                <div className="bg-[#070B14] border border-amber-500/35 rounded p-3">
-                  <div className="font-sans font-semibold text-amber-300">Condition B Result</div>
-                  <div className="text-slate-100 mt-1">{mediaQualitySummaryB ?? berSummaryB}</div>
+                <div className="bg-[#FFFFFF] border border-[#DCE3EB] rounded p-4">
+                  <div className="font-sans font-semibold text-[#B45309]">Condition B Result</div>
+                  <div className="text-[#172B4D] font-bold mt-1">{mediaQualitySummaryB ?? berSummaryB}</div>
                 </div>
               </div>
             )}

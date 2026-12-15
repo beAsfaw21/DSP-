@@ -149,48 +149,48 @@ export default function App() {
   };
 
   return (
-    <div className="min-h-screen bg-[#070B14] text-slate-100 flex flex-col">
+    <div className="min-h-screen bg-[#FFFFFF] text-[#172B4D] flex flex-col">
       {/* Focused Laboratory Header */}
-      <header className="sticky top-0 z-30 h-14 bg-[#0B111E]/95 backdrop-blur border-b border-slate-800 px-3 sm:px-4 lg:px-6 flex items-center justify-between gap-2 sm:gap-8">
-        <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+      <header className="sticky top-0 z-30 h-16 bg-[#FFFFFF]/95 backdrop-blur border-b border-[#DCE3EB] px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-3 sm:gap-8">
+        <div className="flex items-center gap-3 min-w-0">
           <button
             type="button"
             onClick={() => setMobileMenuOpen((v) => !v)}
             aria-expanded={mobileMenuOpen}
             aria-controls="laboratory-sidebar-nav"
             aria-label={mobileMenuOpen ? 'Close navigation menu' : 'Open navigation menu'}
-            className="lg:hidden p-1.5 rounded border border-slate-700 text-slate-300 hover:text-white shrink-0"
+            className="lg:hidden p-2 rounded-md border border-[#DCE3EB] bg-[#F5F7FA] text-[#172B4D] hover:border-[#175CD3] shrink-0"
           >
-            {mobileMenuOpen ? <X className="w-4 h-4" /> : <Menu className="w-4 h-4" />}
+            {mobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
           </button>
           <button
             type="button"
             onClick={() => navigate('overview')}
-            className="text-xs sm:text-base font-semibold tracking-tight text-slate-50 truncate sm:max-w-none whitespace-nowrap hover:text-cyan-300 transition-colors"
+            className="text-lg sm:text-xl font-bold tracking-tight text-[#172B4D] truncate sm:max-w-none whitespace-nowrap hover:text-[#175CD3] transition-colors"
           >
             Random Signal Analysis Laboratory
           </button>
         </div>
 
-        <nav className="hidden md:flex items-center gap-6 text-xs font-medium text-slate-400">
+        <nav className="hidden md:flex items-center gap-6 text-[16px] font-medium text-[#52647A]">
           <button
             type="button"
             onClick={() => navigate('overview')}
-            className={`whitespace-nowrap shrink-0 hover:text-slate-100 transition-colors ${activeRoute === 'overview' ? 'text-cyan-300' : ''}`}
+            className={`whitespace-nowrap shrink-0 hover:text-[#172B4D] transition-colors ${activeRoute === 'overview' ? 'text-[#175CD3] font-semibold' : ''}`}
           >
             Overview
           </button>
           <button
             type="button"
             onClick={() => navigate('comparison')}
-            className={`whitespace-nowrap shrink-0 hover:text-slate-100 transition-colors ${activeRoute === 'comparison' ? 'text-cyan-300' : ''}`}
+            className={`whitespace-nowrap shrink-0 hover:text-[#172B4D] transition-colors ${activeRoute === 'comparison' ? 'text-[#175CD3] font-semibold' : ''}`}
           >
             Comparison
           </button>
           <button
             type="button"
             onClick={() => navigate('conclusions')}
-            className={`whitespace-nowrap shrink-0 hover:text-slate-100 transition-colors ${activeRoute === 'conclusions' ? 'text-cyan-300' : ''}`}
+            className={`whitespace-nowrap shrink-0 hover:text-[#172B4D] transition-colors ${activeRoute === 'conclusions' ? 'text-[#175CD3] font-semibold' : ''}`}
           >
             Conclusions &amp; Q&amp;A
           </button>
@@ -200,9 +200,9 @@ export default function App() {
           <button
             type="button"
             onClick={() => setPresentation({ mode: 'group' })}
-            className="inline-flex items-center gap-1.5 sm:gap-2 px-3 sm:px-3.5 py-1.5 text-xs font-semibold bg-cyan-400 text-slate-950 rounded-md hover:bg-cyan-300 transition-colors whitespace-nowrap shrink-0"
+            className="inline-flex items-center gap-2 px-4 py-2 text-[16px] sm:text-[17px] font-semibold bg-[#175CD3] text-white rounded-md hover:bg-[#144EB8] shadow-xs transition-colors whitespace-nowrap shrink-0"
           >
-            <Presentation className="w-3.5 h-3.5" aria-hidden="true" />
+            <Presentation className="w-4 h-4" aria-hidden="true" />
             Present Group
           </button>
         </div>
@@ -213,7 +213,7 @@ export default function App() {
           <div
             aria-hidden="true"
             onClick={() => setMobileMenuOpen(false)}
-            className="fixed inset-0 top-14 z-30 bg-slate-950/75 backdrop-blur-xs lg:hidden"
+            className="fixed inset-0 top-16 z-30 bg-[#172B4D]/35 backdrop-blur-xs lg:hidden"
           />
         )}
 
@@ -222,15 +222,15 @@ export default function App() {
           id="laboratory-sidebar-nav"
           aria-label="Laboratory Navigation"
           className={`${
-            mobileMenuOpen ? 'fixed inset-y-14 left-0 z-40 block w-72 shadow-2xl' : 'hidden'
-          } lg:block lg:w-64 lg:shrink-0 bg-[#0B111E] border-r border-slate-800 overflow-y-auto p-4 space-y-6`}
+            mobileMenuOpen ? 'fixed inset-y-16 left-0 z-40 block w-80 shadow-xl' : 'hidden'
+          } lg:block lg:w-72 lg:shrink-0 bg-[#F5F7FA] border-r border-[#DCE3EB] overflow-y-auto p-4 space-y-6`}
         >
           {navGroups.map((group) => (
-            <div key={group.heading} className="space-y-1.5">
-              <div className="px-2 text-xs font-semibold uppercase tracking-wider text-slate-400">
+            <div key={group.heading} className="space-y-2">
+              <div className="px-2.5 text-sm font-semibold uppercase tracking-wider text-[#52647A]">
                 {group.heading}
               </div>
-              <div className="space-y-0.5">
+              <div className="space-y-1">
                 {group.items.map((item) => {
                   const Icon = item.icon;
                   const active = activeRoute === item.id;
@@ -239,17 +239,20 @@ export default function App() {
                       key={item.id}
                       type="button"
                       onClick={() => navigate(item.id)}
-                      className={`w-full text-left px-2.5 py-2 rounded-md flex items-start gap-2.5 transition-colors ${
+                      className={`w-full text-left px-3 py-2.5 rounded-md flex items-start gap-3 transition-colors ${
                         active
-                          ? 'bg-cyan-500/15 text-cyan-300 border border-cyan-500/30'
-                          : 'text-slate-300 hover:bg-slate-800/50 hover:text-slate-100 border border-transparent'
+                          ? 'bg-[#FFFFFF] text-[#175CD3] border border-[#175CD3]/35 shadow-xs'
+                          : 'text-[#172B4D] hover:bg-[#FFFFFF]/80 border border-transparent'
                       }`}
                     >
-                      <Icon className="w-4 h-4 mt-0.5 shrink-0" aria-hidden="true" />
+                      <Icon
+                        className={`w-5 h-5 mt-0.5 shrink-0 ${active ? 'text-[#175CD3]' : 'text-[#52647A]'}`}
+                        aria-hidden="true"
+                      />
                       <div className="min-w-0">
-                        <div className="text-xs font-medium truncate">{item.label}</div>
+                        <div className="text-[16px] font-semibold leading-snug">{item.label}</div>
                         {'sub' in item && item.sub && (
-                          <div className="text-xs text-slate-400 truncate">{item.sub}</div>
+                          <div className="text-[15px] text-[#52647A] truncate">{item.sub}</div>
                         )}
                       </div>
                     </button>
@@ -261,7 +264,7 @@ export default function App() {
         </aside>
 
         {/* Main Workspace Canvas */}
-        <main className="flex-1 min-w-0 px-4 sm:px-6 lg:px-8 py-6 max-w-7xl mx-auto w-full">
+        <main className="flex-1 min-w-0 px-4 sm:px-6 lg:px-10 py-8 max-w-7xl mx-auto w-full">
           {renderContent()}
         </main>
       </div>

@@ -1367,13 +1367,13 @@ export const Investigator04: React.FC<Props> = ({
 
   // Theoretical Workbench (preserved)
   const theoreticalControls = (
-    <div className="space-y-4 text-xs">
-      <div className="space-y-1">
-        <div className="flex justify-between">
-          <label htmlFor="inv4-a" className="text-slate-300">
+    <div className="space-y-4 text-[16px]">
+      <div className="space-y-1.5">
+        <div className="flex justify-between items-baseline">
+          <label htmlFor="inv4-a" className="text-[16px] font-medium text-[#172B4D]">
             AR(1) Correlation (a)
           </label>
-          <span className="font-mono tabular-nums text-cyan-300">{thDraft.corrA.toFixed(2)}</span>
+          <span className="font-mono tabular-nums text-[16px] font-semibold text-[#175CD3]">{thDraft.corrA.toFixed(2)}</span>
         </div>
         <input
           id="inv4-a"
@@ -1387,15 +1387,15 @@ export const Investigator04: React.FC<Props> = ({
         />
       </div>
 
-      <div className="space-y-1">
-        <label htmlFor="inv4-nperseg" className="block text-slate-300">
+      <div className="space-y-1.5">
+        <label htmlFor="inv4-nperseg" className="block text-[16px] font-medium text-[#172B4D]">
           Welch Segment Length (nperseg, Hann 50% overlap)
         </label>
         <select
           id="inv4-nperseg"
           value={thDraft.nperseg}
           onChange={(e) => thCtrl.updateDraft({ nperseg: Number(e.target.value) })}
-          className="w-full bg-[#080D18] border border-slate-700 rounded px-2.5 py-1.5 font-mono text-slate-100"
+          className="w-full bg-[#FFFFFF] border border-[#DCE3EB] rounded-md px-3 py-2 font-mono text-[17px] text-[#172B4D]"
         >
           <option value={128}>128 samples (low variance, coarse df)</option>
           <option value={256}>256 samples (balanced)</option>
@@ -1403,12 +1403,12 @@ export const Investigator04: React.FC<Props> = ({
         </select>
       </div>
 
-      <div className="space-y-1">
-        <div className="flex justify-between">
-          <label htmlFor="inv4-fs" className="text-slate-300">
+      <div className="space-y-1.5">
+        <div className="flex justify-between items-baseline">
+          <label htmlFor="inv4-fs" className="text-[16px] font-medium text-[#172B4D]">
             Sampling Frequency (fs)
           </label>
-          <span className="font-mono tabular-nums text-cyan-300">{thDraft.thFs} Hz</span>
+          <span className="font-mono tabular-nums text-[16px] font-semibold text-[#175CD3]">{thDraft.thFs} Hz</span>
         </div>
         <input
           id="inv4-fs"
@@ -1422,32 +1422,32 @@ export const Investigator04: React.FC<Props> = ({
         />
       </div>
 
-      <label className="flex items-center gap-2 text-slate-200 cursor-pointer pt-1">
+      <label className="flex items-center gap-2.5 text-[16px] text-[#172B4D] cursor-pointer pt-1">
         <input
           type="checkbox"
           checked={thDraft.showAmplitudeView}
           onChange={(e) => thCtrl.updateDraft({ showAmplitudeView: e.target.checked })}
-          className="rounded border-slate-600 bg-slate-900"
+          className="rounded border-[#DCE3EB] bg-[#FFFFFF]"
         />
         <span>Contrast with Amplitude Spectrum |X(f)|</span>
       </label>
 
-      <div className="pt-2 border-t border-slate-800 space-y-1 text-[11px] text-slate-400">
+      <div className="pt-2.5 border-t border-[#DCE3EB] space-y-1.5 text-[15px] text-[#52647A]">
         <div className="flex justify-between">
           <span>Welch Segments Averaged (K):</span>
-          <span className="font-mono tabular-nums text-slate-200">
+          <span className="font-mono tabular-nums font-medium text-[#172B4D]">
             {theoretical.corrPsd.numSegments}
           </span>
         </div>
         <div className="flex justify-between">
           <span>Bin Spacing (df):</span>
-          <span className="font-mono tabular-nums text-slate-200">
+          <span className="font-mono tabular-nums font-medium text-[#172B4D]">
             {theoretical.corrPsd.df.toFixed(2)} Hz
           </span>
         </div>
         <div className="flex justify-between">
           <span>Correlated Var / Int PSD:</span>
-          <span className="font-mono tabular-nums text-emerald-300">
+          <span className="font-mono tabular-nums font-semibold text-[#15803D]">
             {theoretical.corrStats.unbiasedVariance.toFixed(3)} /{' '}
             {theoretical.corrPsd.totalIntegratedPower.toFixed(3)}
           </span>
@@ -1478,13 +1478,13 @@ export const Investigator04: React.FC<Props> = ({
           {
             id: 'corrWelch',
             label: `AR(1) Welch PSD (K=${theoretical.corrPsd.numSegments})`,
-            color: '#06B6D4',
+            color: '#175CD3',
             points: theoretical.corrPsd.points.map((p) => ({ x: p.freq, y: p.psdDb })),
           },
           {
             id: 'corrTheory',
             label: 'Wiener-Khinchin Theory',
-            color: '#10B981',
+            color: '#15803D',
             dashed: true,
             points: theoretical.corrPsd.points.map((p) => ({
               x: p.freq,
@@ -1494,7 +1494,7 @@ export const Investigator04: React.FC<Props> = ({
           {
             id: 'whiteWelch',
             label: 'White Noise Welch PSD',
-            color: '#F59E0B',
+            color: '#B45309',
             points: theoretical.whitePsd.points.map((p) => ({ x: p.freq, y: p.psdDb })),
           },
         ]}
@@ -1510,7 +1510,7 @@ export const Investigator04: React.FC<Props> = ({
             {
               id: 'amp',
               label: 'Single-Sided Amplitude Spectrum',
-              color: '#F59E0B',
+              color: '#B45309',
               points: theoretical.corrAmp.map((p) => ({ x: p.freq, y: p.amplitude })),
             },
           ]}
@@ -1521,10 +1521,10 @@ export const Investigator04: React.FC<Props> = ({
 
   // Tab 1: Wireless Interference Controls & Plots
   const wirelessControls = (
-    <div className="space-y-4 text-xs">
+    <div className="space-y-4 text-[16px]">
       <div className="space-y-1.5">
-        <span className="block text-slate-300 font-medium">Interactive Wireless Scenarios</span>
-        <div className="grid grid-cols-2 gap-1.5">
+        <span className="block text-[16px] text-[#172B4D] font-medium">Interactive Wireless Scenarios</span>
+        <div className="grid grid-cols-2 gap-2">
           {[
             {
               id: 'clean-white',
@@ -1551,7 +1551,7 @@ export const Investigator04: React.FC<Props> = ({
               key={preset.id}
               type="button"
               onClick={() => rxCtrl.updateDraft(preset.patch)}
-              className="py-1.5 px-2 rounded text-xs font-medium bg-[#080D18] border border-slate-700/80 text-slate-200 hover:border-cyan-500/50 hover:text-cyan-200 transition-colors text-left"
+              className="py-2 px-2.5 rounded-md text-[14px] font-semibold bg-[#FFFFFF] border border-[#DCE3EB] text-[#172B4D] hover:border-[#175CD3] hover:bg-[#EFF6FF] hover:text-[#175CD3] transition-colors text-left"
             >
               {preset.label}
             </button>
@@ -1559,25 +1559,25 @@ export const Investigator04: React.FC<Props> = ({
         </div>
       </div>
 
-      <div className="bg-[#080D18] border border-slate-800 rounded-md p-2.5 space-y-2.5">
-        <label className="flex items-center gap-2 text-slate-100 font-medium cursor-pointer">
+      <div className="bg-[#F5F7FA] border border-[#DCE3EB] rounded-lg p-3 space-y-2.5">
+        <label className="flex items-center gap-2.5 text-[16px] text-[#172B4D] font-medium cursor-pointer">
           <input
             type="checkbox"
             checked={rxDraft.desiredSignalEnabled}
             onChange={(e) => rxCtrl.updateDraft({ desiredSignalEnabled: e.target.checked })}
-            className="rounded border-slate-600 bg-slate-900"
+            className="rounded border-[#DCE3EB] bg-[#FFFFFF]"
           />
           <span>Include Desired Communication Signal</span>
         </label>
 
         {rxDraft.desiredSignalEnabled && (
           <div className="space-y-2.5 pt-1">
-            <div className="space-y-1">
-              <div className="flex justify-between">
-                <label htmlFor="rx-sig-freq" className="text-slate-300">
+            <div className="space-y-1.5">
+              <div className="flex justify-between items-baseline">
+                <label htmlFor="rx-sig-freq" className="text-[16px] font-medium text-[#172B4D]">
                   Desired Carrier Center
                 </label>
-                <span className="font-mono tabular-nums text-emerald-300">
+                <span className="font-mono tabular-nums text-[16px] font-semibold text-[#15803D]">
                   {Math.min(rxDraft.desiredCenterFreqHz, Math.floor(rxDraft.rxFs * 0.42))} Hz
                 </span>
               </div>
@@ -1593,12 +1593,12 @@ export const Investigator04: React.FC<Props> = ({
               />
             </div>
 
-            <div className="space-y-1">
-              <div className="flex justify-between">
-                <label htmlFor="rx-sig-amp" className="text-slate-300">
+            <div className="space-y-1.5">
+              <div className="flex justify-between items-baseline">
+                <label htmlFor="rx-sig-amp" className="text-[16px] font-medium text-[#172B4D]">
                   Desired Signal Strength
                 </label>
-                <span className="font-mono tabular-nums text-emerald-300">
+                <span className="font-mono tabular-nums text-[16px] font-semibold text-[#15803D]">
                   {rxDraft.desiredSignalAmp.toFixed(2)} V
                 </span>
               </div>
@@ -1617,12 +1617,12 @@ export const Investigator04: React.FC<Props> = ({
         )}
       </div>
 
-      <div className="space-y-1">
-        <div className="flex justify-between">
-          <label htmlFor="rx-noise-std" className="text-slate-300">
+      <div className="space-y-1.5">
+        <div className="flex justify-between items-baseline">
+          <label htmlFor="rx-noise-std" className="text-[16px] font-medium text-[#172B4D]">
             Background Noise Intensity (sigma)
           </label>
-          <span className="font-mono tabular-nums text-cyan-300">
+          <span className="font-mono tabular-nums text-[16px] font-semibold text-[#175CD3]">
             {rxDraft.noiseStd.toFixed(2)} V (var={(rxDraft.noiseStd ** 2).toFixed(2)})
           </span>
         </div>
@@ -1638,8 +1638,8 @@ export const Investigator04: React.FC<Props> = ({
         />
       </div>
 
-      <div className="space-y-1">
-        <label htmlFor="rx-noise" className="block text-slate-300">
+      <div className="space-y-1.5">
+        <label htmlFor="rx-noise" className="block text-[16px] font-medium text-[#172B4D]">
           Condition B Noise Floor
         </label>
         <select
@@ -1648,7 +1648,7 @@ export const Investigator04: React.FC<Props> = ({
           onChange={(e) =>
             rxCtrl.updateDraft({ noiseModeB: e.target.value as 'white' | 'correlated' })
           }
-          className="w-full bg-[#080D18] border border-slate-700 rounded px-2.5 py-1.5 text-slate-100"
+          className="w-full bg-[#FFFFFF] border border-[#DCE3EB] rounded-md px-3 py-2 text-[17px] text-[#172B4D]"
         >
           <option value="white">White Background Noise</option>
           <option value="correlated">Correlated Colored Noise (AR(1))</option>
@@ -1656,12 +1656,12 @@ export const Investigator04: React.FC<Props> = ({
       </div>
 
       {rxDraft.noiseModeB === 'correlated' && (
-        <div className="space-y-1">
-          <div className="flex justify-between">
-            <label htmlFor="rx-corra" className="text-slate-300">
+        <div className="space-y-1.5">
+          <div className="flex justify-between items-baseline">
+            <label htmlFor="rx-corra" className="text-[16px] font-medium text-[#172B4D]">
               Noise Correlation (a)
             </label>
-            <span className="font-mono tabular-nums text-cyan-300">
+            <span className="font-mono tabular-nums text-[16px] font-semibold text-[#175CD3]">
               {rxDraft.rxCorrA.toFixed(2)}
             </span>
           </div>
@@ -1678,15 +1678,15 @@ export const Investigator04: React.FC<Props> = ({
         </div>
       )}
 
-      <div className="space-y-1">
-        <label htmlFor="rx-int" className="block text-slate-300">
+      <div className="space-y-1.5">
+        <label htmlFor="rx-int" className="block text-[16px] font-medium text-[#172B4D]">
           Interference Condition (Condition B)
         </label>
         <select
           id="rx-int"
           value={rxDraft.intModeB}
           onChange={(e) => rxCtrl.updateDraft({ intModeB: e.target.value as InterferenceMode })}
-          className="w-full bg-[#080D18] border border-slate-700 rounded px-2.5 py-1.5 text-slate-100"
+          className="w-full bg-[#FFFFFF] border border-[#DCE3EB] rounded-md px-3 py-2 text-[17px] text-[#172B4D]"
         >
           <option value="none">No Tone Interference</option>
           <option value="single">Single-Frequency Interferer</option>
@@ -1696,12 +1696,12 @@ export const Investigator04: React.FC<Props> = ({
 
       {rxDraft.intModeB !== 'none' && (
         <>
-          <div className="space-y-1">
-            <div className="flex justify-between">
-              <label htmlFor="rx-f1" className="text-slate-300">
+          <div className="space-y-1.5">
+            <div className="flex justify-between items-baseline">
+              <label htmlFor="rx-f1" className="text-[16px] font-medium text-[#172B4D]">
                 Interferer 1 Frequency
               </label>
-              <span className="font-mono tabular-nums text-cyan-300">
+              <span className="font-mono tabular-nums text-[16px] font-semibold text-[#175CD3]">
                 {Math.min(rxDraft.freq1Hz, rxDraft.rxFs * 0.45)} Hz
               </span>
             </div>
@@ -1717,12 +1717,12 @@ export const Investigator04: React.FC<Props> = ({
             />
           </div>
 
-          <div className="space-y-1">
-            <div className="flex justify-between">
-              <label htmlFor="rx-a1" className="text-slate-300">
+          <div className="space-y-1.5">
+            <div className="flex justify-between items-baseline">
+              <label htmlFor="rx-a1" className="text-[16px] font-medium text-[#172B4D]">
                 Interferer 1 Strength
               </label>
-              <span className="font-mono tabular-nums text-cyan-300">{rxDraft.amp1.toFixed(2)} V</span>
+              <span className="font-mono tabular-nums text-[16px] font-semibold text-[#175CD3]">{rxDraft.amp1.toFixed(2)} V</span>
             </div>
             <input
               id="rx-a1"
@@ -1740,12 +1740,12 @@ export const Investigator04: React.FC<Props> = ({
 
       {rxDraft.intModeB === 'multi' && (
         <>
-          <div className="space-y-1">
-            <div className="flex justify-between">
-              <label htmlFor="rx-f2" className="text-slate-300">
+          <div className="space-y-1.5">
+            <div className="flex justify-between items-baseline">
+              <label htmlFor="rx-f2" className="text-[16px] font-medium text-[#172B4D]">
                 Interferer 2 Frequency
               </label>
-              <span className="font-mono tabular-nums text-amber-300">
+              <span className="font-mono tabular-nums text-[16px] font-semibold text-[#B45309]">
                 {Math.min(rxDraft.freq2Hz, rxDraft.rxFs * 0.45)} Hz
               </span>
             </div>
@@ -1760,12 +1760,12 @@ export const Investigator04: React.FC<Props> = ({
               className="w-full"
             />
           </div>
-          <div className="space-y-1">
-            <div className="flex justify-between">
-              <label htmlFor="rx-a2" className="text-slate-300">
+          <div className="space-y-1.5">
+            <div className="flex justify-between items-baseline">
+              <label htmlFor="rx-a2" className="text-[16px] font-medium text-[#172B4D]">
                 Interferer 2 Strength
               </label>
-              <span className="font-mono tabular-nums text-amber-300">
+              <span className="font-mono tabular-nums text-[16px] font-semibold text-[#B45309]">
                 {rxDraft.amp2.toFixed(2)} V
               </span>
             </div>
@@ -1783,12 +1783,12 @@ export const Investigator04: React.FC<Props> = ({
         </>
       )}
 
-      <div className="space-y-1">
-        <div className="flex justify-between">
-          <label htmlFor="rx-fs" className="text-slate-300">
+      <div className="space-y-1.5">
+        <div className="flex justify-between items-baseline">
+          <label htmlFor="rx-fs" className="text-[16px] font-medium text-[#172B4D]">
             Receiver Sampling Rate (fs)
           </label>
-          <span className="font-mono tabular-nums text-cyan-300">{rxDraft.rxFs} Hz</span>
+          <span className="font-mono tabular-nums text-[16px] font-semibold text-[#175CD3]">{rxDraft.rxFs} Hz</span>
         </div>
         <input
           id="rx-fs"
@@ -1803,44 +1803,44 @@ export const Investigator04: React.FC<Props> = ({
       </div>
 
       <div className="grid grid-cols-3 gap-2">
-        <div className="space-y-1">
-          <label htmlFor="rx-win" className="block text-slate-300">
+        <div className="space-y-1.5">
+          <label htmlFor="rx-win" className="block text-[15px] font-medium text-[#172B4D]">
             Window
           </label>
           <select
             id="rx-win"
             value={rxDraft.rxWindow}
             onChange={(e) => rxCtrl.updateDraft({ rxWindow: e.target.value as WindowType })}
-            className="w-full bg-[#080D18] border border-slate-700 rounded px-2 py-1.5 text-slate-100"
+            className="w-full bg-[#FFFFFF] border border-[#DCE3EB] rounded-md px-2.5 py-2 text-[16px] text-[#172B4D]"
           >
             <option value="hann">Hann</option>
             <option value="rectangular">Rect</option>
           </select>
         </div>
-        <div className="space-y-1">
-          <label htmlFor="rx-nperseg" className="block text-slate-300">
+        <div className="space-y-1.5">
+          <label htmlFor="rx-nperseg" className="block text-[15px] font-medium text-[#172B4D]">
             Welch N_seg
           </label>
           <select
             id="rx-nperseg"
             value={rxDraft.rxNperseg}
             onChange={(e) => rxCtrl.updateDraft({ rxNperseg: Number(e.target.value) })}
-            className="w-full bg-[#080D18] border border-slate-700 rounded px-2 py-1.5 font-mono text-slate-100"
+            className="w-full bg-[#FFFFFF] border border-[#DCE3EB] rounded-md px-2.5 py-2 font-mono text-[16px] text-[#172B4D]"
           >
             <option value={128}>128</option>
             <option value={256}>256</option>
             <option value={512}>512</option>
           </select>
         </div>
-        <div className="space-y-1">
-          <label htmlFor="rx-overlap" className="block text-slate-300">
+        <div className="space-y-1.5">
+          <label htmlFor="rx-overlap" className="block text-[15px] font-medium text-[#172B4D]">
             Overlap
           </label>
           <select
             id="rx-overlap"
             value={rxDraft.rxOverlap}
             onChange={(e) => rxCtrl.updateDraft({ rxOverlap: Number(e.target.value) })}
-            className="w-full bg-[#080D18] border border-slate-700 rounded px-2 py-1.5 font-mono text-slate-100"
+            className="w-full bg-[#FFFFFF] border border-[#DCE3EB] rounded-md px-2.5 py-2 font-mono text-[16px] text-[#172B4D]"
           >
             <option value={0}>0%</option>
             <option value={0.25}>25%</option>
@@ -1850,12 +1850,12 @@ export const Investigator04: React.FC<Props> = ({
         </div>
       </div>
 
-      <label className="flex items-center gap-2 text-slate-200 cursor-pointer pt-1">
+      <label className="flex items-center gap-2.5 text-[16px] text-[#172B4D] cursor-pointer pt-1">
         <input
           type="checkbox"
           checked={rxDraft.showRxAmplitude}
           onChange={(e) => rxCtrl.updateDraft({ showRxAmplitude: e.target.checked })}
-          className="rounded border-slate-600 bg-slate-900"
+          className="rounded border-[#DCE3EB] bg-[#FFFFFF]"
         />
         <span>Show Amplitude Spectrum |X(f)| (V)</span>
       </label>
@@ -1886,7 +1886,7 @@ export const Investigator04: React.FC<Props> = ({
                 {
                   id: 'desired',
                   label: 'Desired Comm Signal Only',
-                  color: '#10B981',
+                  color: '#15803D',
                   dashed: true,
                   points: wirelessData.condA.time.slice(0, 200).map((x, i) => ({
                     x,
@@ -1898,7 +1898,7 @@ export const Investigator04: React.FC<Props> = ({
           {
             id: 'rxA',
             label: 'Cond A: Baseline White Channel',
-            color: '#06B6D4',
+            color: '#175CD3',
             points: wirelessData.condA.time.slice(0, 200).map((x, i) => ({
               x,
               y: wirelessData.condA.signal[i],
@@ -1907,7 +1907,7 @@ export const Investigator04: React.FC<Props> = ({
           {
             id: 'rxB',
             label: `Cond B: ${rxExec.noiseModeB} + ${rxExec.intModeB} interference`,
-            color: '#F59E0B',
+            color: '#B45309',
             points: wirelessData.condB.time.slice(0, 200).map((x, i) => ({
               x,
               y: wirelessData.condB.signal[i],
@@ -1923,13 +1923,13 @@ export const Investigator04: React.FC<Props> = ({
           {
             id: 'psdA',
             label: 'Cond A: Clean White Baseline',
-            color: '#06B6D4',
+            color: '#175CD3',
             points: wirelessData.condA.welchPsd.points.map((p) => ({ x: p.freq, y: p.psdDb })),
           },
           {
             id: 'psdB',
             label: `Cond B: ${rxExec.noiseModeB} + ${rxExec.intModeB}`,
-            color: '#F59E0B',
+            color: '#B45309',
             points: wirelessData.condB.welchPsd.points.map((p) => ({ x: p.freq, y: p.psdDb })),
           },
         ]}
@@ -1945,13 +1945,13 @@ export const Investigator04: React.FC<Props> = ({
             {
               id: 'rxAmpA',
               label: 'Cond A Amplitude |X(f)|',
-              color: '#06B6D4',
+              color: '#175CD3',
               points: wirelessData.condA.amplitudeSpectrum.map((p) => ({ x: p.freq, y: p.amplitude })),
             },
             {
               id: 'rxAmpB',
               label: 'Cond B Amplitude |X(f)|',
-              color: '#F59E0B',
+              color: '#B45309',
               points: wirelessData.condB.amplitudeSpectrum.map((p) => ({ x: p.freq, y: p.amplitude })),
             },
           ]}
@@ -1961,36 +1961,36 @@ export const Investigator04: React.FC<Props> = ({
       {/* Wireless Peak, Frequency Cursor & Band-Power Inspector */}
       <div
         data-testid="inv4-wireless-inspector"
-        className="bg-[#080D18] border border-slate-800 rounded-lg p-3.5 space-y-3 text-xs"
+        className="bg-[#FFFFFF] border border-[#DCE3EB] rounded-lg p-4 space-y-3 text-[16px] shadow-xs"
       >
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h4 className="text-xs font-semibold text-slate-100">
+            <h4 className="text-[18px] font-semibold text-[#172B4D]">
               Spectrum Peak, Cursor &amp; Channel Band-Power Inspector
             </h4>
-            <p className="text-[11px] text-slate-400">
+            <p className="text-[15px] text-[#52647A]">
               Inspect dominant interference peaks, scrub any frequency bin, or measure integrated channel power over [f_min, f_max].
             </p>
           </div>
           {rxExec.desiredSignalEnabled && (
-            <span className="px-2 py-0.5 rounded font-mono text-[11px] border border-emerald-500/40 bg-emerald-500/10 text-emerald-300">
+            <span className="px-3 py-1 rounded-md font-mono text-[14px] font-semibold border border-[#BBF7D0] bg-[#F0FDF4] text-[#15803D]">
               SINR: Cond A {formatSnrDb(wirelessData.condA.sinrDb)} dB vs Cond B {formatSnrDb(wirelessData.condB.sinrDb)} dB
             </span>
           )}
         </div>
 
         {wirelessData.condB.topPeaks.length > 0 && (
-          <div className="flex flex-wrap items-center gap-1.5">
-            <span className="text-[11px] text-slate-400 mr-1">Cond B Peaks:</span>
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-[15px] font-medium text-[#52647A] mr-1">Cond B Peaks:</span>
             {wirelessData.condB.topPeaks.map((pk) => (
               <button
                 key={pk.bin}
                 type="button"
                 onClick={() => setRxCursorHz(Math.round(pk.freq))}
-                className={`px-2 py-0.5 rounded text-[11px] font-mono tabular-nums border transition-colors ${
+                className={`px-2.5 py-1 rounded-md text-[14px] font-mono tabular-nums border transition-colors ${
                   Math.abs(effRxCursorHz - pk.freq) <= wirelessData.condB.welchPsd.df
-                    ? 'bg-amber-500/20 text-amber-200 border-amber-500/50'
-                    : 'bg-[#0F1624] text-slate-300 border-slate-700 hover:border-cyan-500/50'
+                    ? 'bg-[#B45309] text-[#FFFFFF] border-[#B45309] font-semibold shadow-xs'
+                    : 'bg-[#F5F7FA] text-[#172B4D] border-[#DCE3EB] hover:border-[#175CD3] hover:bg-[#EFF6FF]'
                 }`}
               >
                 {pk.freq.toFixed(1)} Hz ({pk.psdDb.toFixed(1)} dB/Hz)
@@ -1999,13 +1999,13 @@ export const Investigator04: React.FC<Props> = ({
           </div>
         )}
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-3 pt-2 border-t border-slate-800/80">
-          <div className="space-y-1">
-            <div className="flex justify-between">
-              <label htmlFor="rx-cursor-freq" className="text-slate-300">
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-3 pt-2.5 border-t border-[#DCE3EB]">
+          <div className="space-y-1.5">
+            <div className="flex justify-between items-baseline">
+              <label htmlFor="rx-cursor-freq" className="text-[16px] font-medium text-[#172B4D]">
                 Frequency Cursor
               </label>
-              <span className="font-mono tabular-nums text-cyan-300">{effRxCursorHz.toFixed(0)} Hz</span>
+              <span className="font-mono tabular-nums text-[16px] font-semibold text-[#175CD3]">{effRxCursorHz.toFixed(0)} Hz</span>
             </div>
             <input
               id="rx-cursor-freq"
@@ -2017,13 +2017,13 @@ export const Investigator04: React.FC<Props> = ({
               onChange={(e) => setRxCursorHz(Number(e.target.value))}
               className="w-full"
             />
-            <div className="text-[11px] font-mono tabular-nums text-slate-300">
+            <div className="text-[14px] font-mono tabular-nums text-[#52647A]">
               A: {rxCursorA.psdDb.toFixed(1)} dB/Hz · B: {rxCursorB.psdDb.toFixed(1)} dB/Hz
             </div>
           </div>
 
-          <div className="space-y-1">
-            <label htmlFor="rx-band-min" className="block text-slate-300">
+          <div className="space-y-1.5">
+            <label htmlFor="rx-band-min" className="block text-[16px] font-medium text-[#172B4D]">
               Band Min (Hz)
             </label>
             <input
@@ -2034,12 +2034,12 @@ export const Investigator04: React.FC<Props> = ({
               step={20}
               value={rxBandMinHz}
               onChange={(e) => setRxBandMinHz(Math.max(0, Number(e.target.value) || 0))}
-              className="w-full bg-[#0F1624] border border-slate-700 rounded px-2 py-1 font-mono text-slate-100"
+              className="w-full bg-[#FFFFFF] border border-[#DCE3EB] rounded-md px-3 py-2 font-mono text-[17px] text-[#172B4D]"
             />
           </div>
 
-          <div className="space-y-1">
-            <label htmlFor="rx-band-max" className="block text-slate-300">
+          <div className="space-y-1.5">
+            <label htmlFor="rx-band-max" className="block text-[16px] font-medium text-[#172B4D]">
               Band Max (Hz)
             </label>
             <input
@@ -2050,29 +2050,29 @@ export const Investigator04: React.FC<Props> = ({
               step={20}
               value={rxBandMaxHz}
               onChange={(e) => setRxBandMaxHz(Math.min(rxNyquist, Number(e.target.value) || rxNyquist))}
-              className="w-full bg-[#0F1624] border border-slate-700 rounded px-2 py-1 font-mono text-slate-100"
+              className="w-full bg-[#FFFFFF] border border-[#DCE3EB] rounded-md px-3 py-2 font-mono text-[17px] text-[#172B4D]"
             />
           </div>
         </div>
 
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 font-mono tabular-nums text-[11px]">
-          <div className="bg-[#0F1624] rounded p-2">
-            <div className="text-[10px] text-slate-400">Cond A Band Power</div>
-            <div className="text-cyan-300 font-semibold">{rxBandPowerA.toFixed(4)} V^2</div>
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 font-mono tabular-nums text-[15px]">
+          <div className="bg-[#F5F7FA] border border-[#DCE3EB] rounded-md p-2.5">
+            <div className="text-[13px] text-[#52647A]">Cond A Band Power</div>
+            <div className="text-[#175CD3] font-semibold">{rxBandPowerA.toFixed(4)} V^2</div>
           </div>
-          <div className="bg-[#0F1624] rounded p-2">
-            <div className="text-[10px] text-slate-400">Cond B Band Power</div>
-            <div className="text-amber-300 font-semibold">{rxBandPowerB.toFixed(4)} V^2</div>
+          <div className="bg-[#F5F7FA] border border-[#DCE3EB] rounded-md p-2.5">
+            <div className="text-[13px] text-[#52647A]">Cond B Band Power</div>
+            <div className="text-[#B45309] font-semibold">{rxBandPowerB.toFixed(4)} V^2</div>
           </div>
-          <div className="bg-[#0F1624] rounded p-2">
-            <div className="text-[10px] text-slate-400">Desired Sig Power</div>
-            <div className="text-emerald-300 font-semibold">
+          <div className="bg-[#F5F7FA] border border-[#DCE3EB] rounded-md p-2.5">
+            <div className="text-[13px] text-[#52647A]">Desired Sig Power</div>
+            <div className="text-[#15803D] font-semibold">
               {wirelessData.condA.desiredSignalPower.toFixed(4)} V^2
             </div>
           </div>
-          <div className="bg-[#0F1624] rounded p-2">
-            <div className="text-[10px] text-slate-400">Cond B Noise / Int</div>
-            <div className="text-slate-100 font-semibold">
+          <div className="bg-[#F5F7FA] border border-[#DCE3EB] rounded-md p-2.5">
+            <div className="text-[13px] text-[#52647A]">Cond B Noise / Int</div>
+            <div className="text-[#172B4D] font-semibold">
               {wirelessData.condB.noisePower.toFixed(3)} / {wirelessData.condB.interferencePower.toFixed(3)}
             </div>
           </div>
@@ -2091,19 +2091,19 @@ export const Investigator04: React.FC<Props> = ({
           const carrierOverlap =
             rxExec.desiredSignalEnabled && Math.abs(desiredCarrierHz - peakHz) <= notchRadius;
           return (
-            <div className="bg-[#0F1624] border border-emerald-500/30 rounded p-2.5 text-[11px] space-y-1">
+            <div className="bg-[#F0FDF4] border border-[#BBF7D0] rounded-md p-3 text-[15px] space-y-1">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="font-semibold text-emerald-300">
+                <span className="font-semibold text-[#15803D]">
                   Targeted Welch Notch Estimate (centered at {peakHz.toFixed(1)} Hz, ±{notchRadius.toFixed(0)} Hz)
                 </span>
                 {estPostNotchSinrDb !== null && (
-                  <span className="font-mono tabular-nums text-slate-200">
+                  <span className="font-mono tabular-nums text-[14px] font-medium text-[#172B4D]">
                     Current SINR: {formatSnrDb(wirelessData.condB.sinrDb)} dB → Ideal Notch Estimate:{' '}
                     {carrierOverlap ? 'Blocked (carrier overlap!)' : `${formatSnrDb(estPostNotchSinrDb)} dB`}
                   </span>
                 )}
               </div>
-              <p className="text-slate-400">
+              <p className="text-[#52647A]">
                 {carrierOverlap
                   ? `Warning: Desired carrier (${desiredCarrierHz.toFixed(0)} Hz) sits inside the jammer notch band—a notch filter would erase the useful signal too. Shift carrier frequency instead.`
                   : 'Removing only this narrow jammer spike preserves nearby carriers, assuming the interference tone stays steady inside the notch bandwidth.'}
@@ -2177,11 +2177,11 @@ export const Investigator04: React.FC<Props> = ({
 
   // Tab 2: Audio Frequency Analysis Laboratory Controls
   const audioControls = (
-    <div className="space-y-4 text-xs">
+    <div className="space-y-4 text-[16px]">
       {/* Quick Preset Experiments A-F */}
       <div className="space-y-1.5">
-        <span className="block text-slate-300 font-medium">Interactive Experiments (A–F)</span>
-        <div className="grid grid-cols-1 gap-1 bg-[#080D18] p-1.5 rounded-md border border-slate-800">
+        <span className="block text-[16px] text-[#172B4D] font-medium">Interactive Experiments (A–F)</span>
+        <div className="grid grid-cols-1 gap-1.5 bg-[#F5F7FA] p-1.5 rounded-lg border border-[#DCE3EB]">
           {(
             [
               { id: 'clean_vs_gaussian', label: 'A. Clean Signal vs Gaussian Noise' },
@@ -2196,10 +2196,10 @@ export const Investigator04: React.FC<Props> = ({
               key={exp.id}
               type="button"
               onClick={() => handleApplyAudioPreset(exp.id)}
-              className={`text-left px-2.5 py-1.5 rounded text-[11px] font-medium transition-colors ${
+              className={`text-left px-3 py-2 rounded-md text-[14px] font-semibold transition-colors ${
                 audioDraft.presetId === exp.id
-                  ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/40'
-                  : 'text-slate-300 hover:bg-slate-800/60 border border-transparent'
+                  ? 'bg-[#175CD3] text-[#FFFFFF] shadow-xs'
+                  : 'text-[#172B4D] hover:bg-[#FFFFFF] border border-transparent'
               }`}
             >
               {exp.label}
@@ -2210,7 +2210,7 @@ export const Investigator04: React.FC<Props> = ({
 
       {/* Primary Audio Source & Upload */}
       <div className="space-y-1.5">
-        <label htmlFor="audio-freq-source" className="block text-slate-300 font-medium">
+        <label htmlFor="audio-freq-source" className="block text-[16px] text-[#172B4D] font-medium">
           Primary Audio Source
         </label>
         <select
@@ -2230,7 +2230,7 @@ export const Investigator04: React.FC<Props> = ({
               sampleCount: nextLen,
             });
           }}
-          className="w-full bg-[#080D18] border border-slate-700 rounded px-2.5 py-1.5 text-slate-100"
+          className="w-full bg-[#FFFFFF] border border-[#DCE3EB] rounded-md px-3 py-2 text-[17px] text-[#172B4D]"
         >
           <option value="harmonic">Harmonic Stack (220 + 440 + 660 Hz)</option>
           <option value="speech_formant">Speech-Like Formant Signal (140 Hz + Formants)</option>
@@ -2252,12 +2252,12 @@ export const Investigator04: React.FC<Props> = ({
         onFileSelected={handleAudioFileSelected}
       />
 
-      <div className="space-y-1">
-        <div className="flex justify-between">
-          <label htmlFor="audio-freq-samples" className="text-slate-300">
+      <div className="space-y-1.5">
+        <div className="flex justify-between items-baseline">
+          <label htmlFor="audio-freq-samples" className="text-[16px] font-medium text-[#172B4D]">
             Analyzed Length (N)
           </label>
-          <span className="font-mono tabular-nums text-cyan-300">
+          <span className="font-mono tabular-nums text-[15px] font-semibold text-[#175CD3]">
             {draftEffectiveSamples.toLocaleString()} ({(draftEffectiveSamples / draftPrimarySource.sampleRate).toFixed(2)}s @ {draftPrimarySource.sampleRate} Hz)
           </span>
         </div>
@@ -2274,19 +2274,19 @@ export const Investigator04: React.FC<Props> = ({
       </div>
 
       {/* Independent Condition A vs Condition B Parameter Editor */}
-      <div className="border border-slate-800 rounded-lg p-3 bg-[#080D18]/80 space-y-3">
+      <div className="border border-[#DCE3EB] rounded-lg p-3.5 bg-[#F5F7FA] space-y-3">
         <div className="space-y-1.5">
-          <span className="block text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+          <span className="block text-[14px] font-semibold uppercase tracking-wider text-[#52647A]">
             Independent Condition Parameters
           </span>
-          <div className="grid grid-cols-2 gap-1.5 bg-[#070B14] p-1 rounded border border-slate-800">
+          <div className="grid grid-cols-2 gap-1.5 bg-[#FFFFFF] p-1 rounded-lg border border-[#DCE3EB]">
             <button
               type="button"
               onClick={() => setEditingSide('A')}
-              className={`py-1.5 rounded text-xs font-semibold transition-colors ${
+              className={`py-2 rounded-md text-[15px] font-semibold transition-colors ${
                 isEditingA
-                  ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/40'
-                  : 'text-slate-400 hover:text-slate-200'
+                  ? 'bg-[#175CD3] text-[#FFFFFF] shadow-xs'
+                  : 'text-[#52647A] hover:text-[#172B4D]'
               }`}
             >
               Edit Condition A
@@ -2294,10 +2294,10 @@ export const Investigator04: React.FC<Props> = ({
             <button
               type="button"
               onClick={() => setEditingSide('B')}
-              className={`py-1.5 rounded text-xs font-semibold transition-colors ${
+              className={`py-2 rounded-md text-[15px] font-semibold transition-colors ${
                 !isEditingA
-                  ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40'
-                  : 'text-slate-400 hover:text-slate-200'
+                  ? 'bg-[#B45309] text-[#FFFFFF] shadow-xs'
+                  : 'text-[#52647A] hover:text-[#172B4D]'
               }`}
             >
               Edit Condition B
@@ -2305,15 +2305,15 @@ export const Investigator04: React.FC<Props> = ({
           </div>
         </div>
 
-        <div className="space-y-1">
-          <label htmlFor="cond-source" className="block text-slate-300">
+        <div className="space-y-1.5">
+          <label htmlFor="cond-source" className="block text-[15px] font-medium text-[#172B4D]">
             Condition {editingSide} Source
           </label>
           <select
             id="cond-source"
             value={activeSource}
             onChange={(e) => updateActiveSide({ source: e.target.value as AudioSourceMode })}
-            className="w-full bg-[#0F1624] border border-slate-700 rounded px-2 py-1.5 text-slate-100"
+            className="w-full bg-[#FFFFFF] border border-[#DCE3EB] rounded-md px-3 py-2 text-[17px] text-[#172B4D]"
           >
             <option value="harmonic">Harmonic Stack</option>
             <option value="speech_formant">Speech-Like Formant</option>
@@ -2323,8 +2323,8 @@ export const Investigator04: React.FC<Props> = ({
           </select>
         </div>
 
-        <div className="space-y-1">
-          <label htmlFor="cond-noise-model" className="block text-slate-300">
+        <div className="space-y-1.5">
+          <label htmlFor="cond-noise-model" className="block text-[15px] font-medium text-[#172B4D]">
             Condition {editingSide} Noise Model
           </label>
           <select
@@ -2341,7 +2341,7 @@ export const Investigator04: React.FC<Props> = ({
                       : activeNoiseStd,
               })
             }
-            className="w-full bg-[#0F1624] border border-slate-700 rounded px-2 py-1.5 text-slate-100"
+            className="w-full bg-[#FFFFFF] border border-[#DCE3EB] rounded-md px-3 py-2 text-[17px] text-[#172B4D]"
           >
             <option value="clean">No Added Noise (Clean)</option>
             <option value="gaussian">White Gaussian Noise</option>
@@ -2351,12 +2351,12 @@ export const Investigator04: React.FC<Props> = ({
         </div>
 
         {activeNoiseModel !== 'clean' && (
-          <div className="space-y-1">
-            <div className="flex justify-between">
-              <label htmlFor="cond-noise-std" className="text-slate-300">
+          <div className="space-y-1.5">
+            <div className="flex justify-between items-center">
+              <label htmlFor="cond-noise-std" className="text-[15px] font-medium text-[#172B4D]">
                 Noise Std (sigma)
               </label>
-              <span className="font-mono tabular-nums text-cyan-300">
+              <span className="font-mono tabular-nums text-[15px] font-semibold text-[#175CD3]">
                 {activeNoiseStd.toFixed(2)} FS
               </span>
             </div>
@@ -2368,18 +2368,18 @@ export const Investigator04: React.FC<Props> = ({
               step={0.02}
               value={activeNoiseStd}
               onChange={(e) => updateActiveSide({ noiseStd: Number(e.target.value) })}
-              className="w-full"
+              className="w-full accent-[#175CD3]"
             />
           </div>
         )}
 
         {activeNoiseModel === 'ar1' && (
-          <div className="space-y-1">
-            <div className="flex justify-between">
-              <label htmlFor="cond-ar" className="text-slate-300">
+          <div className="space-y-1.5">
+            <div className="flex justify-between items-center">
+              <label htmlFor="cond-ar" className="text-[15px] font-medium text-[#172B4D]">
                 AR(1) Coefficient (a)
               </label>
-              <span className="font-mono tabular-nums text-amber-300">
+              <span className="font-mono tabular-nums text-[15px] font-semibold text-[#B45309]">
                 {activeArCoef.toFixed(2)}
               </span>
             </div>
@@ -2391,29 +2391,31 @@ export const Investigator04: React.FC<Props> = ({
               step={0.05}
               value={activeArCoef}
               onChange={(e) => updateActiveSide({ arCoef: Number(e.target.value) })}
-              className="w-full"
+              className="w-full accent-[#B45309]"
             />
           </div>
         )}
 
-        <label className="flex items-center gap-2 text-slate-200 cursor-pointer">
+        <label className="flex items-center gap-2.5 text-[15px] text-[#172B4D] font-medium cursor-pointer">
           <input
             type="checkbox"
             checked={activeIntEnabled}
             onChange={(e) => updateActiveSide({ intEnabled: e.target.checked })}
-            className="rounded border-slate-600 bg-slate-900"
+            className="w-4 h-4 rounded border-[#DCE3EB] accent-[#175CD3]"
           />
           <span>Add Narrowband Sinusoidal Interference</span>
         </label>
 
         {activeIntEnabled && (
-          <div className="grid grid-cols-2 gap-2">
-            <div className="space-y-1">
-              <div className="flex justify-between">
-                <label htmlFor="cond-int-freq" className="text-slate-300">
+          <div className="grid grid-cols-2 gap-3">
+            <div className="space-y-1.5">
+              <div className="flex justify-between items-center">
+                <label htmlFor="cond-int-freq" className="text-[14px] font-medium text-[#172B4D]">
                   Tone Freq
                 </label>
-                <span className="font-mono text-amber-300">{Math.round(activeIntFreq)} Hz</span>
+                <span className="font-mono text-[14px] font-semibold text-[#B45309]">
+                  {Math.round(activeIntFreq)} Hz
+                </span>
               </div>
               <input
                 id="cond-int-freq"
@@ -2423,15 +2425,17 @@ export const Investigator04: React.FC<Props> = ({
                 step={25}
                 value={Math.min(activeIntFreq, Math.floor(draftPrimarySource.sampleRate * 0.45))}
                 onChange={(e) => updateActiveSide({ intFreq: Number(e.target.value) })}
-                className="w-full"
+                className="w-full accent-[#B45309]"
               />
             </div>
-            <div className="space-y-1">
-              <div className="flex justify-between">
-                <label htmlFor="cond-int-amp" className="text-slate-300">
+            <div className="space-y-1.5">
+              <div className="flex justify-between items-center">
+                <label htmlFor="cond-int-amp" className="text-[14px] font-medium text-[#172B4D]">
                   Tone Amp
                 </label>
-                <span className="font-mono text-amber-300">{activeIntAmp.toFixed(2)}</span>
+                <span className="font-mono text-[14px] font-semibold text-[#B45309]">
+                  {activeIntAmp.toFixed(2)}
+                </span>
               </div>
               <input
                 id="cond-int-amp"
@@ -2441,36 +2445,36 @@ export const Investigator04: React.FC<Props> = ({
                 step={0.05}
                 value={activeIntAmp}
                 onChange={(e) => updateActiveSide({ intAmp: Number(e.target.value) })}
-                className="w-full"
+                className="w-full accent-[#B45309]"
               />
             </div>
           </div>
         )}
 
-        <div className="grid grid-cols-2 gap-2 pt-1 border-t border-slate-800/80">
-          <div className="space-y-1">
-            <label htmlFor="cond-window" className="block text-slate-300">
+        <div className="grid grid-cols-2 gap-3 pt-2 border-t border-[#DCE3EB]">
+          <div className="space-y-1.5">
+            <label htmlFor="cond-window" className="block text-[14px] font-medium text-[#172B4D]">
               Window Type
             </label>
             <select
               id="cond-window"
               value={activeWindow}
               onChange={(e) => updateActiveSide({ window: e.target.value as WindowType })}
-              className="w-full bg-[#0F1624] border border-slate-700 rounded px-2 py-1 text-slate-100"
+              className="w-full bg-[#FFFFFF] border border-[#DCE3EB] rounded-md px-2.5 py-1.5 text-[16px] text-[#172B4D]"
             >
               <option value="hann">Hann</option>
               <option value="rectangular">Rectangular</option>
             </select>
           </div>
-          <div className="space-y-1">
-            <label htmlFor="cond-nperseg" className="block text-slate-300">
+          <div className="space-y-1.5">
+            <label htmlFor="cond-nperseg" className="block text-[14px] font-medium text-[#172B4D]">
               Welch N_seg
             </label>
             <select
               id="cond-nperseg"
               value={activeNperseg}
               onChange={(e) => updateActiveSide({ nperseg: Number(e.target.value) })}
-              className="w-full bg-[#0F1624] border border-slate-700 rounded px-2 py-1 font-mono text-slate-100"
+              className="w-full bg-[#FFFFFF] border border-[#DCE3EB] rounded-md px-2.5 py-1.5 font-mono text-[16px] text-[#172B4D]"
             >
               <option value={128}>128</option>
               <option value={256}>256</option>
@@ -2479,15 +2483,15 @@ export const Investigator04: React.FC<Props> = ({
               <option value={2048}>2048</option>
             </select>
           </div>
-          <div className="space-y-1">
-            <label htmlFor="cond-overlap" className="block text-slate-300">
+          <div className="space-y-1.5">
+            <label htmlFor="cond-overlap" className="block text-[14px] font-medium text-[#172B4D]">
               Overlap
             </label>
             <select
               id="cond-overlap"
               value={activeOverlap}
               onChange={(e) => updateActiveSide({ overlap: Number(e.target.value) })}
-              className="w-full bg-[#0F1624] border border-slate-700 rounded px-2 py-1 font-mono text-slate-100"
+              className="w-full bg-[#FFFFFF] border border-[#DCE3EB] rounded-md px-2.5 py-1.5 font-mono text-[16px] text-[#172B4D]"
             >
               <option value={0}>0%</option>
               <option value={0.25}>25%</option>
@@ -2495,15 +2499,15 @@ export const Investigator04: React.FC<Props> = ({
               <option value={0.75}>75%</option>
             </select>
           </div>
-          <div className="space-y-1">
-            <label htmlFor="cond-fftsize" className="block text-slate-300">
+          <div className="space-y-1.5">
+            <label htmlFor="cond-fftsize" className="block text-[14px] font-medium text-[#172B4D]">
               STFT / Amp FFT
             </label>
             <select
               id="cond-fftsize"
               value={activeFftSize}
               onChange={(e) => updateActiveSide({ fftSize: Number(e.target.value) })}
-              className="w-full bg-[#0F1624] border border-slate-700 rounded px-2 py-1 font-mono text-slate-100"
+              className="w-full bg-[#FFFFFF] border border-[#DCE3EB] rounded-md px-2.5 py-1.5 font-mono text-[16px] text-[#172B4D]"
             >
               <option value={128}>128</option>
               <option value={256}>256</option>
@@ -2514,8 +2518,8 @@ export const Investigator04: React.FC<Props> = ({
           </div>
         </div>
 
-        <div className="space-y-1">
-          <label htmlFor="cond-seed" className="block text-slate-300">
+        <div className="space-y-1.5">
+          <label htmlFor="cond-seed" className="block text-[15px] font-medium text-[#172B4D]">
             Condition {editingSide} PRNG Seed
           </label>
           <input
@@ -2523,15 +2527,15 @@ export const Investigator04: React.FC<Props> = ({
             type="number"
             value={activeSeed}
             onChange={(e) => updateActiveSide({ seed: Number(e.target.value) || 1 })}
-            className="w-full bg-[#0F1624] border border-slate-700 rounded px-2 py-1 font-mono text-slate-100"
+            className="w-full bg-[#FFFFFF] border border-[#DCE3EB] rounded-md px-3 py-1.5 font-mono text-[17px] text-[#172B4D]"
           />
         </div>
 
-        <div className="text-[10px] text-slate-400 space-y-0.5 pt-1 border-t border-slate-800/80">
-          <div className="text-cyan-300/90 truncate">
+        <div className="text-[13px] text-[#52647A] space-y-1 pt-2 border-t border-[#DCE3EB]">
+          <div className="text-[#175CD3] font-medium truncate">
             A: {formatConditionSummary(audioDraft.sourceA, audioDraft.noiseModelA, audioDraft.noiseStdA, audioDraft.arCoefA, audioDraft.intEnabledA, audioDraft.intFreqA, audioDraft.intAmpA, audioDraft.windowA, audioDraft.npersegA, audioDraft.overlapA)}
           </div>
-          <div className="text-amber-300/90 truncate">
+          <div className="text-[#B45309] font-medium truncate">
             B: {formatConditionSummary(audioDraft.sourceB, audioDraft.noiseModelB, audioDraft.noiseStdB, audioDraft.arCoefB, audioDraft.intEnabledB, audioDraft.intFreqB, audioDraft.intAmpB, audioDraft.windowB, audioDraft.npersegB, audioDraft.overlapB)}
           </div>
         </div>
@@ -2554,7 +2558,7 @@ export const Investigator04: React.FC<Props> = ({
       {audioWorkerError && (
         <div
           role="alert"
-          className="bg-rose-950/40 border border-rose-500/40 rounded px-3 py-2 text-xs text-rose-200"
+          className="bg-[#FEF2F2] border border-[#FECACA] rounded-md px-3.5 py-2.5 text-[15px] text-[#B42318]"
         >
           {audioWorkerError}
         </div>
@@ -2568,18 +2572,18 @@ export const Investigator04: React.FC<Props> = ({
       <AudioPlayerBar tracks={audioTracks} />
 
       {/* Waveform Display Switcher & Time-Domain Plot */}
-      <div className="flex flex-wrap items-center justify-between gap-2 bg-[#080D18] border border-slate-800 rounded-lg px-3.5 py-2 text-xs">
-        <span className="text-slate-300 font-medium">
+      <div className="flex flex-wrap items-center justify-between gap-2 bg-[#F5F7FA] border border-[#DCE3EB] rounded-lg px-4 py-2.5 text-[15px]">
+        <span className="text-[#172B4D] font-semibold">
           Audio Waveform Display ({audioWaveforms.condAPts.length.toLocaleString()} plotted pts max 2,000)
         </span>
         <div className="flex items-center gap-1.5">
           <button
             type="button"
             onClick={() => setWaveformView('full')}
-            className={`px-2.5 py-1 rounded text-[11px] font-medium transition-colors ${
+            className={`px-3 py-1.5 rounded-md text-[14px] font-semibold transition-colors ${
               waveformView === 'full'
-                ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/40'
-                : 'text-slate-400 hover:text-slate-200'
+                ? 'bg-[#175CD3] text-[#FFFFFF] shadow-xs'
+                : 'text-[#52647A] hover:text-[#172B4D] hover:bg-[#FFFFFF]'
             }`}
           >
             Full Clip ({audioBundle.noiseA.durationSec.toFixed(2)}s)
@@ -2587,10 +2591,10 @@ export const Investigator04: React.FC<Props> = ({
           <button
             type="button"
             onClick={() => setWaveformView('zoom')}
-            className={`px-2.5 py-1 rounded text-[11px] font-medium transition-colors ${
+            className={`px-3 py-1.5 rounded-md text-[14px] font-semibold transition-colors ${
               waveformView === 'zoom'
-                ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/40'
-                : 'text-slate-400 hover:text-slate-200'
+                ? 'bg-[#175CD3] text-[#FFFFFF] shadow-xs'
+                : 'text-[#52647A] hover:text-[#172B4D] hover:bg-[#FFFFFF]'
             }`}
           >
             Zoom First 30 ms
@@ -2607,13 +2611,13 @@ export const Investigator04: React.FC<Props> = ({
           {
             id: 'audioA',
             label: `${audioBundle.labelA} (SNR ${formatSnrDb(audioBundle.noiseA.snrDb)} dB)`,
-            color: '#06B6D4',
+            color: '#175CD3',
             points: audioWaveforms.condAPts,
           },
           {
             id: 'audioB',
             label: `${audioBundle.labelB} (SNR ${formatSnrDb(audioBundle.noiseB.snrDb)} dB)`,
-            color: '#F59E0B',
+            color: '#B45309',
             dashed: waveformView === 'zoom',
             points: audioWaveforms.condBPts,
           },
@@ -2630,13 +2634,13 @@ export const Investigator04: React.FC<Props> = ({
           {
             id: 'audioPsdA',
             label: `${audioBundle.labelA} (K=${audioBundle.freqA.welchPsd.numSegments})`,
-            color: '#06B6D4',
+            color: '#175CD3',
             points: audioBundle.freqA.welchPsd.points.map((p) => ({ x: p.freq, y: p.psdDb })),
           },
           {
             id: 'audioPsdB',
             label: `${audioBundle.labelB} (K=${audioBundle.freqB.welchPsd.numSegments})`,
-            color: '#F59E0B',
+            color: '#B45309',
             points: audioBundle.freqB.welchPsd.points.map((p) => ({ x: p.freq, y: p.psdDb })),
           },
         ]}
@@ -2652,7 +2656,7 @@ export const Investigator04: React.FC<Props> = ({
           {
             id: 'audioAmpA',
             label: `Cond A |X(f)| (FFT=${audioBundle.freqA.amplitudeSpectrum.fftSize}, ${audioBundle.freqA.amplitudeSpectrum.windowType})`,
-            color: '#06B6D4',
+            color: '#175CD3',
             points: audioBundle.freqA.amplitudeSpectrum.points.map((p) => ({
               x: p.freq,
               y: p.amplitude,
@@ -2661,7 +2665,7 @@ export const Investigator04: React.FC<Props> = ({
           {
             id: 'audioAmpB',
             label: `Cond B |X(f)| (FFT=${audioBundle.freqB.amplitudeSpectrum.fftSize}, ${audioBundle.freqB.amplitudeSpectrum.windowType})`,
-            color: '#F59E0B',
+            color: '#B45309',
             points: audioBundle.freqB.amplitudeSpectrum.points.map((p) => ({
               x: p.freq,
               y: p.amplitude,
@@ -2690,33 +2694,33 @@ export const Investigator04: React.FC<Props> = ({
       {/* Interactive Frequency Cursor, Peak & Band-Power Inspector */}
       <div
         data-testid="inv4-audio-inspector"
-        className="bg-[#080D18] border border-slate-800 rounded-lg p-3.5 space-y-3 text-xs"
+        className="bg-[#FFFFFF] border border-[#DCE3EB] rounded-lg p-4 space-y-3.5 text-[16px] shadow-xs"
       >
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h4 className="text-xs font-semibold text-slate-100">
+            <h4 className="text-[18px] font-semibold text-[#172B4D]">
               Frequency Cursor, Peak &amp; Band-Power Inspector
             </h4>
-            <p className="text-[11px] text-slate-400">
+            <p className="text-[14px] text-[#52647A]">
               Click any detected spectral peak or scrub the frequency cursor to inspect Welch PSD (FS^2/Hz) vs Amplitude |X(f)| (FS) and Parseval band power.
             </p>
           </div>
-          <span className="px-2 py-0.5 rounded font-mono text-[11px] border border-cyan-500/40 bg-cyan-500/10 text-cyan-300">
+          <span className="px-2.5 py-1 rounded-md font-mono text-[14px] font-semibold border border-[#175CD3]/30 bg-[#EFF6FF] text-[#175CD3]">
             Nyquist fs/2 = {audioNyquist.toFixed(0)} Hz
           </span>
         </div>
 
         {(audioBundle.freqA.topPeaks.length > 0 || audioBundle.freqB.topPeaks.length > 0) && (
-          <div className="space-y-1.5">
+          <div className="space-y-2">
             {audioBundle.freqA.topPeaks.length > 0 && (
-              <div className="flex flex-wrap items-center gap-1.5">
-                <span className="text-[11px] text-cyan-300 font-medium mr-1">Cond A Peaks:</span>
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-[14px] text-[#175CD3] font-semibold mr-1">Cond A Peaks:</span>
                 {audioBundle.freqA.topPeaks.map((pk) => (
                   <button
                     key={`a-${pk.bin}`}
                     type="button"
                     onClick={() => setAudioCursorHz(Math.round(pk.freq))}
-                    className="px-2 py-0.5 rounded text-[11px] font-mono tabular-nums border bg-[#0F1624] text-slate-200 border-slate-700 hover:border-cyan-400"
+                    className="px-2.5 py-1 rounded-md text-[14px] font-mono tabular-nums border bg-[#F5F7FA] text-[#172B4D] border-[#DCE3EB] hover:border-[#175CD3] hover:bg-[#EFF6FF] hover:text-[#175CD3] transition-colors"
                   >
                     {pk.freq.toFixed(1)} Hz ({pk.psdDb.toFixed(1)} dB/Hz)
                   </button>
@@ -2724,14 +2728,14 @@ export const Investigator04: React.FC<Props> = ({
               </div>
             )}
             {audioBundle.freqB.topPeaks.length > 0 && (
-              <div className="flex flex-wrap items-center gap-1.5">
-                <span className="text-[11px] text-amber-300 font-medium mr-1">Cond B Peaks:</span>
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-[14px] text-[#B45309] font-semibold mr-1">Cond B Peaks:</span>
                 {audioBundle.freqB.topPeaks.map((pk) => (
                   <button
                     key={`b-${pk.bin}`}
                     type="button"
                     onClick={() => setAudioCursorHz(Math.round(pk.freq))}
-                    className="px-2 py-0.5 rounded text-[11px] font-mono tabular-nums border bg-[#0F1624] text-slate-200 border-slate-700 hover:border-amber-400"
+                    className="px-2.5 py-1 rounded-md text-[14px] font-mono tabular-nums border bg-[#F5F7FA] text-[#172B4D] border-[#DCE3EB] hover:border-[#B45309] hover:bg-[#FFFBEB] hover:text-[#B45309] transition-colors"
                   >
                     {pk.freq.toFixed(1)} Hz ({pk.psdDb.toFixed(1)} dB/Hz)
                   </button>
@@ -2741,13 +2745,13 @@ export const Investigator04: React.FC<Props> = ({
           </div>
         )}
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-3 pt-2 border-t border-slate-800/80">
-          <div className="space-y-1">
-            <div className="flex justify-between">
-              <label htmlFor="audio-cursor-freq" className="text-slate-300">
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5 pt-2.5 border-t border-[#DCE3EB]">
+          <div className="space-y-1.5">
+            <div className="flex justify-between items-center">
+              <label htmlFor="audio-cursor-freq" className="text-[15px] font-medium text-[#172B4D]">
                 Frequency Cursor
               </label>
-              <span className="font-mono tabular-nums text-cyan-300">
+              <span className="font-mono tabular-nums text-[15px] font-semibold text-[#175CD3]">
                 {effAudioCursorHz.toFixed(0)} Hz
               </span>
             </div>
@@ -2759,12 +2763,12 @@ export const Investigator04: React.FC<Props> = ({
               step={Math.max(1, Math.round(Math.min(audioBundle.freqA.welchPsd.df, audioBundle.freqB.welchPsd.df)))}
               value={effAudioCursorHz}
               onChange={(e) => setAudioCursorHz(Number(e.target.value))}
-              className="w-full"
+              className="w-full accent-[#175CD3]"
             />
           </div>
 
-          <div className="space-y-1">
-            <label htmlFor="audio-band-min" className="block text-slate-300">
+          <div className="space-y-1.5">
+            <label htmlFor="audio-band-min" className="block text-[15px] font-medium text-[#172B4D]">
               Band Min (Hz)
             </label>
             <input
@@ -2775,12 +2779,12 @@ export const Investigator04: React.FC<Props> = ({
               step={50}
               value={audioBandMinHz}
               onChange={(e) => setAudioBandMinHz(Math.max(0, Number(e.target.value) || 0))}
-              className="w-full bg-[#0F1624] border border-slate-700 rounded px-2 py-1 font-mono text-slate-100"
+              className="w-full bg-[#FFFFFF] border border-[#DCE3EB] rounded-md px-3 py-1.5 font-mono text-[16px] text-[#172B4D]"
             />
           </div>
 
-          <div className="space-y-1">
-            <label htmlFor="audio-band-max" className="block text-slate-300">
+          <div className="space-y-1.5">
+            <label htmlFor="audio-band-max" className="block text-[15px] font-medium text-[#172B4D]">
               Band Max (Hz)
             </label>
             <input
@@ -2793,41 +2797,41 @@ export const Investigator04: React.FC<Props> = ({
               onChange={(e) =>
                 setAudioBandMaxHz(Math.min(audioNyquist, Number(e.target.value) || audioNyquist))
               }
-              className="w-full bg-[#0F1624] border border-slate-700 rounded px-2 py-1 font-mono text-slate-100"
+              className="w-full bg-[#FFFFFF] border border-[#DCE3EB] rounded-md px-3 py-1.5 font-mono text-[16px] text-[#172B4D]"
             />
           </div>
         </div>
 
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 font-mono tabular-nums text-[11px]">
-          <div className="bg-[#0F1624] rounded p-2">
-            <div className="text-[10px] text-slate-400">Cond A @ Cursor</div>
-            <div className="text-cyan-300 font-semibold">
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 font-mono tabular-nums text-[15px]">
+          <div className="bg-[#F5F7FA] border border-[#DCE3EB] rounded-md p-2.5">
+            <div className="text-[13px] text-[#52647A]">Cond A @ Cursor</div>
+            <div className="text-[#175CD3] font-semibold">
               {audioCursorPsdA.psdDb.toFixed(1)} dB/Hz
             </div>
-            <div className="text-[10px] text-slate-400">
+            <div className="text-[13px] text-[#52647A]">
               |X|={audioCursorAmpA.amplitude.toFixed(4)} FS
             </div>
           </div>
-          <div className="bg-[#0F1624] rounded p-2">
-            <div className="text-[10px] text-slate-400">Cond B @ Cursor</div>
-            <div className="text-amber-300 font-semibold">
+          <div className="bg-[#F5F7FA] border border-[#DCE3EB] rounded-md p-2.5">
+            <div className="text-[13px] text-[#52647A]">Cond B @ Cursor</div>
+            <div className="text-[#B45309] font-semibold">
               {audioCursorPsdB.psdDb.toFixed(1)} dB/Hz
             </div>
-            <div className="text-[10px] text-slate-400">
+            <div className="text-[13px] text-[#52647A]">
               |X|={audioCursorAmpB.amplitude.toFixed(4)} FS
             </div>
           </div>
-          <div className="bg-[#0F1624] rounded p-2">
-            <div className="text-[10px] text-slate-400">Cond A Band Power</div>
-            <div className="text-cyan-300 font-semibold">{audioBandPowerA.toFixed(4)} FS^2</div>
-            <div className="text-[10px] text-slate-400">
+          <div className="bg-[#F5F7FA] border border-[#DCE3EB] rounded-md p-2.5">
+            <div className="text-[13px] text-[#52647A]">Cond A Band Power</div>
+            <div className="text-[#175CD3] font-semibold">{audioBandPowerA.toFixed(4)} FS^2</div>
+            <div className="text-[13px] text-[#52647A]">
               {((audioBandPowerA / Math.max(audioBundle.freqA.welchPsd.totalIntegratedPower, 1e-12)) * 100).toFixed(1)}% of total
             </div>
           </div>
-          <div className="bg-[#0F1624] rounded p-2">
-            <div className="text-[10px] text-slate-400">Cond B Band Power</div>
-            <div className="text-amber-300 font-semibold">{audioBandPowerB.toFixed(4)} FS^2</div>
-            <div className="text-[10px] text-slate-400">
+          <div className="bg-[#F5F7FA] border border-[#DCE3EB] rounded-md p-2.5">
+            <div className="text-[13px] text-[#52647A]">Cond B Band Power</div>
+            <div className="text-[#B45309] font-semibold">{audioBandPowerB.toFixed(4)} FS^2</div>
+            <div className="text-[13px] text-[#52647A]">
               {((audioBandPowerB / Math.max(audioBundle.freqB.welchPsd.totalIntegratedPower, 1e-12)) * 100).toFixed(1)}% of total
             </div>
           </div>
@@ -2835,29 +2839,29 @@ export const Investigator04: React.FC<Props> = ({
       </div>
 
       {/* Plain-English Frequency Analysis Quick Guide */}
-      <div className="bg-[#080D18] border border-slate-800 rounded-lg p-4 space-y-3 text-xs">
-        <h4 className="text-xs font-semibold uppercase tracking-wider text-cyan-300">
+      <div className="bg-[#F5F7FA] border border-[#DCE3EB] rounded-lg p-4 space-y-3 text-[15px]">
+        <h4 className="text-[16px] font-semibold uppercase tracking-wider text-[#175CD3]">
           Quick Guide: Frequency Resolution, Windows &amp; Spectrum Types
         </h4>
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-[11px] text-slate-300 leading-relaxed">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5 text-[15px] text-[#52647A] leading-relaxed">
           <div>
-            <strong className="text-slate-100">Sample Rate &amp; Frequency Steps: </strong>
-            The highest frequency we can see is <span className="font-mono text-cyan-300">fs / 2</span>. Welch bin width{' '}
-            <span className="font-mono text-cyan-300">Δf = fs / N_seg</span> gets sharper when segments are longer, though fewer segments <span className="font-mono">K</span> leave a bumpier noise floor.
+            <strong className="text-[#172B4D]">Sample Rate &amp; Frequency Steps: </strong>
+            The highest frequency we can see is <span className="font-mono font-semibold text-[#175CD3]">fs / 2</span>. Welch bin width{' '}
+            <span className="font-mono font-semibold text-[#175CD3]">Δf = fs / N_seg</span> gets sharper when segments are longer, though fewer segments <span className="font-mono text-[#172B4D]">K</span> leave a bumpier noise floor.
           </div>
           <div>
-            <strong className="text-slate-100">Windows &amp; Leakage: </strong>
+            <strong className="text-[#172B4D]">Windows &amp; Leakage: </strong>
             When a tone sits between bins, a sharp{' '}
-            <span className="font-mono text-emerald-300">Rectangular</span> cut spills side skirts (<span className="font-mono">-13 dB</span>). A smooth{' '}
-            <span className="font-mono text-cyan-300">Hann</span> window drops that spillover below <span className="font-mono">-31 dB</span>.
+            <span className="font-mono font-semibold text-[#15803D]">Rectangular</span> cut spills side skirts (<span className="font-mono text-[#172B4D]">-13 dB</span>). A smooth{' '}
+            <span className="font-mono font-semibold text-[#175CD3]">Hann</span> window drops that spillover below <span className="font-mono text-[#172B4D]">-31 dB</span>.
           </div>
           <div>
-            <strong className="text-slate-100">Amplitude Spectrum vs. Welch PSD: </strong>
-            Amplitude <span className="font-mono text-amber-300">|X(f)|</span> tells you tone height (<span className="font-mono">V</span> or <span className="font-mono">FS</span>). Welch PSD{' '}
-            <span className="font-mono text-cyan-300">S_xx(f)</span> shows power per Hertz (<span className="font-mono">V²/Hz</span>) so area under the curve equals signal variance.
+            <strong className="text-[#172B4D]">Amplitude Spectrum vs. Welch PSD: </strong>
+            Amplitude <span className="font-mono font-semibold text-[#B45309]">|X(f)|</span> tells you tone height (<span className="font-mono text-[#172B4D]">V</span> or <span className="font-mono text-[#172B4D]">FS</span>). Welch PSD{' '}
+            <span className="font-mono font-semibold text-[#175CD3]">S_xx(f)</span> shows power per Hertz (<span className="font-mono text-[#172B4D]">V²/Hz</span>) so area under the curve equals signal variance.
           </div>
           <div>
-            <strong className="text-slate-100">Steady Sounds vs. Moving Sounds: </strong>
+            <strong className="text-[#172B4D]">Steady Sounds vs. Moving Sounds: </strong>
             Welch PSD averages the whole clip (great for steady tones and hiss). For rising chirps or speech formants, check the Spectrogram to see how frequencies move over time.
           </div>
         </div>
@@ -2867,10 +2871,10 @@ export const Investigator04: React.FC<Props> = ({
 
   // Tab 3: Sensor Signal Frequency Analysis Controls & Plots
   const sensorControls = (
-    <div className="space-y-4 text-xs">
-      <div className="space-y-1.5">
-        <span className="block text-slate-300 font-medium">Sensor Diagnostic Scenarios</span>
-        <div className="grid grid-cols-1 gap-1 bg-[#080D18] p-1.5 rounded-md border border-slate-800">
+    <div className="space-y-4 text-[16px]">
+      <div className="space-y-2">
+        <span className="block text-[15px] text-[#172B4D] font-semibold">Sensor Diagnostic Scenarios</span>
+        <div className="grid grid-cols-1 gap-1.5 bg-[#F5F7FA] p-2 rounded-lg border border-[#DCE3EB]">
           {[
             {
               id: 'mains-hum',
@@ -2892,7 +2896,7 @@ export const Investigator04: React.FC<Props> = ({
               key={preset.id}
               type="button"
               onClick={() => sensorCtrl.updateDraft(preset.patch)}
-              className="text-left px-2.5 py-1.5 rounded text-[11px] font-medium bg-[#0F1624] border border-slate-700/80 text-slate-200 hover:border-cyan-500/50 hover:text-cyan-200 transition-colors"
+              className="text-left px-3 py-2 rounded-md text-[14px] font-medium bg-[#FFFFFF] border border-[#DCE3EB] text-[#172B4D] hover:border-[#175CD3] hover:bg-[#EFF6FF] hover:text-[#175CD3] transition-colors"
             >
               {preset.label}
             </button>
@@ -2900,12 +2904,12 @@ export const Investigator04: React.FC<Props> = ({
         </div>
       </div>
 
-      <div className="space-y-1">
-        <div className="flex justify-between">
-          <label htmlFor="sens-sig-freq" className="text-slate-300">
+      <div className="space-y-1.5">
+        <div className="flex justify-between items-center">
+          <label htmlFor="sens-sig-freq" className="text-[15px] font-medium text-[#172B4D]">
             Physical Sensor Oscillation
           </label>
-          <span className="font-mono tabular-nums text-emerald-300">
+          <span className="font-mono tabular-nums text-[15px] font-semibold text-[#15803D]">
             {sensorDraft.signalFreqHz.toFixed(1)} Hz (+2f harmonic)
           </span>
         </div>
@@ -2917,19 +2921,19 @@ export const Investigator04: React.FC<Props> = ({
           step={1.5}
           value={sensorDraft.signalFreqHz}
           onChange={(e) => sensorCtrl.updateDraft({ signalFreqHz: Number(e.target.value) })}
-          className="w-full"
+          className="w-full accent-[#15803D]"
         />
       </div>
 
-      <div className="space-y-1">
-        <label htmlFor="sens-noise-prof" className="block text-slate-300">
+      <div className="space-y-1.5">
+        <label htmlFor="sens-noise-prof" className="block text-[15px] font-medium text-[#172B4D]">
           Condition B Sensor Noise Profile
         </label>
         <select
           id="sens-noise-prof"
           value={sensorDraft.noiseProfile}
           onChange={(e) => sensorCtrl.updateDraft({ noiseProfile: e.target.value as SensorNoiseProfile })}
-          className="w-full bg-[#080D18] border border-slate-700 rounded px-2.5 py-1.5 text-slate-100"
+          className="w-full bg-[#FFFFFF] border border-[#DCE3EB] rounded-md px-3 py-2 text-[17px] text-[#172B4D]"
         >
           <option value="white">White Gaussian Sensor Noise</option>
           <option value="uniform">Uniform ADC Quantization Noise</option>
@@ -2937,12 +2941,14 @@ export const Investigator04: React.FC<Props> = ({
         </select>
       </div>
 
-      <div className="space-y-1">
-        <div className="flex justify-between">
-          <label htmlFor="sens-noise-std" className="text-slate-300">
+      <div className="space-y-1.5">
+        <div className="flex justify-between items-center">
+          <label htmlFor="sens-noise-std" className="text-[15px] font-medium text-[#172B4D]">
             Sensor Noise Std (σ)
           </label>
-          <span className="font-mono tabular-nums text-cyan-300">{sensorDraft.noiseStd.toFixed(2)} V</span>
+          <span className="font-mono tabular-nums text-[15px] font-semibold text-[#175CD3]">
+            {sensorDraft.noiseStd.toFixed(2)} V
+          </span>
         </div>
         <input
           id="sens-noise-std"
@@ -2952,17 +2958,19 @@ export const Investigator04: React.FC<Props> = ({
           step={0.05}
           value={sensorDraft.noiseStd}
           onChange={(e) => sensorCtrl.updateDraft({ noiseStd: Number(e.target.value) })}
-          className="w-full"
+          className="w-full accent-[#175CD3]"
         />
       </div>
 
       {sensorDraft.noiseProfile === 'correlated' && (
-        <div className="space-y-1">
-          <div className="flex justify-between">
-            <label htmlFor="sens-ar" className="text-slate-300">
+        <div className="space-y-1.5">
+          <div className="flex justify-between items-center">
+            <label htmlFor="sens-ar" className="text-[15px] font-medium text-[#172B4D]">
               AR(1) Memory Coefficient (a)
             </label>
-            <span className="font-mono tabular-nums text-amber-300">{sensorDraft.arCoef.toFixed(2)}</span>
+            <span className="font-mono tabular-nums text-[15px] font-semibold text-[#B45309]">
+              {sensorDraft.arCoef.toFixed(2)}
+            </span>
           </div>
           <input
             id="sens-ar"
@@ -2972,29 +2980,31 @@ export const Investigator04: React.FC<Props> = ({
             step={0.05}
             value={sensorDraft.arCoef}
             onChange={(e) => sensorCtrl.updateDraft({ arCoef: Number(e.target.value) })}
-            className="w-full"
+            className="w-full accent-[#B45309]"
           />
         </div>
       )}
 
-      <div className="bg-[#080D18] border border-slate-800 rounded-md p-2.5 space-y-2">
-        <label className="flex items-center gap-2 text-slate-100 font-medium cursor-pointer">
+      <div className="bg-[#F5F7FA] border border-[#DCE3EB] rounded-lg p-3 space-y-2.5">
+        <label className="flex items-center gap-2.5 text-[15px] text-[#172B4D] font-medium cursor-pointer">
           <input
             type="checkbox"
             checked={sensorDraft.interferenceEnabled}
             onChange={(e) => sensorCtrl.updateDraft({ interferenceEnabled: e.target.checked })}
-            className="rounded border-slate-600 bg-slate-900"
+            className="w-4 h-4 rounded border-[#DCE3EB] accent-[#175CD3]"
           />
           <span>Inject Unwanted Frequency Component (Hum / Pickup)</span>
         </label>
         {sensorDraft.interferenceEnabled && (
-          <div className="grid grid-cols-2 gap-2 pt-1">
-            <div className="space-y-1">
-              <div className="flex justify-between">
-                <label htmlFor="sens-int-hz" className="text-slate-300">
+          <div className="grid grid-cols-2 gap-3 pt-1">
+            <div className="space-y-1.5">
+              <div className="flex justify-between items-center">
+                <label htmlFor="sens-int-hz" className="text-[14px] font-medium text-[#172B4D]">
                   Unwanted Hz
                 </label>
-                <span className="font-mono text-amber-300">{sensorDraft.interferenceFreqHz} Hz</span>
+                <span className="font-mono text-[14px] font-semibold text-[#B45309]">
+                  {sensorDraft.interferenceFreqHz} Hz
+                </span>
               </div>
               <input
                 id="sens-int-hz"
@@ -3004,15 +3014,17 @@ export const Investigator04: React.FC<Props> = ({
                 step={5}
                 value={sensorDraft.interferenceFreqHz}
                 onChange={(e) => sensorCtrl.updateDraft({ interferenceFreqHz: Number(e.target.value) })}
-                className="w-full"
+                className="w-full accent-[#B45309]"
               />
             </div>
-            <div className="space-y-1">
-              <div className="flex justify-between">
-                <label htmlFor="sens-int-amp" className="text-slate-300">
+            <div className="space-y-1.5">
+              <div className="flex justify-between items-center">
+                <label htmlFor="sens-int-amp" className="text-[14px] font-medium text-[#172B4D]">
                   Strength
                 </label>
-                <span className="font-mono text-amber-300">{sensorDraft.interferenceAmp.toFixed(2)} V</span>
+                <span className="font-mono text-[14px] font-semibold text-[#B45309]">
+                  {sensorDraft.interferenceAmp.toFixed(2)} V
+                </span>
               </div>
               <input
                 id="sens-int-amp"
@@ -3022,37 +3034,37 @@ export const Investigator04: React.FC<Props> = ({
                 step={0.1}
                 value={sensorDraft.interferenceAmp}
                 onChange={(e) => sensorCtrl.updateDraft({ interferenceAmp: Number(e.target.value) })}
-                className="w-full"
+                className="w-full accent-[#B45309]"
               />
             </div>
           </div>
         )}
       </div>
 
-      <div className="grid grid-cols-2 gap-2">
-        <div className="space-y-1">
-          <label htmlFor="sens-win" className="block text-slate-300">
+      <div className="grid grid-cols-2 gap-3">
+        <div className="space-y-1.5">
+          <label htmlFor="sens-win" className="block text-[15px] font-medium text-[#172B4D]">
             Window
           </label>
           <select
             id="sens-win"
             value={sensorDraft.windowType}
             onChange={(e) => sensorCtrl.updateDraft({ windowType: e.target.value as WindowType })}
-            className="w-full bg-[#080D18] border border-slate-700 rounded px-2 py-1.5 text-slate-100"
+            className="w-full bg-[#FFFFFF] border border-[#DCE3EB] rounded-md px-3 py-2 text-[17px] text-[#172B4D]"
           >
             <option value="hann">Hann</option>
             <option value="rectangular">Rect</option>
           </select>
         </div>
-        <div className="space-y-1">
-          <label htmlFor="sens-nperseg" className="block text-slate-300">
+        <div className="space-y-1.5">
+          <label htmlFor="sens-nperseg" className="block text-[15px] font-medium text-[#172B4D]">
             Welch N_seg
           </label>
           <select
             id="sens-nperseg"
             value={sensorDraft.nperseg}
             onChange={(e) => sensorCtrl.updateDraft({ nperseg: Number(e.target.value) })}
-            className="w-full bg-[#080D18] border border-slate-700 rounded px-2 py-1.5 font-mono text-slate-100"
+            className="w-full bg-[#FFFFFF] border border-[#DCE3EB] rounded-md px-3 py-2 font-mono text-[17px] text-[#172B4D]"
           >
             <option value={128}>128</option>
             <option value={256}>256</option>
@@ -3061,12 +3073,12 @@ export const Investigator04: React.FC<Props> = ({
         </div>
       </div>
 
-      <label className="flex items-center gap-2 text-slate-200 cursor-pointer pt-1">
+      <label className="flex items-center gap-2.5 text-[15px] text-[#172B4D] font-medium cursor-pointer pt-1">
         <input
           type="checkbox"
           checked={sensorDraft.showAmplitude}
           onChange={(e) => sensorCtrl.updateDraft({ showAmplitude: e.target.checked })}
-          className="rounded border-slate-600 bg-slate-900"
+          className="w-4 h-4 rounded border-[#DCE3EB] accent-[#175CD3]"
         />
         <span>Show Amplitude Spectrum |X(f)| (V)</span>
       </label>
@@ -3096,7 +3108,7 @@ export const Investigator04: React.FC<Props> = ({
           {
             id: 'sensClean',
             label: `Clean Physical Oscillation (${sensorExec.signalFreqHz} Hz)`,
-            color: '#10B981',
+            color: '#15803D',
             dashed: true,
             points: sensorData.condA.time.slice(0, 220).map((x, i) => ({
               x,
@@ -3106,7 +3118,7 @@ export const Investigator04: React.FC<Props> = ({
           {
             id: 'sensA',
             label: 'Cond A: White Sensor Baseline',
-            color: '#06B6D4',
+            color: '#175CD3',
             points: sensorData.condA.time.slice(0, 220).map((x, i) => ({
               x,
               y: sensorData.condA.noisySensor[i],
@@ -3115,7 +3127,7 @@ export const Investigator04: React.FC<Props> = ({
           {
             id: 'sensB',
             label: `Cond B: ${sensorExec.noiseProfile} + ${sensorExec.interferenceEnabled ? `${sensorExec.interferenceFreqHz} Hz hum` : 'no hum'}`,
-            color: '#F59E0B',
+            color: '#B45309',
             points: sensorData.condB.time.slice(0, 220).map((x, i) => ({
               x,
               y: sensorData.condB.noisySensor[i],
@@ -3133,13 +3145,13 @@ export const Investigator04: React.FC<Props> = ({
           {
             id: 'sensPsdA',
             label: 'Cond A: Clean White Baseline',
-            color: '#06B6D4',
+            color: '#175CD3',
             points: sensorData.condA.welchPsd.points.map((p) => ({ x: p.freq, y: p.psdDb })),
           },
           {
             id: 'sensPsdB',
             label: `Cond B: ${sensorExec.noiseProfile}${sensorExec.interferenceEnabled ? ` + ${sensorExec.interferenceFreqHz} Hz hum` : ''}`,
-            color: '#F59E0B',
+            color: '#B45309',
             points: sensorData.condB.welchPsd.points.map((p) => ({ x: p.freq, y: p.psdDb })),
           },
         ]}
@@ -3156,13 +3168,13 @@ export const Investigator04: React.FC<Props> = ({
             {
               id: 'sensAmpA',
               label: 'Cond A |X(f)|',
-              color: '#06B6D4',
+              color: '#175CD3',
               points: sensorData.condA.amplitudeSpectrum.map((p) => ({ x: p.freq, y: p.amplitude })),
             },
             {
               id: 'sensAmpB',
               label: 'Cond B |X(f)|',
-              color: '#F59E0B',
+              color: '#B45309',
               points: sensorData.condB.amplitudeSpectrum.map((p) => ({ x: p.freq, y: p.amplitude })),
             },
           ]}
@@ -3172,34 +3184,34 @@ export const Investigator04: React.FC<Props> = ({
 
       <div
         data-testid="inv4-sensor-inspector"
-        className="bg-[#080D18] border border-slate-800 rounded-lg p-3.5 space-y-3 text-xs"
+        className="bg-[#FFFFFF] border border-[#DCE3EB] rounded-xl p-4 space-y-3.5 text-[15px] shadow-xs"
       >
-        <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-2.5">
           <div>
-            <h4 className="text-xs font-semibold text-slate-100">
+            <h4 className="text-[17px] font-semibold text-[#172B4D]">
               Sensor Spectral Peak &amp; Frequency-Band Power Inspector
             </h4>
-            <p className="text-[11px] text-slate-400">
+            <p className="text-[14px] text-[#52647A]">
               Click any detected sensor or interference peak, scrub frequencies, and integrate power over [f_min, f_max].
             </p>
           </div>
-          <span className="px-2 py-0.5 rounded font-mono text-[11px] border border-emerald-500/40 bg-emerald-500/10 text-emerald-300">
+          <span className="px-2.5 py-1 rounded-md font-mono font-semibold text-[14px] border border-[#BBF7D0] bg-[#F0FDF4] text-[#15803D]">
             SINR: Cond A {formatSnrDb(sensorData.condA.sinrDb)} dB vs Cond B {formatSnrDb(sensorData.condB.sinrDb)} dB
           </span>
         </div>
 
         {sensorData.condB.topPeaks.length > 0 && (
-          <div className="flex flex-wrap items-center gap-1.5">
-            <span className="text-[11px] text-slate-400 mr-1">Cond B Peaks:</span>
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-[14px] font-medium text-[#52647A] mr-1">Cond B Peaks:</span>
             {sensorData.condB.topPeaks.map((pk) => (
               <button
                 key={pk.bin}
                 type="button"
                 onClick={() => setSensorCursorHz(Math.round(pk.freq))}
-                className={`px-2 py-0.5 rounded text-[11px] font-mono tabular-nums border transition-colors ${
+                className={`px-2.5 py-1 rounded-md text-[14px] font-mono tabular-nums border transition-colors ${
                   Math.abs(effSensorCursorHz - pk.freq) <= sensorData.condB.welchPsd.df
-                    ? 'bg-amber-500/20 text-amber-200 border-amber-500/50'
-                    : 'bg-[#0F1624] text-slate-300 border-slate-700 hover:border-cyan-500/50'
+                    ? 'bg-[#FFFBEB] text-[#B45309] border-[#FDE68A] font-semibold'
+                    : 'bg-[#F5F7FA] text-[#172B4D] border-[#DCE3EB] hover:border-[#175CD3]'
                 }`}
               >
                 {pk.freq.toFixed(1)} Hz ({pk.psdDb.toFixed(1)} dB/Hz)
@@ -3208,13 +3220,13 @@ export const Investigator04: React.FC<Props> = ({
           </div>
         )}
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-3 pt-2 border-t border-slate-800/80">
-          <div className="space-y-1">
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5 pt-3 border-t border-[#DCE3EB]">
+          <div className="space-y-1.5">
             <div className="flex justify-between">
-              <label htmlFor="sens-cursor-freq" className="text-slate-300">
+              <label htmlFor="sens-cursor-freq" className="text-[#172B4D] font-medium">
                 Frequency Cursor
               </label>
-              <span className="font-mono tabular-nums text-cyan-300">{effSensorCursorHz.toFixed(0)} Hz</span>
+              <span className="font-mono font-semibold tabular-nums text-[#175CD3]">{effSensorCursorHz.toFixed(0)} Hz</span>
             </div>
             <input
               id="sens-cursor-freq"
@@ -3226,13 +3238,13 @@ export const Investigator04: React.FC<Props> = ({
               onChange={(e) => setSensorCursorHz(Number(e.target.value))}
               className="w-full"
             />
-            <div className="text-[11px] font-mono tabular-nums text-slate-300">
+            <div className="text-[14px] font-mono tabular-nums text-[#52647A]">
               A: {sensorCursorA.psdDb.toFixed(1)} dB/Hz · B: {sensorCursorB.psdDb.toFixed(1)} dB/Hz
             </div>
           </div>
 
-          <div className="space-y-1">
-            <label htmlFor="sens-band-min" className="block text-slate-300">
+          <div className="space-y-1.5">
+            <label htmlFor="sens-band-min" className="block text-[#172B4D] font-medium">
               Band Min (Hz)
             </label>
             <input
@@ -3243,12 +3255,12 @@ export const Investigator04: React.FC<Props> = ({
               step={5}
               value={sensorBandMinHz}
               onChange={(e) => setSensorBandMinHz(Math.max(0, Number(e.target.value) || 0))}
-              className="w-full bg-[#0F1624] border border-slate-700 rounded px-2 py-1 font-mono text-slate-100"
+              className="w-full bg-[#FFFFFF] border border-[#DCE3EB] rounded-lg px-2.5 py-1.5 font-mono text-[16px] text-[#172B4D]"
             />
           </div>
 
-          <div className="space-y-1">
-            <label htmlFor="sens-band-max" className="block text-slate-300">
+          <div className="space-y-1.5">
+            <label htmlFor="sens-band-max" className="block text-[#172B4D] font-medium">
               Band Max (Hz)
             </label>
             <input
@@ -3259,27 +3271,27 @@ export const Investigator04: React.FC<Props> = ({
               step={5}
               value={sensorBandMaxHz}
               onChange={(e) => setSensorBandMaxHz(Math.min(sensorNyquist, Number(e.target.value) || sensorNyquist))}
-              className="w-full bg-[#0F1624] border border-slate-700 rounded px-2 py-1 font-mono text-slate-100"
+              className="w-full bg-[#FFFFFF] border border-[#DCE3EB] rounded-lg px-2.5 py-1.5 font-mono text-[16px] text-[#172B4D]"
             />
           </div>
         </div>
 
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 font-mono tabular-nums text-[11px]">
-          <div className="bg-[#0F1624] rounded p-2">
-            <div className="text-[10px] text-slate-400">Cond A Band Power</div>
-            <div className="text-cyan-300 font-semibold">{sensorData.condA.bandPower.toFixed(4)} V^2</div>
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 font-mono tabular-nums text-[15px]">
+          <div className="bg-[#F5F7FA] border border-[#DCE3EB] rounded-lg p-2.5">
+            <div className="text-[13px] font-sans text-[#52647A]">Cond A Band Power</div>
+            <div className="text-[#175CD3] font-semibold">{sensorData.condA.bandPower.toFixed(4)} V^2</div>
           </div>
-          <div className="bg-[#0F1624] rounded p-2">
-            <div className="text-[10px] text-slate-400">Cond B Band Power</div>
-            <div className="text-amber-300 font-semibold">{sensorData.condB.bandPower.toFixed(4)} V^2</div>
+          <div className="bg-[#F5F7FA] border border-[#DCE3EB] rounded-lg p-2.5">
+            <div className="text-[13px] font-sans text-[#52647A]">Cond B Band Power</div>
+            <div className="text-[#B45309] font-semibold">{sensorData.condB.bandPower.toFixed(4)} V^2</div>
           </div>
-          <div className="bg-[#0F1624] rounded p-2">
-            <div className="text-[10px] text-slate-400">Physical Signal Power</div>
-            <div className="text-emerald-300 font-semibold">{sensorData.condB.signalPower.toFixed(4)} V^2</div>
+          <div className="bg-[#F5F7FA] border border-[#DCE3EB] rounded-lg p-2.5">
+            <div className="text-[13px] font-sans text-[#52647A]">Physical Signal Power</div>
+            <div className="text-[#15803D] font-semibold">{sensorData.condB.signalPower.toFixed(4)} V^2</div>
           </div>
-          <div className="bg-[#0F1624] rounded p-2">
-            <div className="text-[10px] text-slate-400">Noise / Unwanted Power</div>
-            <div className="text-slate-100 font-semibold">
+          <div className="bg-[#F5F7FA] border border-[#DCE3EB] rounded-lg p-2.5">
+            <div className="text-[13px] font-sans text-[#52647A]">Noise / Unwanted Power</div>
+            <div className="text-[#172B4D] font-semibold">
               {sensorData.condB.noisePower.toFixed(3)} / {sensorData.condB.interferencePower.toFixed(3)}
             </div>
           </div>
@@ -3293,7 +3305,7 @@ export const Investigator04: React.FC<Props> = ({
     <div
       role="tablist"
       aria-label="Investigator 04 Real-World Engineering Applications"
-      className="flex flex-wrap items-center gap-2 bg-[#080D18] border border-slate-800 rounded-lg p-1.5"
+      className="flex flex-wrap items-center gap-2 bg-[#F5F7FA] border border-[#DCE3EB] rounded-xl p-1.5"
       onKeyDown={(e) => {
         const order: ApplicationMode[] = ['audio', 'wireless', 'sensor'];
         const curIdx = order.indexOf(appMode);
@@ -3313,10 +3325,10 @@ export const Investigator04: React.FC<Props> = ({
         aria-selected={appMode === 'audio'}
         aria-controls="inv4-panel-audio"
         onClick={() => setAppMode('audio')}
-        className={`px-3.5 py-2 rounded-md text-xs font-semibold transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-cyan-400 ${
+        className={`px-4 py-2 rounded-lg text-[16px] font-semibold transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-[#175CD3] ${
           appMode === 'audio'
-            ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/40'
-            : 'text-slate-400 hover:text-slate-200'
+            ? 'bg-[#175CD3] text-[#FFFFFF] shadow-xs'
+            : 'text-[#52647A] hover:text-[#172B4D] hover:bg-[#FFFFFF]'
         }`}
       >
         1. Identify Unwanted Sound Frequencies Using PSD
@@ -3328,10 +3340,10 @@ export const Investigator04: React.FC<Props> = ({
         aria-selected={appMode === 'wireless'}
         aria-controls="inv4-panel-wireless"
         onClick={() => setAppMode('wireless')}
-        className={`px-3.5 py-2 rounded-md text-xs font-semibold transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-cyan-400 ${
+        className={`px-4 py-2 rounded-lg text-[16px] font-semibold transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-[#175CD3] ${
           appMode === 'wireless'
-            ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/40'
-            : 'text-slate-400 hover:text-slate-200'
+            ? 'bg-[#175CD3] text-[#FFFFFF] shadow-xs'
+            : 'text-[#52647A] hover:text-[#172B4D] hover:bg-[#FFFFFF]'
         }`}
       >
         2. Wireless Interference Analysis
@@ -3343,15 +3355,15 @@ export const Investigator04: React.FC<Props> = ({
         aria-selected={appMode === 'sensor'}
         aria-controls="inv4-panel-sensor"
         onClick={() => setAppMode('sensor')}
-        className={`px-3.5 py-2 rounded-md text-xs font-semibold transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-cyan-400 ${
+        className={`px-4 py-2 rounded-lg text-[16px] font-semibold transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-[#175CD3] ${
           appMode === 'sensor'
-            ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/40'
-            : 'text-slate-400 hover:text-slate-200'
+            ? 'bg-[#175CD3] text-[#FFFFFF] shadow-xs'
+            : 'text-[#52647A] hover:text-[#172B4D] hover:bg-[#FFFFFF]'
         }`}
       >
         3. Sensor Signal Frequency Analysis
       </button>
-      <span className="ml-auto text-[11px] text-slate-400 px-2 hidden sm:inline">
+      <span className="ml-auto text-[14px] text-[#52647A] px-2.5 hidden sm:inline">
         {appMode === 'audio'
           ? 'Welch PSD, unwanted interference peaks, STFT spectrogram & playback'
           : appMode === 'wireless'

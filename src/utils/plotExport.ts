@@ -119,12 +119,12 @@ export function downloadCsv(filename: string, csvText: string): void {
 }
 
 /**
- * Rasterizes an inline SVG element at 2x scale onto a dark laboratory canvas and downloads PNG.
+ * Rasterizes an inline SVG element at 2x scale onto a white canvas and downloads PNG.
  */
 export async function downloadSvgAsPng(
   svgEl: SVGSVGElement | null,
   filename: string,
-  bgColor = '#0D1422',
+  bgColor = '#FFFFFF',
 ): Promise<void> {
   if (!svgEl) return;
   const vb = svgEl.viewBox.baseVal;
@@ -136,14 +136,15 @@ export async function downloadSvgAsPng(
   clone.setAttribute('width', String(w));
   clone.setAttribute('height', String(h));
 
-  // Ensure SVG text keeps readable dark-lab styling when detached
+  // Ensure SVG text keeps readable dark-on-white styling when detached
   const styleEl = document.createElementNS('http://www.w3.org/2000/svg', 'style');
   styleEl.textContent = `
-    text { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; fill: #94a3b8; }
-    .fill-slate-400 { fill: #94a3b8; }
-    .fill-rose-400 { fill: #fb7185; }
-    .fill-amber-300 { fill: #fcd34d; }
-    .fill-cyan-300 { fill: #67e8f9; }
+    text { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; fill: #52647A; }
+    .fill-slate-600 { fill: #52647A; }
+    .fill-slate-800 { fill: #172B4D; }
+    .fill-rose-700 { fill: #B42318; }
+    .fill-amber-700 { fill: #B45309; }
+    .fill-blue-700 { fill: #175CD3; }
   `;
   clone.insertBefore(styleEl, clone.firstChild);
 

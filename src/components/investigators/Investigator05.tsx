@@ -335,17 +335,17 @@ const DifferenceCanvasCard: React.FC<{
   }, [txRgba, rxRgba, width, height, boost4x]);
 
   return (
-    <div className="bg-[#0D1422] border border-slate-800 rounded-lg p-3 space-y-2">
-      <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-        <span className={accent === 'cyan' ? 'font-semibold text-cyan-300' : 'font-semibold text-amber-300'}>
+    <div className="bg-[#FFFFFF] border border-[#DCE3EB] rounded-lg p-3.5 space-y-2.5 shadow-xs">
+      <div className="flex flex-wrap items-center justify-between gap-2 text-[16px]">
+        <span className={accent === 'cyan' ? 'font-semibold text-[#175CD3]' : 'font-semibold text-[#B45309]'}>
           {title}
         </span>
-        <span className="font-mono tabular-nums text-[11px] text-slate-400">
+        <span className="font-mono tabular-nums text-[14px] text-[#52647A]">
           {corruptedPixels.toLocaleString()} / {totalPixels.toLocaleString()} px ·{' '}
           {corruptedChannels.toLocaleString()} / {totalChannels.toLocaleString()} ch
         </span>
       </div>
-      <div className="bg-[#070B14] border border-slate-800 rounded p-2 flex items-center justify-center min-h-[150px]">
+      <div className="bg-[#F5F7FA] border border-[#DCE3EB] rounded-md p-2.5 flex items-center justify-center min-h-[150px]">
         <canvas
           ref={canvasRef}
           aria-label={title}
@@ -1109,19 +1109,19 @@ export const Investigator05: React.FC<Props> = ({
 
   // --- Theoretical Workbench (Core Digital Comm) ---
   const theoreticalControls = (
-    <div className="space-y-4 text-xs">
-      <div className="space-y-1.5">
-        <label className="block text-slate-300 font-medium">Condition A Modulation</label>
-        <div className="grid grid-cols-2 gap-1.5 bg-[#080D18] p-1 rounded-md border border-slate-800">
+    <div className="space-y-4 text-[16px]">
+      <div className="space-y-2">
+        <label className="block text-[15px] text-[#172B4D] font-semibold">Condition A Modulation</label>
+        <div className="grid grid-cols-2 gap-1.5 bg-[#F5F7FA] p-1.5 rounded-lg border border-[#DCE3EB]">
           {(['bpsk', 'qpsk'] as const).map((m) => (
             <button
               key={m}
               type="button"
               onClick={() => commCtrl.updateDraft({ presetId: 'custom', modulationA: m })}
-              className={`py-1.5 rounded text-xs font-medium uppercase transition-colors ${
+              className={`py-2 rounded-md text-[14px] font-semibold uppercase transition-colors ${
                 commDraft.modulationA === m
-                  ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/40'
-                  : 'text-slate-400 hover:text-slate-200'
+                  ? 'bg-[#175CD3] text-[#FFFFFF] shadow-xs'
+                  : 'text-[#52647A] hover:text-[#172B4D]'
               }`}
             >
               {m} {m === 'bpsk' ? '(1 b/sym)' : '(2 b/sym)'}
@@ -1130,12 +1130,14 @@ export const Investigator05: React.FC<Props> = ({
         </div>
       </div>
 
-      <div className="space-y-1">
-        <div className="flex justify-between">
-          <label htmlFor="inv5-snra" className="text-slate-300">
+      <div className="space-y-1.5">
+        <div className="flex justify-between items-center">
+          <label htmlFor="inv5-snra" className="text-[15px] font-medium text-[#172B4D]">
             Condition A SNR (Eb/N0)
           </label>
-          <span className="font-mono tabular-nums text-cyan-300">{commDraft.snrA.toFixed(1)} dB</span>
+          <span className="font-mono tabular-nums text-[15px] font-semibold text-[#175CD3]">
+            {commDraft.snrA.toFixed(1)} dB
+          </span>
         </div>
         <input
           id="inv5-snra"
@@ -1145,16 +1147,18 @@ export const Investigator05: React.FC<Props> = ({
           step={0.5}
           value={commDraft.snrA}
           onChange={(e) => commCtrl.updateDraft({ presetId: 'custom', snrA: Number(e.target.value) })}
-          className="w-full"
+          className="w-full accent-[#175CD3]"
         />
       </div>
 
-      <div className="space-y-1">
-        <div className="flex justify-between">
-          <label htmlFor="inv5-bits" className="text-slate-300">
+      <div className="space-y-1.5">
+        <div className="flex justify-between items-center">
+          <label htmlFor="inv5-bits" className="text-[15px] font-medium text-[#172B4D]">
             Transmitted Bit Count (N)
           </label>
-          <span className="font-mono tabular-nums text-cyan-300">{commDraft.numBits.toLocaleString()}</span>
+          <span className="font-mono tabular-nums text-[15px] font-semibold text-[#175CD3]">
+            {commDraft.numBits.toLocaleString()}
+          </span>
         </div>
         <input
           id="inv5-bits"
@@ -1164,12 +1168,12 @@ export const Investigator05: React.FC<Props> = ({
           step={500}
           value={commDraft.numBits}
           onChange={(e) => commCtrl.updateDraft({ presetId: 'custom', numBits: Number(e.target.value) })}
-          className="w-full"
+          className="w-full accent-[#175CD3]"
         />
       </div>
 
-      <div className="space-y-1">
-        <label htmlFor="inv5-prefix" className="block text-slate-300">
+      <div className="space-y-1.5">
+        <label htmlFor="inv5-prefix" className="block text-[15px] font-medium text-[#172B4D]">
           Custom Binary Prefix (0/1)
         </label>
         <input
@@ -1183,7 +1187,7 @@ export const Investigator05: React.FC<Props> = ({
             })
           }
           placeholder="e.g. 10110010"
-          className="w-full bg-[#080D18] border border-slate-700 rounded px-2.5 py-1.5 font-mono text-slate-100"
+          className="w-full bg-[#FFFFFF] border border-[#DCE3EB] rounded-md px-3 py-2 font-mono text-[17px] text-[#172B4D]"
         />
       </div>
 
@@ -1206,61 +1210,63 @@ export const Investigator05: React.FC<Props> = ({
       {/* Simulated Digital Communication Chain Architecture */}
       <div
         data-testid="inv5-comm-chain"
-        className="bg-[#0D1422] border border-slate-800 rounded-lg p-3.5 space-y-2.5"
+        className="bg-[#FFFFFF] border border-[#DCE3EB] rounded-lg p-4 space-y-3 shadow-xs"
       >
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h4 className="text-xs font-semibold text-slate-200 tracking-wide">
+          <h4 className="text-[17px] font-semibold text-[#172B4D] tracking-wide">
             Simulated End-to-End Digital Communication Chain (Condition A Snapshot)
           </h4>
-          <span className="text-[11px] font-mono text-slate-400">
+          <span className="text-[14px] font-mono text-[#52647A]">
             Eb = 1.0 · N0/2 = {commSim.condA.noiseVariancePerDim.toFixed(4)}
           </span>
         </div>
-        <div className="grid grid-cols-1 sm:grid-cols-5 gap-2 items-stretch text-[11px]">
-          <div className="bg-[#080D18] border border-slate-800 rounded p-2.5 space-y-1">
-            <div className="font-semibold text-emerald-300">1. Bit Source</div>
-            <div className="font-mono text-slate-200">{commSim.condA.numBits.toLocaleString()} bits</div>
-            <div className="text-slate-400">PRNG (seed {commExec.seedA})</div>
+        <div className="grid grid-cols-1 sm:grid-cols-5 gap-2.5 items-stretch text-[14px]">
+          <div className="bg-[#F5F7FA] border border-[#DCE3EB] rounded-md p-3 space-y-1">
+            <div className="font-semibold text-[#15803D]">1. Bit Source</div>
+            <div className="font-mono text-[#172B4D] font-medium">
+              {commSim.condA.numBits.toLocaleString()} bits
+            </div>
+            <div className="text-[#52647A]">PRNG (seed {commExec.seedA})</div>
           </div>
-          <div className="bg-[#080D18] border border-slate-800 rounded p-2.5 space-y-1">
-            <div className="font-semibold text-cyan-300 flex items-center gap-1">
-              <ArrowRight className="w-3 h-3 text-slate-500 hidden sm:inline" aria-hidden="true" />
+          <div className="bg-[#F5F7FA] border border-[#DCE3EB] rounded-md p-3 space-y-1">
+            <div className="font-semibold text-[#175CD3] flex items-center gap-1">
+              <ArrowRight className="w-3.5 h-3.5 text-[#52647A] hidden sm:inline" aria-hidden="true" />
               2. Modulator
             </div>
-            <div className="font-mono text-slate-200 uppercase">
+            <div className="font-mono text-[#172B4D] font-medium uppercase">
               {commExec.modulationA} ({commSim.condA.numSymbols.toLocaleString()} sym)
             </div>
-            <div className="text-slate-400">Es = {commSim.condA.signalPower.toFixed(1)}</div>
+            <div className="text-[#52647A]">Es = {commSim.condA.signalPower.toFixed(1)}</div>
           </div>
-          <div className="bg-[#080D18] border border-amber-500/30 rounded p-2.5 space-y-1">
-            <div className="font-semibold text-amber-300 flex items-center gap-1">
-              <ArrowRight className="w-3 h-3 text-slate-500 hidden sm:inline" aria-hidden="true" />
+          <div className="bg-[#FFFBEB] border border-[#FDE68A] rounded-md p-3 space-y-1">
+            <div className="font-semibold text-[#B45309] flex items-center gap-1">
+              <ArrowRight className="w-3.5 h-3.5 text-[#52647A] hidden sm:inline" aria-hidden="true" />
               3. AWGN Channel
             </div>
-            <div className="font-mono text-slate-200">Eb/N0 = {commExec.snrA.toFixed(1)} dB</div>
-            <div className="text-slate-400">
+            <div className="font-mono text-[#172B4D] font-medium">Eb/N0 = {commExec.snrA.toFixed(1)} dB</div>
+            <div className="text-[#52647A]">
               Meas. Pn = {commSim.condA.noisePower.toFixed(4)}
             </div>
           </div>
-          <div className="bg-[#080D18] border border-slate-800 rounded p-2.5 space-y-1">
-            <div className="font-semibold text-cyan-300 flex items-center gap-1">
-              <ArrowRight className="w-3 h-3 text-slate-500 hidden sm:inline" aria-hidden="true" />
+          <div className="bg-[#F5F7FA] border border-[#DCE3EB] rounded-md p-3 space-y-1">
+            <div className="font-semibold text-[#175CD3] flex items-center gap-1">
+              <ArrowRight className="w-3.5 h-3.5 text-[#52647A] hidden sm:inline" aria-hidden="true" />
               4. Demodulator
             </div>
-            <div className="font-mono text-slate-200">Hard Slice (0)</div>
-            <div className="text-slate-400">
+            <div className="font-mono text-[#172B4D] font-medium">Hard Slice (0)</div>
+            <div className="text-[#52647A]">
               EVM = {commSim.condA.constellationStats.rmsEvmPct.toFixed(1)}%
             </div>
           </div>
-          <div className="bg-[#080D18] border border-slate-800 rounded p-2.5 space-y-1">
-            <div className="font-semibold text-slate-100 flex items-center gap-1">
-              <ArrowRight className="w-3 h-3 text-slate-500 hidden sm:inline" aria-hidden="true" />
+          <div className="bg-[#F5F7FA] border border-[#DCE3EB] rounded-md p-3 space-y-1">
+            <div className="font-semibold text-[#172B4D] flex items-center gap-1">
+              <ArrowRight className="w-3.5 h-3.5 text-[#52647A] hidden sm:inline" aria-hidden="true" />
               5. Recovered Bits
             </div>
-            <div className="font-mono text-rose-300">
+            <div className="font-mono font-semibold text-[#B42318]">
               {commSim.condA.bitErrors} bit err
             </div>
-            <div className="text-slate-400 font-mono truncate">
+            <div className="text-[#52647A] font-mono truncate">
               {commSim.condA.bitErrors === 0
                 ? `< ${(1 / commSim.condA.numBits).toExponential(1)} bound`
                 : `BER ${commSim.condA.empiricalBer.toExponential(2)}`}
@@ -1279,7 +1285,7 @@ export const Investigator05: React.FC<Props> = ({
           {
             id: 'berTheory',
             label: 'Theoretical Q(sqrt(2*Eb/N0))',
-            color: '#10B981',
+            color: '#15803D',
             dashed: true,
             points: commSim.condA.snrSweep.map((p) => ({
               x: p.snrDb,
@@ -1289,7 +1295,7 @@ export const Investigator05: React.FC<Props> = ({
           {
             id: 'berEmpA',
             label: `Cond A Empirical (${commExec.modulationA.toUpperCase()})`,
-            color: '#06B6D4',
+            color: '#175CD3',
             points: commSim.condA.snrSweep.map((p) => ({
               x: p.snrDb,
               y: Math.max(p.empiricalBer, 1e-6),
@@ -1298,7 +1304,7 @@ export const Investigator05: React.FC<Props> = ({
           {
             id: 'berEmpB',
             label: `Cond B Empirical (${commExec.modulationB.toUpperCase()})`,
-            color: '#F59E0B',
+            color: '#B45309',
             points: commSim.condB.snrSweep.map((p) => ({
               x: p.snrDb,
               y: Math.max(p.empiricalBer, 1e-6),
@@ -1308,17 +1314,17 @@ export const Investigator05: React.FC<Props> = ({
         testId="inv5-ber-waterfall"
       />
 
-      <div className="bg-[#0D1422] border border-slate-800 rounded-lg px-4 py-3 text-xs text-slate-300 leading-relaxed space-y-1">
-        <div className="font-semibold text-slate-100">
+      <div className="bg-[#F5F7FA] border border-[#DCE3EB] rounded-lg px-4 py-3.5 text-[15px] text-[#172B4D] leading-relaxed space-y-1.5">
+        <div className="font-semibold text-[#172B4D]">
           Theoretical vs. Finite-Sample Empirical BER (Zero-Error Handling)
         </div>
-        <p>
-          In a finite Monte Carlo run of <span className="font-mono text-slate-100">N</span> bits, the empirical error count{' '}
-          <span className="font-mono">K ~ Binomial(N, P_b)</span> fluctuates around the analytical expectation{' '}
-          <span className="font-mono text-emerald-300">P_b = Q(sqrt(2·Eb/N0))</span>. When high SNR produces{' '}
-          <span className="font-mono text-cyan-300">0 observed errors</span>, the true channel BER is{' '}
-          <strong className="text-slate-100">never zero</strong>—observing zero errors in <span className="font-mono">N</span> trials only bounds{' '}
-          <span className="font-mono">P_b &lt; 1/N</span> (e.g., at 10 dB <span className="font-mono">P_b ≈ 3.87×10⁻⁶</span> requires ~260,000 bits to average one error).
+        <p className="text-[#52647A]">
+          In a finite Monte Carlo run of <span className="font-mono text-[#172B4D]">N</span> bits, the empirical error count{' '}
+          <span className="font-mono text-[#172B4D]">K ~ Binomial(N, P_b)</span> fluctuates around the analytical expectation{' '}
+          <span className="font-mono font-semibold text-[#15803D]">P_b = Q(sqrt(2·Eb/N0))</span>. When high SNR produces{' '}
+          <span className="font-mono font-semibold text-[#175CD3]">0 observed errors</span>, the true channel BER is{' '}
+          <strong className="text-[#172B4D]">never zero</strong>—observing zero errors in <span className="font-mono text-[#172B4D]">N</span> trials only bounds{' '}
+          <span className="font-mono text-[#172B4D]">P_b &lt; 1/N</span> (e.g., at 10 dB <span className="font-mono text-[#172B4D]">P_b ≈ 3.87×10⁻⁶</span> requires ~260,000 bits to average one error).
         </p>
       </div>
     </div>
@@ -1347,7 +1353,7 @@ export const Investigator05: React.FC<Props> = ({
 
   const applicationHeaderSlot = (
     <div className="space-y-3">
-      <div className="flex flex-wrap items-center justify-between gap-3 bg-[#0D1422] border border-slate-800 rounded-lg p-2">
+      <div className="flex flex-wrap items-center justify-between gap-3 bg-[#F5F7FA] border border-[#DCE3EB] rounded-lg p-2">
         <div
           role="tablist"
           aria-label="Investigator 05 Simulation Laboratories"
@@ -1387,26 +1393,26 @@ export const Investigator05: React.FC<Props> = ({
                 tabIndex={active ? 0 : -1}
                 onClick={() => setAppMode(tab.id)}
                 onKeyDown={(e) => handleTabKeyDown(e, idx)}
-                className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-md text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
+                className={`inline-flex items-center gap-2 px-4 py-2 rounded-md text-[15px] font-semibold transition-colors whitespace-nowrap shrink-0 ${
                   active
-                    ? 'bg-cyan-500/20 text-cyan-200 border border-cyan-500/50'
-                    : 'text-slate-400 hover:text-slate-100 border border-transparent hover:bg-slate-800/60'
+                    ? 'bg-[#175CD3] text-[#FFFFFF] shadow-xs'
+                    : 'text-[#52647A] hover:text-[#172B4D] hover:bg-[#FFFFFF]'
                 }`}
               >
-                <Icon className="w-3.5 h-3.5" aria-hidden="true" />
+                <Icon className="w-4 h-4" aria-hidden="true" />
                 {tab.label}
               </button>
             );
           })}
         </div>
-        <span className="text-[11px] font-mono text-slate-400 px-2">
+        <span className="text-[14px] font-mono text-[#52647A] px-2">
           Seeded AWGN · Independent A/B Channels
         </span>
       </div>
 
       {/* Interactive Experiments A–G Quick Launcher */}
-      <div className="bg-[#080D18] border border-slate-800 rounded-lg px-3.5 py-2.5 flex flex-wrap items-center gap-2 text-xs">
-        <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 mr-1">
+      <div className="bg-[#FFFFFF] border border-[#DCE3EB] rounded-lg px-4 py-3 flex flex-wrap items-center gap-2 text-[14px] shadow-xs">
+        <span className="text-[14px] font-semibold uppercase tracking-wider text-[#52647A] mr-1">
           Interactive Experiments:
         </span>
         {[
@@ -1422,7 +1428,7 @@ export const Investigator05: React.FC<Props> = ({
             key={exp.id}
             type="button"
             onClick={() => runScenarioPreset(exp.id)}
-            className="px-2.5 py-1 rounded text-[11px] font-medium bg-[#0F1624] text-slate-200 border border-slate-700 hover:border-cyan-500/50 hover:text-cyan-200 transition-colors whitespace-nowrap"
+            className="px-3 py-1.5 rounded-md text-[14px] font-medium bg-[#F5F7FA] text-[#172B4D] border border-[#DCE3EB] hover:border-[#175CD3] hover:bg-[#EFF6FF] hover:text-[#175CD3] transition-colors whitespace-nowrap"
           >
             {exp.label}
           </button>
@@ -1434,17 +1440,17 @@ export const Investigator05: React.FC<Props> = ({
   // --- Tab 1 Controls & Plots (Digital Communication) ---
   const bitPreviewCount = 24;
   const commApplicationControls = (
-    <div className="space-y-4 text-xs">
-      <div className="space-y-1.5">
-        <span className="block text-[11px] font-semibold uppercase tracking-wider text-cyan-300">
+    <div className="space-y-4 text-[16px]">
+      <div className="space-y-2">
+        <span className="block text-[14px] font-semibold uppercase tracking-wider text-[#175CD3]">
           Condition A Channel Settings
         </span>
-        <div className="text-[11px] text-slate-400">
+        <div className="text-[14px] text-[#52647A]">
           Modulation &amp; SNR are linked with Theoretical Workbench ({commDraft.modulationA.toUpperCase()} @{' '}
           {commDraft.snrA.toFixed(1)} dB).
         </div>
-        <div className="space-y-1">
-          <label htmlFor="inv5-seeda" className="block text-slate-300">
+        <div className="space-y-1.5">
+          <label htmlFor="inv5-seeda" className="block text-[15px] font-medium text-[#172B4D]">
             Condition A Noise Seed
           </label>
           <input
@@ -1454,28 +1460,28 @@ export const Investigator05: React.FC<Props> = ({
             onChange={(e) =>
               commCtrl.updateDraft({ presetId: 'custom', seedA: Number(e.target.value) || 1 })
             }
-            className="w-full bg-[#080D18] border border-slate-700 rounded px-2.5 py-1.5 font-mono text-slate-100"
+            className="w-full bg-[#FFFFFF] border border-[#DCE3EB] rounded-md px-3 py-2 font-mono text-[17px] text-[#172B4D]"
           />
         </div>
       </div>
 
-      <div className="pt-3 border-t border-slate-800 space-y-3">
-        <span className="block text-[11px] font-semibold uppercase tracking-wider text-amber-300">
+      <div className="pt-3 border-t border-[#DCE3EB] space-y-3">
+        <span className="block text-[14px] font-semibold uppercase tracking-wider text-[#B45309]">
           Condition B Channel Settings (Independent)
         </span>
 
-        <div className="space-y-1.5">
-          <label className="block text-slate-300 font-medium">Condition B Modulation</label>
-          <div className="grid grid-cols-2 gap-1.5 bg-[#080D18] p-1 rounded-md border border-slate-800">
+        <div className="space-y-2">
+          <label className="block text-[15px] text-[#172B4D] font-semibold">Condition B Modulation</label>
+          <div className="grid grid-cols-2 gap-1.5 bg-[#F5F7FA] p-1.5 rounded-lg border border-[#DCE3EB]">
             {(['bpsk', 'qpsk'] as const).map((m) => (
               <button
                 key={m}
                 type="button"
                 onClick={() => commCtrl.updateDraft({ presetId: 'custom', modulationB: m })}
-                className={`py-1.5 rounded text-xs font-medium uppercase transition-colors ${
+                className={`py-2 rounded-md text-[14px] font-semibold uppercase transition-colors ${
                   commDraft.modulationB === m
-                    ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40'
-                    : 'text-slate-400 hover:text-slate-200'
+                    ? 'bg-[#B45309] text-[#FFFFFF] shadow-xs'
+                    : 'text-[#52647A] hover:text-[#172B4D]'
                 }`}
               >
                 {m} {m === 'bpsk' ? '(1 b/sym)' : '(2 b/sym)'}
@@ -1484,12 +1490,14 @@ export const Investigator05: React.FC<Props> = ({
           </div>
         </div>
 
-        <div className="space-y-1">
-          <div className="flex justify-between">
-            <label htmlFor="inv5-snrb" className="text-slate-300">
+        <div className="space-y-1.5">
+          <div className="flex justify-between items-center">
+            <label htmlFor="inv5-snrb" className="text-[15px] font-medium text-[#172B4D]">
               Condition B SNR (Eb/N0)
             </label>
-            <span className="font-mono tabular-nums text-amber-300">{commDraft.snrB.toFixed(1)} dB</span>
+            <span className="font-mono tabular-nums text-[15px] font-semibold text-[#B45309]">
+              {commDraft.snrB.toFixed(1)} dB
+            </span>
           </div>
           <input
             id="inv5-snrb"
@@ -1501,12 +1509,12 @@ export const Investigator05: React.FC<Props> = ({
             onChange={(e) =>
               commCtrl.updateDraft({ presetId: 'custom', snrB: Number(e.target.value) })
             }
-            className="w-full"
+            className="w-full accent-[#B45309]"
           />
         </div>
 
-        <div className="space-y-1">
-          <label htmlFor="inv5-seedb" className="block text-slate-300">
+        <div className="space-y-1.5">
+          <label htmlFor="inv5-seedb" className="block text-[15px] font-medium text-[#172B4D]">
             Condition B Noise Seed
           </label>
           <input
@@ -1516,36 +1524,36 @@ export const Investigator05: React.FC<Props> = ({
             onChange={(e) =>
               commCtrl.updateDraft({ presetId: 'custom', seedB: Number(e.target.value) || 1 })
             }
-            className="w-full bg-[#080D18] border border-slate-700 rounded px-2.5 py-1.5 font-mono text-slate-100"
+            className="w-full bg-[#FFFFFF] border border-[#DCE3EB] rounded-md px-3 py-2 font-mono text-[17px] text-[#172B4D]"
           />
         </div>
       </div>
 
       {/* Bit-by-Bit Verification Strip */}
-      <div className="pt-2 border-t border-slate-800 space-y-2">
+      <div className="pt-3 border-t border-[#DCE3EB] space-y-2">
         <div className="flex items-center justify-between">
-          <span className="text-[11px] font-semibold text-slate-300">
+          <span className="text-[14px] font-semibold text-[#172B4D]">
             First {bitPreviewCount} Bits Verification (Cond B, {commExec.snrB.toFixed(1)} dB)
           </span>
         </div>
-        <div className="bg-[#080D18] border border-slate-800 rounded p-2.5 font-mono text-[11px] space-y-1 overflow-x-auto">
+        <div className="bg-[#F5F7FA] border border-[#DCE3EB] rounded-md p-3 font-mono text-[14px] space-y-1.5 overflow-x-auto">
           <div className="flex items-center gap-1 whitespace-nowrap">
-            <span className="text-slate-400 w-7">TX:</span>
+            <span className="text-[#52647A] font-semibold w-8">TX:</span>
             {commSim.condB.txBits.slice(0, bitPreviewCount).map((b, i) => (
-              <span key={i} className="w-4 text-center text-slate-200">
+              <span key={i} className="w-4 text-center text-[#172B4D]">
                 {b}
               </span>
             ))}
           </div>
           <div className="flex items-center gap-1 whitespace-nowrap">
-            <span className="text-slate-400 w-7">RX:</span>
+            <span className="text-[#52647A] font-semibold w-8">RX:</span>
             {commSim.condB.rxBits.slice(0, bitPreviewCount).map((b, i) => {
               const err = b !== commSim.condB.txBits[i];
               return (
                 <span
                   key={i}
                   className={`w-4 text-center rounded ${
-                    err ? 'bg-rose-500/30 text-rose-300 font-bold' : 'text-cyan-300'
+                    err ? 'bg-[#FEE2E2] text-[#B42318] font-bold' : 'text-[#175CD3] font-medium'
                   }`}
                 >
                   {b}
@@ -1576,20 +1584,20 @@ export const Investigator05: React.FC<Props> = ({
 
   const commApplicationPlots = (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-2 bg-[#0D1422] border border-slate-800 rounded-lg px-3.5 py-2 text-xs">
-        <span className="text-slate-300 font-medium">Passband Carrier Waveform Preview:</span>
+      <div className="flex flex-wrap items-center justify-between gap-2 bg-[#F5F7FA] border border-[#DCE3EB] rounded-lg px-4 py-2.5 text-[15px]">
+        <span className="text-[#172B4D] font-semibold">Passband Carrier Waveform Preview:</span>
         <div className="flex items-center gap-1.5">
           {(['A', 'B'] as const).map((side) => (
             <button
               key={side}
               type="button"
               onClick={() => setWaveformViewSide(side)}
-              className={`px-2.5 py-1 rounded text-[11px] font-medium transition-colors ${
+              className={`px-3 py-1.5 rounded-md text-[14px] font-semibold transition-colors ${
                 waveformViewSide === side
                   ? side === 'A'
-                    ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/40'
-                    : 'bg-amber-500/20 text-amber-300 border border-amber-500/40'
-                  : 'text-slate-400 hover:text-slate-200'
+                    ? 'bg-[#175CD3] text-[#FFFFFF] shadow-xs'
+                    : 'bg-[#B45309] text-[#FFFFFF] shadow-xs'
+                  : 'text-[#52647A] hover:text-[#172B4D] hover:bg-[#FFFFFF]'
               }`}
             >
               Condition {side} ({(side === 'A' ? commExec.modulationA : commExec.modulationB).toUpperCase()}{' '}
@@ -1607,14 +1615,14 @@ export const Investigator05: React.FC<Props> = ({
           {
             id: 'tx',
             label: 'Transmitted Signal',
-            color: '#10B981',
+            color: '#15803D',
             strokeWidth: 1.8,
             points: activeWaveformSim.waveform.map((w) => ({ x: w.timeBit, y: w.txClean })),
           },
           {
             id: 'rx',
             label: 'Noisy Received Signal',
-            color: waveformViewSide === 'A' ? '#06B6D4' : '#F59E0B',
+            color: waveformViewSide === 'A' ? '#175CD3' : '#B45309',
             points: activeWaveformSim.waveform.map((w) => ({ x: w.timeBit, y: w.rxNoisy })),
           },
         ]}
@@ -1637,46 +1645,46 @@ export const Investigator05: React.FC<Props> = ({
       </div>
 
       {/* Constellation Statistics Summary */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
-        <div className="bg-[#0D1422] border border-slate-800 rounded-lg p-3.5 space-y-2">
-          <div className="font-semibold text-cyan-300">Condition A Constellation &amp; Power Stats</div>
-          <div className="grid grid-cols-2 gap-2 font-mono tabular-nums text-[11px]">
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-[15px]">
+        <div className="bg-[#FFFFFF] border border-[#DCE3EB] rounded-lg p-4 space-y-2 shadow-xs">
+          <div className="font-semibold text-[#175CD3]">Condition A Constellation &amp; Power Stats</div>
+          <div className="grid grid-cols-2 gap-2.5 font-mono tabular-nums text-[14px]">
             <div>
-              <span className="text-slate-400">Signal Es:</span>{' '}
-              <span className="text-slate-100">{commSim.condA.signalPower.toFixed(3)}</span>
+              <span className="text-[#52647A]">Signal Es:</span>{' '}
+              <span className="text-[#172B4D] font-semibold">{commSim.condA.signalPower.toFixed(3)}</span>
             </div>
             <div>
-              <span className="text-slate-400">Meas Pn:</span>{' '}
-              <span className="text-slate-100">{commSim.condA.noisePower.toFixed(4)}</span>
+              <span className="text-[#52647A]">Meas Pn:</span>{' '}
+              <span className="text-[#172B4D] font-semibold">{commSim.condA.noisePower.toFixed(4)}</span>
             </div>
             <div>
-              <span className="text-slate-400">RMS EVM:</span>{' '}
-              <span className="text-cyan-200">{commSim.condA.constellationStats.rmsEvmPct.toFixed(2)}%</span>
+              <span className="text-[#52647A]">RMS EVM:</span>{' '}
+              <span className="text-[#175CD3] font-semibold">{commSim.condA.constellationStats.rmsEvmPct.toFixed(2)}%</span>
             </div>
             <div>
-              <span className="text-slate-400">SER:</span>{' '}
-              <span className="text-slate-100">{commSim.condA.empiricalSer.toExponential(2)}</span>
+              <span className="text-[#52647A]">SER:</span>{' '}
+              <span className="text-[#172B4D] font-semibold">{commSim.condA.empiricalSer.toExponential(2)}</span>
             </div>
           </div>
         </div>
-        <div className="bg-[#0D1422] border border-slate-800 rounded-lg p-3.5 space-y-2">
-          <div className="font-semibold text-amber-300">Condition B Constellation &amp; Power Stats</div>
-          <div className="grid grid-cols-2 gap-2 font-mono tabular-nums text-[11px]">
+        <div className="bg-[#FFFFFF] border border-[#DCE3EB] rounded-lg p-4 space-y-2 shadow-xs">
+          <div className="font-semibold text-[#B45309]">Condition B Constellation &amp; Power Stats</div>
+          <div className="grid grid-cols-2 gap-2.5 font-mono tabular-nums text-[14px]">
             <div>
-              <span className="text-slate-400">Signal Es:</span>{' '}
-              <span className="text-slate-100">{commSim.condB.signalPower.toFixed(3)}</span>
+              <span className="text-[#52647A]">Signal Es:</span>{' '}
+              <span className="text-[#172B4D] font-semibold">{commSim.condB.signalPower.toFixed(3)}</span>
             </div>
             <div>
-              <span className="text-slate-400">Meas Pn:</span>{' '}
-              <span className="text-slate-100">{commSim.condB.noisePower.toFixed(4)}</span>
+              <span className="text-[#52647A]">Meas Pn:</span>{' '}
+              <span className="text-[#172B4D] font-semibold">{commSim.condB.noisePower.toFixed(4)}</span>
             </div>
             <div>
-              <span className="text-slate-400">RMS EVM:</span>{' '}
-              <span className="text-amber-200">{commSim.condB.constellationStats.rmsEvmPct.toFixed(2)}%</span>
+              <span className="text-[#52647A]">RMS EVM:</span>{' '}
+              <span className="text-[#B45309] font-semibold">{commSim.condB.constellationStats.rmsEvmPct.toFixed(2)}%</span>
             </div>
             <div>
-              <span className="text-slate-400">SER:</span>{' '}
-              <span className="text-slate-100">{commSim.condB.empiricalSer.toExponential(2)}</span>
+              <span className="text-[#52647A]">SER:</span>{' '}
+              <span className="text-[#172B4D] font-semibold">{commSim.condB.empiricalSer.toExponential(2)}</span>
             </div>
           </div>
         </div>
@@ -1686,9 +1694,9 @@ export const Investigator05: React.FC<Props> = ({
 
   // --- Tab 2 Controls & Plots (Image Transmission Lab) ---
   const imageApplicationControls = (
-    <div className="space-y-4 text-xs">
+    <div className="space-y-4 text-[16px]">
       <div className="space-y-1.5">
-        <label htmlFor="inv5-img-source" className="block text-slate-300 font-medium">
+        <label htmlFor="inv5-img-source" className="block text-[15px] text-[#172B4D] font-semibold">
           Source Image Preset (64×64 RGB Payload)
         </label>
         <select
@@ -1700,7 +1708,7 @@ export const Investigator05: React.FC<Props> = ({
               imageSource: e.target.value as Inv5ImageParams['imageSource'],
             })
           }
-          className="w-full bg-[#080D18] border border-slate-700 rounded px-2.5 py-1.5 text-slate-100"
+          className="w-full bg-[#FFFFFF] border border-[#DCE3EB] rounded-md px-3 py-2 text-[17px] text-[#172B4D]"
         >
           <option value="calibration_chart">Calibration Chart (Rings &amp; Checker)</option>
           <option value="step_wedge">Luminance Step Wedge &amp; RGB Ramp</option>
@@ -1721,32 +1729,34 @@ export const Investigator05: React.FC<Props> = ({
       />
 
       {/* Condition A Image Channel */}
-      <div className="pt-2 border-t border-slate-800 space-y-2.5">
-        <div className="text-[11px] font-semibold uppercase tracking-wider text-cyan-300">
+      <div className="pt-3 border-t border-[#DCE3EB] space-y-2.5">
+        <div className="text-[14px] font-semibold uppercase tracking-wider text-[#175CD3]">
           Condition A Channel &amp; Pre-Noise
         </div>
-        <div className="grid grid-cols-2 gap-1.5 bg-[#080D18] p-1 rounded-md border border-slate-800">
+        <div className="grid grid-cols-2 gap-1.5 bg-[#F5F7FA] p-1.5 rounded-lg border border-[#DCE3EB]">
           {(['bpsk', 'qpsk'] as const).map((m) => (
             <button
               key={m}
               type="button"
               onClick={() => imgCtrl.updateDraft({ presetId: 'custom', modulationA: m })}
-              className={`py-1 rounded text-[11px] font-medium uppercase ${
+              className={`py-1.5 rounded-md text-[14px] font-semibold uppercase transition-colors ${
                 imgDraft.modulationA === m
-                  ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/40'
-                  : 'text-slate-400 hover:text-slate-200'
+                  ? 'bg-[#175CD3] text-[#FFFFFF] shadow-xs'
+                  : 'text-[#52647A] hover:text-[#172B4D]'
               }`}
             >
               {m}
             </button>
           ))}
         </div>
-        <div className="space-y-1">
-          <div className="flex justify-between">
-            <label htmlFor="inv5-img-snra" className="text-slate-300">
+        <div className="space-y-1.5">
+          <div className="flex justify-between items-center">
+            <label htmlFor="inv5-img-snra" className="text-[15px] font-medium text-[#172B4D]">
               Cond A Channel SNR (Eb/N0)
             </label>
-            <span className="font-mono tabular-nums text-cyan-300">{imgDraft.snrA.toFixed(1)} dB</span>
+            <span className="font-mono tabular-nums text-[15px] font-semibold text-[#175CD3]">
+              {imgDraft.snrA.toFixed(1)} dB
+            </span>
           </div>
           <input
             id="inv5-img-snra"
@@ -1756,15 +1766,17 @@ export const Investigator05: React.FC<Props> = ({
             step={0.5}
             value={imgDraft.snrA}
             onChange={(e) => imgCtrl.updateDraft({ presetId: 'custom', snrA: Number(e.target.value) })}
-            className="w-full"
+            className="w-full accent-[#175CD3]"
           />
         </div>
-        <div className="space-y-1">
-          <div className="flex justify-between">
-            <label htmlFor="inv5-img-prenoisea" className="text-slate-300">
+        <div className="space-y-1.5">
+          <div className="flex justify-between items-center">
+            <label htmlFor="inv5-img-prenoisea" className="text-[15px] font-medium text-[#172B4D]">
               Cond A Source Pixel Noise σ
             </label>
-            <span className="font-mono tabular-nums text-cyan-300">{imgDraft.sourceNoiseStdA}</span>
+            <span className="font-mono tabular-nums text-[15px] font-semibold text-[#175CD3]">
+              {imgDraft.sourceNoiseStdA}
+            </span>
           </div>
           <input
             id="inv5-img-prenoisea"
@@ -1776,38 +1788,40 @@ export const Investigator05: React.FC<Props> = ({
             onChange={(e) =>
               imgCtrl.updateDraft({ presetId: 'custom', sourceNoiseStdA: Number(e.target.value) })
             }
-            className="w-full"
+            className="w-full accent-[#175CD3]"
           />
         </div>
       </div>
 
       {/* Condition B Image Channel */}
-      <div className="pt-2 border-t border-slate-800 space-y-2.5">
-        <div className="text-[11px] font-semibold uppercase tracking-wider text-amber-300">
+      <div className="pt-3 border-t border-[#DCE3EB] space-y-2.5">
+        <div className="text-[14px] font-semibold uppercase tracking-wider text-[#B45309]">
           Condition B Channel &amp; Pre-Noise
         </div>
-        <div className="grid grid-cols-2 gap-1.5 bg-[#080D18] p-1 rounded-md border border-slate-800">
+        <div className="grid grid-cols-2 gap-1.5 bg-[#F5F7FA] p-1.5 rounded-lg border border-[#DCE3EB]">
           {(['bpsk', 'qpsk'] as const).map((m) => (
             <button
               key={m}
               type="button"
               onClick={() => imgCtrl.updateDraft({ presetId: 'custom', modulationB: m })}
-              className={`py-1 rounded text-[11px] font-medium uppercase ${
+              className={`py-1.5 rounded-md text-[14px] font-semibold uppercase transition-colors ${
                 imgDraft.modulationB === m
-                  ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40'
-                  : 'text-slate-400 hover:text-slate-200'
+                  ? 'bg-[#B45309] text-[#FFFFFF] shadow-xs'
+                  : 'text-[#52647A] hover:text-[#172B4D]'
               }`}
             >
               {m}
             </button>
           ))}
         </div>
-        <div className="space-y-1">
-          <div className="flex justify-between">
-            <label htmlFor="inv5-img-snrb" className="text-slate-300">
+        <div className="space-y-1.5">
+          <div className="flex justify-between items-center">
+            <label htmlFor="inv5-img-snrb" className="text-[15px] font-medium text-[#172B4D]">
               Cond B Channel SNR (Eb/N0)
             </label>
-            <span className="font-mono tabular-nums text-amber-300">{imgDraft.snrB.toFixed(1)} dB</span>
+            <span className="font-mono tabular-nums text-[15px] font-semibold text-[#B45309]">
+              {imgDraft.snrB.toFixed(1)} dB
+            </span>
           </div>
           <input
             id="inv5-img-snrb"
@@ -1817,15 +1831,17 @@ export const Investigator05: React.FC<Props> = ({
             step={0.5}
             value={imgDraft.snrB}
             onChange={(e) => imgCtrl.updateDraft({ presetId: 'custom', snrB: Number(e.target.value) })}
-            className="w-full"
+            className="w-full accent-[#B45309]"
           />
         </div>
-        <div className="space-y-1">
-          <div className="flex justify-between">
-            <label htmlFor="inv5-img-prenoiseb" className="text-slate-300">
+        <div className="space-y-1.5">
+          <div className="flex justify-between items-center">
+            <label htmlFor="inv5-img-prenoiseb" className="text-[15px] font-medium text-[#172B4D]">
               Cond B Source Pixel Noise σ
             </label>
-            <span className="font-mono tabular-nums text-amber-300">{imgDraft.sourceNoiseStdB}</span>
+            <span className="font-mono tabular-nums text-[15px] font-semibold text-[#B45309]">
+              {imgDraft.sourceNoiseStdB}
+            </span>
           </div>
           <input
             id="inv5-img-prenoiseb"
@@ -1837,12 +1853,12 @@ export const Investigator05: React.FC<Props> = ({
             onChange={(e) =>
               imgCtrl.updateDraft({ presetId: 'custom', sourceNoiseStdB: Number(e.target.value) })
             }
-            className="w-full"
+            className="w-full accent-[#B45309]"
           />
         </div>
-        <div className="grid grid-cols-2 gap-2">
+        <div className="grid grid-cols-2 gap-3">
           <div>
-            <label htmlFor="inv5-img-seeda" className="block text-[11px] text-slate-400 mb-0.5">
+            <label htmlFor="inv5-img-seeda" className="block text-[14px] font-medium text-[#172B4D] mb-1">
               Seed A
             </label>
             <input
@@ -1852,11 +1868,11 @@ export const Investigator05: React.FC<Props> = ({
               onChange={(e) =>
                 imgCtrl.updateDraft({ presetId: 'custom', seedA: Number(e.target.value) || 1 })
               }
-              className="w-full bg-[#080D18] border border-slate-700 rounded px-2 py-1 font-mono text-slate-100"
+              className="w-full bg-[#FFFFFF] border border-[#DCE3EB] rounded-md px-3 py-1.5 font-mono text-[16px] text-[#172B4D]"
             />
           </div>
           <div>
-            <label htmlFor="inv5-img-seedb" className="block text-[11px] text-slate-400 mb-0.5">
+            <label htmlFor="inv5-img-seedb" className="block text-[14px] font-medium text-[#172B4D] mb-1">
               Seed B
             </label>
             <input
@@ -1866,14 +1882,14 @@ export const Investigator05: React.FC<Props> = ({
               onChange={(e) =>
                 imgCtrl.updateDraft({ presetId: 'custom', seedB: Number(e.target.value) || 1 })
               }
-              className="w-full bg-[#080D18] border border-slate-700 rounded px-2 py-1 font-mono text-slate-100"
+              className="w-full bg-[#FFFFFF] border border-[#DCE3EB] rounded-md px-3 py-1.5 font-mono text-[16px] text-[#172B4D]"
             />
           </div>
         </div>
       </div>
 
       {imgWorkerError && (
-        <div role="alert" className="bg-rose-950/40 border border-rose-500/40 rounded px-3 py-2 text-xs text-rose-200">
+        <div role="alert" className="bg-[#FEF2F2] border border-[#FECACA] rounded-md px-3.5 py-2.5 text-[15px] text-[#B42318]">
           {imgWorkerError}
         </div>
       )}
@@ -1900,13 +1916,13 @@ export const Investigator05: React.FC<Props> = ({
 
   const imageApplicationPlots = (
     <div className="space-y-4">
-      <div className="bg-[#080D18] border border-slate-800 rounded-lg px-3.5 py-2.5 text-[11px] text-slate-300 flex flex-wrap items-center justify-between gap-2">
+      <div className="bg-[#F5F7FA] border border-[#DCE3EB] rounded-lg px-4 py-3 text-[14px] text-[#52647A] flex flex-wrap items-center justify-between gap-2">
         <span>
-          <strong className="text-slate-100">Bitstream Pipeline:</strong>{' '}
+          <strong className="text-[#172B4D]">Bitstream Pipeline:</strong>{' '}
           {imageBundle.width}×{imageBundle.height} px RGB → 8 bits/channel MSB-first (
           {imageBundle.resA.comm.totalBits.toLocaleString()} bits) → AWGN in Web Worker → Reconstructed RGBA
         </span>
-        <span className="font-mono text-slate-400">
+        <span className="font-mono text-[#52647A]">
           Limits: ≤ {formatBytes(MEDIA_LIMITS.image.maxBytes)}, ≤ {MEDIA_LIMITS.image.transmissionMaxWidth}×
           {MEDIA_LIMITS.image.transmissionMaxHeight} px payload
         </span>
@@ -1928,17 +1944,17 @@ export const Investigator05: React.FC<Props> = ({
       />
 
       {/* Residual Difference Image |Rx - Tx| */}
-      <div className="space-y-2">
-        <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-          <span className="font-semibold text-slate-200">
+      <div className="space-y-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-2 text-[16px]">
+          <span className="font-semibold text-[#172B4D]">
             Pixel-Level Bit-Corruption Difference Map (|Reconstructed − Transmitted|)
           </span>
-          <label className="inline-flex items-center gap-1.5 text-[11px] text-slate-300 cursor-pointer">
+          <label className="inline-flex items-center gap-2 text-[14px] text-[#172B4D] font-medium cursor-pointer">
             <input
               type="checkbox"
               checked={diffBoost4x}
               onChange={(e) => setDiffBoost4x(e.target.checked)}
-              className="rounded border-slate-600 bg-slate-900"
+              className="w-4 h-4 rounded border-[#DCE3EB] accent-[#175CD3]"
             />
             <span>4× Visual Contrast Boost (highlights LSB flips)</span>
           </label>
@@ -1970,28 +1986,28 @@ export const Investigator05: React.FC<Props> = ({
       </div>
 
       {/* First 48 Bits TX vs RX Preview */}
-      <div className="bg-[#0D1422] border border-slate-800 rounded-lg p-3.5 space-y-2 text-xs">
-        <div className="font-semibold text-slate-200">
+      <div className="bg-[#FFFFFF] border border-[#DCE3EB] rounded-lg p-4 space-y-2.5 text-[16px] shadow-xs">
+        <div className="font-semibold text-[#172B4D]">
           First 48 Image Pixel Bits (MSB-First RGB Bytes 0..5)
         </div>
-        <div className="bg-[#080D18] border border-slate-800 rounded p-2.5 font-mono text-[11px] space-y-1 overflow-x-auto">
+        <div className="bg-[#F5F7FA] border border-[#DCE3EB] rounded-md p-3 font-mono text-[14px] space-y-1.5 overflow-x-auto">
           <div className="flex items-center gap-0.5 whitespace-nowrap">
-            <span className="text-slate-400 w-16 shrink-0">TX A/B:</span>
+            <span className="text-[#52647A] font-semibold w-16 shrink-0">TX A/B:</span>
             {imageBundle.resA.comm.txBitsPreview.map((b, i) => (
-              <span key={i} className={`w-3 text-center text-slate-200 ${i > 0 && i % 8 === 0 ? 'ml-1.5' : ''}`}>
+              <span key={i} className={`w-3.5 text-center text-[#172B4D] ${i > 0 && i % 8 === 0 ? 'ml-1.5' : ''}`}>
                 {b}
               </span>
             ))}
           </div>
           <div className="flex items-center gap-0.5 whitespace-nowrap">
-            <span className="text-cyan-300 w-16 shrink-0">RX (A):</span>
+            <span className="text-[#175CD3] font-semibold w-16 shrink-0">RX (A):</span>
             {imageBundle.resA.comm.rxBitsPreview.map((b, i) => {
               const err = b !== imageBundle.resA.comm.txBitsPreview[i];
               return (
                 <span
                   key={i}
-                  className={`w-3 text-center rounded ${i > 0 && i % 8 === 0 ? 'ml-1.5' : ''} ${
-                    err ? 'bg-rose-500/35 text-rose-300 font-bold' : 'text-cyan-300'
+                  className={`w-3.5 text-center rounded ${i > 0 && i % 8 === 0 ? 'ml-1.5' : ''} ${
+                    err ? 'bg-[#FEE2E2] text-[#B42318] font-bold' : 'text-[#175CD3] font-medium'
                   }`}
                 >
                   {b}
@@ -2000,14 +2016,14 @@ export const Investigator05: React.FC<Props> = ({
             })}
           </div>
           <div className="flex items-center gap-0.5 whitespace-nowrap">
-            <span className="text-amber-300 w-16 shrink-0">RX (B):</span>
+            <span className="text-[#B45309] font-semibold w-16 shrink-0">RX (B):</span>
             {imageBundle.resB.comm.rxBitsPreview.map((b, i) => {
               const err = b !== imageBundle.resB.comm.txBitsPreview[i];
               return (
                 <span
                   key={i}
-                  className={`w-3 text-center rounded ${i > 0 && i % 8 === 0 ? 'ml-1.5' : ''} ${
-                    err ? 'bg-rose-500/35 text-rose-300 font-bold' : 'text-amber-300'
+                  className={`w-3.5 text-center rounded ${i > 0 && i % 8 === 0 ? 'ml-1.5' : ''} ${
+                    err ? 'bg-[#FEE2E2] text-[#B42318] font-bold' : 'text-[#B45309] font-medium'
                   }`}
                 >
                   {b}
@@ -2037,9 +2053,9 @@ export const Investigator05: React.FC<Props> = ({
 
   // --- Tab 3 Controls & Plots (Video Transmission Lab) ---
   const videoApplicationControls = (
-    <div className="space-y-4 text-xs">
+    <div className="space-y-4 text-[16px]">
       <div className="space-y-1.5">
-        <label htmlFor="inv5-vid-source" className="block text-slate-300 font-medium">
+        <label htmlFor="inv5-vid-source" className="block text-[#172B4D] font-medium">
           Video Source Sequence
         </label>
         <select
@@ -2055,7 +2071,7 @@ export const Investigator05: React.FC<Props> = ({
               videoSource: e.target.value as Inv5VideoParams['videoSource'],
             })
           }
-          className="w-full bg-[#080D18] border border-slate-700 rounded px-2.5 py-1.5 text-slate-100"
+          className="w-full bg-[#FFFFFF] border border-[#DCE3EB] rounded-lg px-3 py-2 text-[17px] text-[#172B4D]"
         >
           <option value="synthetic">Built-in Synthetic Moving Target (48×36)</option>
           {uploadedVideoFrames && (
@@ -2074,13 +2090,13 @@ export const Investigator05: React.FC<Props> = ({
         notice={vidUploadNotice}
       />
 
-      <div className="grid grid-cols-2 gap-2">
-        <div className="space-y-1">
+      <div className="grid grid-cols-2 gap-3">
+        <div className="space-y-1.5">
           <div className="flex justify-between">
-            <label htmlFor="inv5-vid-fps" className="text-slate-300">
+            <label htmlFor="inv5-vid-fps" className="text-[#172B4D] font-medium">
               Extract FPS
             </label>
-            <span className="font-mono text-cyan-300">{vidDraft.targetFps}</span>
+            <span className="font-mono font-semibold text-[#175CD3]">{vidDraft.targetFps}</span>
           </div>
           <input
             id="inv5-vid-fps"
@@ -2095,12 +2111,12 @@ export const Investigator05: React.FC<Props> = ({
             className="w-full"
           />
         </div>
-        <div className="space-y-1">
+        <div className="space-y-1.5">
           <div className="flex justify-between">
-            <label htmlFor="inv5-vid-frames" className="text-slate-300">
+            <label htmlFor="inv5-vid-frames" className="text-[#172B4D] font-medium">
               Frames
             </label>
-            <span className="font-mono text-cyan-300">{vidDraft.maxFrames}</span>
+            <span className="font-mono font-semibold text-[#175CD3]">{vidDraft.maxFrames}</span>
           </div>
           <input
             id="inv5-vid-frames"
@@ -2118,32 +2134,32 @@ export const Investigator05: React.FC<Props> = ({
       </div>
 
       {/* Condition A Video Channel */}
-      <div className="pt-2 border-t border-slate-800 space-y-2.5">
-        <div className="text-[11px] font-semibold uppercase tracking-wider text-cyan-300">
+      <div className="pt-3 border-t border-[#DCE3EB] space-y-2.5">
+        <div className="text-[14px] font-semibold uppercase tracking-wider text-[#175CD3]">
           Condition A Channel Settings
         </div>
-        <div className="grid grid-cols-2 gap-1.5 bg-[#080D18] p-1 rounded-md border border-slate-800">
+        <div className="grid grid-cols-2 gap-1.5 bg-[#F5F7FA] p-1 rounded-lg border border-[#DCE3EB]">
           {(['bpsk', 'qpsk'] as const).map((m) => (
             <button
               key={m}
               type="button"
               onClick={() => vidCtrl.updateDraft({ presetId: 'custom', modulationA: m })}
-              className={`py-1 rounded text-[11px] font-medium uppercase ${
+              className={`py-1.5 rounded-md text-[15px] font-semibold uppercase transition-colors ${
                 vidDraft.modulationA === m
-                  ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/40'
-                  : 'text-slate-400 hover:text-slate-200'
+                  ? 'bg-[#175CD3] text-[#FFFFFF] shadow-xs'
+                  : 'text-[#52647A] hover:text-[#172B4D]'
               }`}
             >
               {m}
             </button>
           ))}
         </div>
-        <div className="space-y-1">
+        <div className="space-y-1.5">
           <div className="flex justify-between">
-            <label htmlFor="inv5-vid-snra" className="text-slate-300">
+            <label htmlFor="inv5-vid-snra" className="text-[#172B4D] font-medium">
               Cond A SNR (Eb/N0)
             </label>
-            <span className="font-mono tabular-nums text-cyan-300">{vidDraft.snrA.toFixed(1)} dB</span>
+            <span className="font-mono font-semibold tabular-nums text-[#175CD3]">{vidDraft.snrA.toFixed(1)} dB</span>
           </div>
           <input
             id="inv5-vid-snra"
@@ -2159,32 +2175,32 @@ export const Investigator05: React.FC<Props> = ({
       </div>
 
       {/* Condition B Video Channel */}
-      <div className="pt-2 border-t border-slate-800 space-y-2.5">
-        <div className="text-[11px] font-semibold uppercase tracking-wider text-amber-300">
+      <div className="pt-3 border-t border-[#DCE3EB] space-y-2.5">
+        <div className="text-[14px] font-semibold uppercase tracking-wider text-[#B45309]">
           Condition B Channel Settings
         </div>
-        <div className="grid grid-cols-2 gap-1.5 bg-[#080D18] p-1 rounded-md border border-slate-800">
+        <div className="grid grid-cols-2 gap-1.5 bg-[#F5F7FA] p-1 rounded-lg border border-[#DCE3EB]">
           {(['bpsk', 'qpsk'] as const).map((m) => (
             <button
               key={m}
               type="button"
               onClick={() => vidCtrl.updateDraft({ presetId: 'custom', modulationB: m })}
-              className={`py-1 rounded text-[11px] font-medium uppercase ${
+              className={`py-1.5 rounded-md text-[15px] font-semibold uppercase transition-colors ${
                 vidDraft.modulationB === m
-                  ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40'
-                  : 'text-slate-400 hover:text-slate-200'
+                  ? 'bg-[#B45309] text-[#FFFFFF] shadow-xs'
+                  : 'text-[#52647A] hover:text-[#172B4D]'
               }`}
             >
               {m}
             </button>
           ))}
         </div>
-        <div className="space-y-1">
+        <div className="space-y-1.5">
           <div className="flex justify-between">
-            <label htmlFor="inv5-vid-snrb" className="text-slate-300">
+            <label htmlFor="inv5-vid-snrb" className="text-[#172B4D] font-medium">
               Cond B SNR (Eb/N0)
             </label>
-            <span className="font-mono tabular-nums text-amber-300">{vidDraft.snrB.toFixed(1)} dB</span>
+            <span className="font-mono font-semibold tabular-nums text-[#B45309]">{vidDraft.snrB.toFixed(1)} dB</span>
           </div>
           <input
             id="inv5-vid-snrb"
@@ -2197,9 +2213,9 @@ export const Investigator05: React.FC<Props> = ({
             className="w-full"
           />
         </div>
-        <div className="grid grid-cols-2 gap-2">
+        <div className="grid grid-cols-2 gap-2.5">
           <div>
-            <label htmlFor="inv5-vid-seeda" className="block text-[11px] text-slate-400 mb-0.5">
+            <label htmlFor="inv5-vid-seeda" className="block text-[15px] text-[#52647A] mb-1">
               Seed A
             </label>
             <input
@@ -2209,11 +2225,11 @@ export const Investigator05: React.FC<Props> = ({
               onChange={(e) =>
                 vidCtrl.updateDraft({ presetId: 'custom', seedA: Number(e.target.value) || 1 })
               }
-              className="w-full bg-[#080D18] border border-slate-700 rounded px-2 py-1 font-mono text-slate-100"
+              className="w-full bg-[#FFFFFF] border border-[#DCE3EB] rounded-lg px-2.5 py-1.5 font-mono text-[16px] text-[#172B4D]"
             />
           </div>
           <div>
-            <label htmlFor="inv5-vid-seedb" className="block text-[11px] text-slate-400 mb-0.5">
+            <label htmlFor="inv5-vid-seedb" className="block text-[15px] text-[#52647A] mb-1">
               Seed B
             </label>
             <input
@@ -2223,14 +2239,14 @@ export const Investigator05: React.FC<Props> = ({
               onChange={(e) =>
                 vidCtrl.updateDraft({ presetId: 'custom', seedB: Number(e.target.value) || 1 })
               }
-              className="w-full bg-[#080D18] border border-slate-700 rounded px-2 py-1 font-mono text-slate-100"
+              className="w-full bg-[#FFFFFF] border border-[#DCE3EB] rounded-lg px-2.5 py-1.5 font-mono text-[16px] text-[#172B4D]"
             />
           </div>
         </div>
       </div>
 
       {vidWorkerError && (
-        <div role="alert" className="bg-rose-950/40 border border-rose-500/40 rounded px-3 py-2 text-xs text-rose-200">
+        <div role="alert" className="bg-[#FEF2F2] border border-[#FECACA] rounded-lg px-3.5 py-2.5 text-[15px] text-[#B42318]">
           {vidWorkerError}
         </div>
       )}
@@ -2257,18 +2273,18 @@ export const Investigator05: React.FC<Props> = ({
 
   const videoApplicationPlots = (
     <div className="space-y-4">
-      <div className="bg-[#080D18] border border-slate-800 rounded-lg px-3.5 py-2.5 text-[11px] text-slate-300 space-y-1">
+      <div className="bg-[#F5F7FA] border border-[#DCE3EB] rounded-xl px-4 py-3 text-[15px] text-[#52647A] space-y-1 leading-relaxed">
         <div>
-          <strong className="text-slate-100">Frame-by-Frame Video Channel Scope:</strong>{' '}
+          <strong className="text-[#172B4D]">Frame-by-Frame Video Channel Scope:</strong>{' '}
           Extracted frames ({videoBundle.resA.width}×{videoBundle.resA.height} px RGB,{' '}
           {(videoBundle.resA.width * videoBundle.resA.height * 24).toLocaleString()} bits/frame) are modulated and corrupted per frame inside a Web Worker.
-          <strong className="text-amber-300"> Reconstructed playback uses a synchronized HTML5 canvas frame sequence (not a re-encoded MP4/WebM muxer).</strong>
+          <strong className="text-[#B45309]"> Reconstructed playback uses a synchronized HTML5 canvas frame sequence (not a re-encoded MP4/WebM muxer).</strong>
         </div>
       </div>
 
       {uploadedVideoUrl && videoBundle.params.videoSource === 'uploaded' && (
-        <div className="bg-[#0D1422] border border-slate-800 rounded-lg p-3.5 space-y-2">
-          <div className="text-xs font-semibold text-emerald-300">
+        <div className="bg-[#FFFFFF] border border-[#DCE3EB] rounded-xl p-4 space-y-2.5">
+          <div className="text-[16px] font-semibold text-[#15803D]">
             Original Uploaded Source Video ({uploadedVideoLabel})
           </div>
           <video
@@ -2276,7 +2292,7 @@ export const Investigator05: React.FC<Props> = ({
             controls
             playsInline
             muted
-            className="w-full max-h-[220px] rounded bg-black"
+            className="w-full max-h-[220px] rounded-lg bg-[#0F172A]"
           />
         </div>
       )}
@@ -2299,7 +2315,7 @@ export const Investigator05: React.FC<Props> = ({
             {
               id: 'vidBerA',
               label: videoBundle.labelA,
-              color: '#06B6D4',
+              color: '#175CD3',
               points: videoBundle.resA.frameMetrics.map((m) => ({
                 x: m.frameIndex,
                 y: m.empiricalBer,
@@ -2308,7 +2324,7 @@ export const Investigator05: React.FC<Props> = ({
             {
               id: 'vidBerB',
               label: videoBundle.labelB,
-              color: '#F59E0B',
+              color: '#B45309',
               points: videoBundle.resB.frameMetrics.map((m) => ({
                 x: m.frameIndex,
                 y: m.empiricalBer,
@@ -2325,7 +2341,7 @@ export const Investigator05: React.FC<Props> = ({
             {
               id: 'vidPsnrA',
               label: videoBundle.labelA,
-              color: '#06B6D4',
+              color: '#175CD3',
               points: videoBundle.resA.frameMetrics.map((m) => ({
                 x: m.frameIndex,
                 y: Number.isFinite(m.psnrDb) ? m.psnrDb : 65,
@@ -2334,7 +2350,7 @@ export const Investigator05: React.FC<Props> = ({
             {
               id: 'vidPsnrB',
               label: videoBundle.labelB,
-              color: '#F59E0B',
+              color: '#B45309',
               points: videoBundle.resB.frameMetrics.map((m) => ({
                 x: m.frameIndex,
                 y: Number.isFinite(m.psnrDb) ? m.psnrDb : 65,
@@ -2364,9 +2380,9 @@ export const Investigator05: React.FC<Props> = ({
 
   // --- Tab 4 Controls & Plots (Audio Transmission Lab) ---
   const audioApplicationControls = (
-    <div className="space-y-4 text-xs">
+    <div className="space-y-4 text-[16px]">
       <div className="space-y-1.5">
-        <label htmlFor="inv5-aud-source" className="block text-slate-300 font-medium">
+        <label htmlFor="inv5-aud-source" className="block text-[#172B4D] font-medium">
           Audio Signal Source (16-Bit PCM Payload)
         </label>
         <select
@@ -2378,7 +2394,7 @@ export const Investigator05: React.FC<Props> = ({
               audioSource: e.target.value as Inv5AudioParams['audioSource'],
             })
           }
-          className="w-full bg-[#080D18] border border-slate-700 rounded px-2.5 py-1.5 text-slate-100"
+          className="w-full bg-[#FFFFFF] border border-[#DCE3EB] rounded-lg px-3 py-2 text-[17px] text-[#172B4D]"
         >
           <option value="speech_formant">Synthetic Speech-Like Formant Signal</option>
           <option value="harmonic">Synthetic Musical Harmonic Chord (220 Hz)</option>
@@ -2398,12 +2414,12 @@ export const Investigator05: React.FC<Props> = ({
       />
 
       {audDraft.audioSource !== 'uploaded' && (
-        <div className="space-y-1">
+        <div className="space-y-1.5">
           <div className="flex justify-between">
-            <label htmlFor="inv5-aud-dur" className="text-slate-300">
+            <label htmlFor="inv5-aud-dur" className="text-[#172B4D] font-medium">
               Clip Duration (at 8 kHz)
             </label>
-            <span className="font-mono tabular-nums text-cyan-300">{audDraft.durationSec.toFixed(1)} s</span>
+            <span className="font-mono font-semibold tabular-nums text-[#175CD3]">{audDraft.durationSec.toFixed(1)} s</span>
           </div>
           <input
             id="inv5-aud-dur"
@@ -2421,32 +2437,32 @@ export const Investigator05: React.FC<Props> = ({
       )}
 
       {/* Condition A Audio Channel */}
-      <div className="pt-2 border-t border-slate-800 space-y-2.5">
-        <div className="text-[11px] font-semibold uppercase tracking-wider text-cyan-300">
+      <div className="pt-3 border-t border-[#DCE3EB] space-y-2.5">
+        <div className="text-[14px] font-semibold uppercase tracking-wider text-[#175CD3]">
           Condition A Channel Settings
         </div>
-        <div className="grid grid-cols-2 gap-1.5 bg-[#080D18] p-1 rounded-md border border-slate-800">
+        <div className="grid grid-cols-2 gap-1.5 bg-[#F5F7FA] p-1 rounded-lg border border-[#DCE3EB]">
           {(['bpsk', 'qpsk'] as const).map((m) => (
             <button
               key={m}
               type="button"
               onClick={() => audCtrl.updateDraft({ presetId: 'custom', modulationA: m })}
-              className={`py-1 rounded text-[11px] font-medium uppercase ${
+              className={`py-1.5 rounded-md text-[15px] font-semibold uppercase transition-colors ${
                 audDraft.modulationA === m
-                  ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/40'
-                  : 'text-slate-400 hover:text-slate-200'
+                  ? 'bg-[#175CD3] text-[#FFFFFF] shadow-xs'
+                  : 'text-[#52647A] hover:text-[#172B4D]'
               }`}
             >
               {m}
             </button>
           ))}
         </div>
-        <div className="space-y-1">
+        <div className="space-y-1.5">
           <div className="flex justify-between">
-            <label htmlFor="inv5-aud-snra" className="text-slate-300">
+            <label htmlFor="inv5-aud-snra" className="text-[#172B4D] font-medium">
               Cond A SNR (Eb/N0)
             </label>
-            <span className="font-mono tabular-nums text-cyan-300">{audDraft.snrA.toFixed(1)} dB</span>
+            <span className="font-mono font-semibold tabular-nums text-[#175CD3]">{audDraft.snrA.toFixed(1)} dB</span>
           </div>
           <input
             id="inv5-aud-snra"
@@ -2462,32 +2478,32 @@ export const Investigator05: React.FC<Props> = ({
       </div>
 
       {/* Condition B Audio Channel */}
-      <div className="pt-2 border-t border-slate-800 space-y-2.5">
-        <div className="text-[11px] font-semibold uppercase tracking-wider text-amber-300">
+      <div className="pt-3 border-t border-[#DCE3EB] space-y-2.5">
+        <div className="text-[14px] font-semibold uppercase tracking-wider text-[#B45309]">
           Condition B Channel Settings
         </div>
-        <div className="grid grid-cols-2 gap-1.5 bg-[#080D18] p-1 rounded-md border border-slate-800">
+        <div className="grid grid-cols-2 gap-1.5 bg-[#F5F7FA] p-1 rounded-lg border border-[#DCE3EB]">
           {(['bpsk', 'qpsk'] as const).map((m) => (
             <button
               key={m}
               type="button"
               onClick={() => audCtrl.updateDraft({ presetId: 'custom', modulationB: m })}
-              className={`py-1 rounded text-[11px] font-medium uppercase ${
+              className={`py-1.5 rounded-md text-[15px] font-semibold uppercase transition-colors ${
                 audDraft.modulationB === m
-                  ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40'
-                  : 'text-slate-400 hover:text-slate-200'
+                  ? 'bg-[#B45309] text-[#FFFFFF] shadow-xs'
+                  : 'text-[#52647A] hover:text-[#172B4D]'
               }`}
             >
               {m}
             </button>
           ))}
         </div>
-        <div className="space-y-1">
+        <div className="space-y-1.5">
           <div className="flex justify-between">
-            <label htmlFor="inv5-aud-snrb" className="text-slate-300">
+            <label htmlFor="inv5-aud-snrb" className="text-[#172B4D] font-medium">
               Cond B SNR (Eb/N0)
             </label>
-            <span className="font-mono tabular-nums text-amber-300">{audDraft.snrB.toFixed(1)} dB</span>
+            <span className="font-mono font-semibold tabular-nums text-[#B45309]">{audDraft.snrB.toFixed(1)} dB</span>
           </div>
           <input
             id="inv5-aud-snrb"
@@ -2500,9 +2516,9 @@ export const Investigator05: React.FC<Props> = ({
             className="w-full"
           />
         </div>
-        <div className="grid grid-cols-2 gap-2">
+        <div className="grid grid-cols-2 gap-2.5">
           <div>
-            <label htmlFor="inv5-aud-seeda" className="block text-[11px] text-slate-400 mb-0.5">
+            <label htmlFor="inv5-aud-seeda" className="block text-[15px] text-[#52647A] mb-1">
               Seed A
             </label>
             <input
@@ -2512,11 +2528,11 @@ export const Investigator05: React.FC<Props> = ({
               onChange={(e) =>
                 audCtrl.updateDraft({ presetId: 'custom', seedA: Number(e.target.value) || 1 })
               }
-              className="w-full bg-[#080D18] border border-slate-700 rounded px-2 py-1 font-mono text-slate-100"
+              className="w-full bg-[#FFFFFF] border border-[#DCE3EB] rounded-lg px-2.5 py-1.5 font-mono text-[16px] text-[#172B4D]"
             />
           </div>
           <div>
-            <label htmlFor="inv5-aud-seedb" className="block text-[11px] text-slate-400 mb-0.5">
+            <label htmlFor="inv5-aud-seedb" className="block text-[15px] text-[#52647A] mb-1">
               Seed B
             </label>
             <input
@@ -2526,14 +2542,14 @@ export const Investigator05: React.FC<Props> = ({
               onChange={(e) =>
                 audCtrl.updateDraft({ presetId: 'custom', seedB: Number(e.target.value) || 1 })
               }
-              className="w-full bg-[#080D18] border border-slate-700 rounded px-2 py-1 font-mono text-slate-100"
+              className="w-full bg-[#FFFFFF] border border-[#DCE3EB] rounded-lg px-2.5 py-1.5 font-mono text-[16px] text-[#172B4D]"
             />
           </div>
         </div>
       </div>
 
       {audWorkerError && (
-        <div role="alert" className="bg-rose-950/40 border border-rose-500/40 rounded px-3 py-2 text-xs text-rose-200">
+        <div role="alert" className="bg-[#FEF2F2] border border-[#FECACA] rounded-lg px-3.5 py-2.5 text-[15px] text-[#B42318]">
           {audWorkerError}
         </div>
       )}
@@ -2590,13 +2606,13 @@ export const Investigator05: React.FC<Props> = ({
 
   const audioApplicationPlots = (
     <div className="space-y-4">
-      <div className="bg-[#080D18] border border-slate-800 rounded-lg px-3.5 py-2.5 text-[11px] text-slate-300 flex flex-wrap items-center justify-between gap-2">
+      <div className="bg-[#F5F7FA] border border-[#DCE3EB] rounded-xl px-4 py-3 text-[15px] text-[#52647A] flex flex-wrap items-center justify-between gap-2 leading-relaxed">
         <span>
-          <strong className="text-slate-100">16-Bit PCM Audio Link:</strong>{' '}
+          <strong className="text-[#172B4D]">16-Bit PCM Audio Link:</strong>{' '}
           {audioBundle.resA.analyzedSamples.toLocaleString()} samples @ {audioBundle.resA.sampleRate} Hz (
           {audioBundle.resA.comm.totalBits.toLocaleString()} bits) → AWGN in Web Worker → Reconstructed WAV
         </span>
-        <span className="font-mono text-slate-400">
+        <span className="font-mono text-[14px] text-[#B45309] font-medium">
           MSB flips cause full-scale ±0.5/±1.0 pops
         </span>
       </div>
@@ -2611,14 +2627,14 @@ export const Investigator05: React.FC<Props> = ({
           {
             id: 'audTx',
             label: 'Original TX Audio',
-            color: '#10B981',
+            color: '#15803D',
             strokeWidth: 1.5,
             points: audioBundle.resA.txWaveformPts,
           },
           {
             id: 'audRxB',
             label: `Received ${audioBundle.labelB}`,
-            color: '#F59E0B',
+            color: '#B45309',
             points: audioBundle.resB.rxWaveformPts,
           },
         ]}

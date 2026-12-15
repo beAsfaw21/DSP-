@@ -807,19 +807,19 @@ export const Investigator01: React.FC<Props> = ({
   ];
 
   const theoreticalControls = (
-    <div className="space-y-4 text-xs">
-      <div className="space-y-1.5">
-        <label className="block text-slate-300 font-medium">Primary Distribution</label>
-        <div className="grid grid-cols-2 gap-1.5 bg-[#080D18] p-1 rounded-md border border-slate-800">
+    <div className="space-y-5 text-[16px]">
+      <div className="space-y-2">
+        <label className="block text-[16px] text-[#172B4D] font-semibold">Primary Distribution</label>
+        <div className="grid grid-cols-2 gap-1.5 bg-[#F5F7FA] p-1.5 rounded-lg border border-[#DCE3EB]">
           {(['gaussian', 'uniform'] as const).map((d) => (
             <button
               key={d}
               type="button"
               onClick={() => thCtrl.updateDraft({ thDist: d })}
-              className={`py-1.5 rounded text-xs font-medium capitalize transition-colors ${
+              className={`py-2 rounded-md text-[16px] font-semibold capitalize transition-colors ${
                 thDraft.thDist === d
-                  ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/40'
-                  : 'text-slate-400 hover:text-slate-200'
+                  ? 'bg-[#175CD3] text-[#FFFFFF] shadow-xs'
+                  : 'text-[#52647A] hover:text-[#172B4D] hover:bg-[#FFFFFF]'
               }`}
             >
               {d}
@@ -828,12 +828,14 @@ export const Investigator01: React.FC<Props> = ({
         </div>
       </div>
 
-      <div className="space-y-1">
-        <div className="flex justify-between">
-          <label htmlFor="inv1-mean" className="text-slate-300">
+      <div className="space-y-1.5">
+        <div className="flex justify-between items-baseline">
+          <label htmlFor="inv1-mean" className="text-[16px] font-medium text-[#172B4D]">
             Target Mean (mu)
           </label>
-          <span className="font-mono tabular-nums text-cyan-300">{thDraft.thMean.toFixed(2)}</span>
+          <span className="font-mono tabular-nums text-[16px] font-semibold text-[#175CD3]">
+            {thDraft.thMean.toFixed(2)}
+          </span>
         </div>
         <input
           id="inv1-mean"
@@ -847,12 +849,12 @@ export const Investigator01: React.FC<Props> = ({
         />
       </div>
 
-      <div className="space-y-1">
-        <div className="flex justify-between">
-          <label htmlFor="inv1-var" className="text-slate-300">
+      <div className="space-y-1.5">
+        <div className="flex justify-between items-baseline">
+          <label htmlFor="inv1-var" className="text-[16px] font-medium text-[#172B4D]">
             Target Variance (sigma^2)
           </label>
-          <span className="font-mono tabular-nums text-cyan-300">
+          <span className="font-mono tabular-nums text-[16px] font-semibold text-[#175CD3]">
             {thDraft.thVariance.toFixed(2)}
           </span>
         </div>
@@ -868,12 +870,14 @@ export const Investigator01: React.FC<Props> = ({
         />
       </div>
 
-      <div className="space-y-1">
-        <div className="flex justify-between">
-          <label htmlFor="inv1-len" className="text-slate-300">
+      <div className="space-y-1.5">
+        <div className="flex justify-between items-baseline">
+          <label htmlFor="inv1-len" className="text-[16px] font-medium text-[#172B4D]">
             Sample Length (N)
           </label>
-          <span className="font-mono tabular-nums text-cyan-300">{thDraft.thLength}</span>
+          <span className="font-mono tabular-nums text-[16px] font-semibold text-[#175CD3]">
+            {thDraft.thLength}
+          </span>
         </div>
         <input
           id="inv1-len"
@@ -888,8 +892,8 @@ export const Investigator01: React.FC<Props> = ({
       </div>
 
       <div className="grid grid-cols-2 gap-3 pt-1">
-        <div className="space-y-1">
-          <label htmlFor="inv1-seeda" className="block text-slate-300">
+        <div className="space-y-1.5">
+          <label htmlFor="inv1-seeda" className="block text-[16px] font-medium text-[#172B4D]">
             Seed A
           </label>
           <input
@@ -897,11 +901,11 @@ export const Investigator01: React.FC<Props> = ({
             type="number"
             value={thDraft.seedA}
             onChange={(e) => thCtrl.updateDraft({ seedA: Number(e.target.value) || 1 })}
-            className="w-full bg-[#080D18] border border-slate-700 rounded px-2.5 py-1.5 font-mono text-slate-100"
+            className="w-full bg-[#FFFFFF] border border-[#DCE3EB] rounded-lg px-3 py-2 text-[17px] font-mono text-[#172B4D]"
           />
         </div>
-        <div className="space-y-1">
-          <label htmlFor="inv1-seedb" className="block text-slate-300">
+        <div className="space-y-1.5">
+          <label htmlFor="inv1-seedb" className="block text-[16px] font-medium text-[#172B4D]">
             Seed B
           </label>
           <input
@@ -909,29 +913,29 @@ export const Investigator01: React.FC<Props> = ({
             type="number"
             value={thDraft.seedB}
             onChange={(e) => thCtrl.updateDraft({ seedB: Number(e.target.value) || 2 })}
-            className="w-full bg-[#080D18] border border-slate-700 rounded px-2.5 py-1.5 font-mono text-slate-100"
+            className="w-full bg-[#FFFFFF] border border-[#DCE3EB] rounded-lg px-3 py-2 text-[17px] font-mono text-[#172B4D]"
           />
         </div>
       </div>
 
-      <div className="pt-2 border-t border-slate-800 space-y-1 text-[11px] text-slate-400">
+      <div className="pt-3 border-t border-[#DCE3EB] space-y-1.5 text-[15px] text-[#52647A]">
         <div className="flex justify-between">
           <span>Seed A Mean / Var:</span>
-          <span className="font-mono tabular-nums text-slate-200">
+          <span className="font-mono tabular-nums font-semibold text-[#172B4D]">
             {theoreticalData.primaryStats.sampleMean.toFixed(3)} /{' '}
             {theoreticalData.primaryStats.unbiasedVariance.toFixed(3)}
           </span>
         </div>
         <div className="flex justify-between">
           <span>Seed B Mean / Var:</span>
-          <span className="font-mono tabular-nums text-slate-200">
+          <span className="font-mono tabular-nums font-semibold text-[#172B4D]">
             {theoreticalData.secondStats.sampleMean.toFixed(3)} /{' '}
             {theoreticalData.secondStats.unbiasedVariance.toFixed(3)}
           </span>
         </div>
         <div className="flex justify-between">
           <span>RMS(Seed A - Seed B):</span>
-          <span className="font-mono tabular-nums text-amber-300">
+          <span className="font-mono tabular-nums font-semibold text-[#B45309]">
             {theoreticalData.realizationRmsDiff.toFixed(3)}
           </span>
         </div>
@@ -952,7 +956,7 @@ export const Investigator01: React.FC<Props> = ({
   );
 
   const theoreticalPlots = (
-    <div className="space-y-4">
+    <div className="space-y-5">
       <LineSeriesPlot
         title={`Two Independent ${thExec.thDist === 'gaussian' ? 'Gaussian' : 'Uniform'} Realizations (Seed ${thExec.seedA} vs Seed ${thExec.seedB})`}
         xLabel="Sample Index n"
@@ -961,20 +965,20 @@ export const Investigator01: React.FC<Props> = ({
           {
             id: 'seedA',
             label: `Realization A (Seed ${thExec.seedA})`,
-            color: '#06B6D4',
+            color: '#175CD3',
             points: theoreticalData.primarySig.slice(0, 160).map((y, x) => ({ x, y })),
           },
           {
             id: 'seedB',
             label: `Realization B (Seed ${thExec.seedB})`,
-            color: '#F59E0B',
+            color: '#B45309',
             points: theoreticalData.r2Sig.slice(0, 160).map((y, x) => ({ x, y })),
           },
         ]}
         testId="inv1-theoretical-waveforms"
       />
 
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
         <HistogramPdfPlot
           title={`Primary (${thExec.thDist === 'gaussian' ? 'Gaussian' : 'Uniform'}) Density`}
           xLabel="Value x"
@@ -994,18 +998,18 @@ export const Investigator01: React.FC<Props> = ({
             ).sampleMean
           }
           theoreticalMean={thExec.thMean}
-          barColor="#F59E0B"
-          curveColor="#06B6D4"
+          barColor="#B45309"
+          curveColor="#175CD3"
         />
       </div>
     </div>
   );
 
   const medicalApplicationControls = (
-    <div className="space-y-4 text-xs">
-      <div className="space-y-1.5">
-        <span className="block text-slate-300 font-medium">Interactive Sensor Scenarios</span>
-        <div className="grid grid-cols-2 gap-1.5">
+    <div className="space-y-5 text-[16px]">
+      <div className="space-y-2">
+        <span className="block text-[16px] text-[#172B4D] font-semibold">Interactive Sensor Scenarios</span>
+        <div className="grid grid-cols-2 gap-2">
           {[
             {
               id: 'normal',
@@ -1032,7 +1036,7 @@ export const Investigator01: React.FC<Props> = ({
               key={preset.id}
               type="button"
               onClick={() => medCtrl.updateDraft(preset.patch)}
-              className="py-1.5 px-2 rounded text-xs font-medium bg-[#080D18] border border-slate-700/80 text-slate-200 hover:border-cyan-500/50 hover:text-cyan-200 transition-colors text-left"
+              className="py-2 px-3 rounded-lg text-[15px] font-medium bg-[#FFFFFF] border border-[#DCE3EB] text-[#172B4D] hover:border-[#175CD3] hover:text-[#175CD3] hover:bg-[#EFF6FF] transition-colors text-left shadow-xs"
             >
               {preset.label}
             </button>
@@ -1040,16 +1044,16 @@ export const Investigator01: React.FC<Props> = ({
         </div>
       </div>
 
-      <div className="space-y-1.5">
-        <label className="block text-slate-300 font-medium">Scenario Comparison Mode</label>
-        <div className="grid grid-cols-2 gap-1.5 bg-[#080D18] p-1 rounded-md border border-slate-800">
+      <div className="space-y-2">
+        <label className="block text-[16px] text-[#172B4D] font-semibold">Scenario Comparison Mode</label>
+        <div className="grid grid-cols-2 gap-1.5 bg-[#F5F7FA] p-1.5 rounded-lg border border-[#DCE3EB]">
           <button
             type="button"
             onClick={() => medCtrl.updateDraft({ medComparisonMode: 'dist' })}
-            className={`py-1.5 px-2 rounded text-xs font-medium transition-colors ${
+            className={`py-2 px-2.5 rounded-md text-[15px] font-semibold transition-colors ${
               medDraft.medComparisonMode === 'dist'
-                ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/40'
-                : 'text-slate-400 hover:text-slate-200'
+                ? 'bg-[#175CD3] text-[#FFFFFF] shadow-xs'
+                : 'text-[#52647A] hover:text-[#172B4D] hover:bg-[#FFFFFF]'
             }`}
           >
             Gaussian vs Uniform
@@ -1057,10 +1061,10 @@ export const Investigator01: React.FC<Props> = ({
           <button
             type="button"
             onClick={() => medCtrl.updateDraft({ medComparisonMode: 'realization' })}
-            className={`py-1.5 px-2 rounded text-xs font-medium transition-colors ${
+            className={`py-2 px-2.5 rounded-md text-[15px] font-semibold transition-colors ${
               medDraft.medComparisonMode === 'realization'
-                ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/40'
-                : 'text-slate-400 hover:text-slate-200'
+                ? 'bg-[#175CD3] text-[#FFFFFF] shadow-xs'
+                : 'text-[#52647A] hover:text-[#172B4D] hover:bg-[#FFFFFF]'
             }`}
           >
             Seed A vs Seed B
@@ -1068,8 +1072,8 @@ export const Investigator01: React.FC<Props> = ({
         </div>
       </div>
 
-      <div className="space-y-1">
-        <label htmlFor="med-dist-select" className="block text-slate-300">
+      <div className="space-y-1.5">
+        <label htmlFor="med-dist-select" className="block text-[16px] font-medium text-[#172B4D]">
           Condition A Noise Model
         </label>
         <select
@@ -1078,19 +1082,19 @@ export const Investigator01: React.FC<Props> = ({
           onChange={(e) =>
             medCtrl.updateDraft({ medDistA: e.target.value as NoiseDistribution })
           }
-          className="w-full bg-[#080D18] border border-slate-700 rounded px-2.5 py-1.5 text-slate-100"
+          className="w-full bg-[#FFFFFF] border border-[#DCE3EB] rounded-lg px-3 py-2 text-[17px] text-[#172B4D]"
         >
           <option value="gaussian">Gaussian Measurement Noise</option>
           <option value="uniform">Uniform Quantization-like Noise</option>
         </select>
       </div>
 
-      <div className="space-y-1">
-        <div className="flex justify-between">
-          <label htmlFor="med-std" className="text-slate-300">
+      <div className="space-y-1.5">
+        <div className="flex justify-between items-baseline">
+          <label htmlFor="med-std" className="text-[16px] font-medium text-[#172B4D]">
             Noise Intensity (sigma)
           </label>
-          <span className="font-mono tabular-nums text-cyan-300">
+          <span className="font-mono tabular-nums text-[16px] font-semibold text-[#175CD3]">
             {medDraft.medNoiseStd.toFixed(2)} mV
           </span>
         </div>
@@ -1106,12 +1110,12 @@ export const Investigator01: React.FC<Props> = ({
         />
       </div>
 
-      <div className="space-y-1">
-        <div className="flex justify-between">
-          <label htmlFor="med-offset" className="text-slate-300">
+      <div className="space-y-1.5">
+        <div className="flex justify-between items-baseline">
+          <label htmlFor="med-offset" className="text-[16px] font-medium text-[#172B4D]">
             Calibration DC Offset
           </label>
-          <span className="font-mono tabular-nums text-cyan-300">
+          <span className="font-mono tabular-nums text-[16px] font-semibold text-[#175CD3]">
             {medDraft.medOffset.toFixed(2)} mV
           </span>
         </div>
@@ -1127,12 +1131,14 @@ export const Investigator01: React.FC<Props> = ({
         />
       </div>
 
-      <div className="space-y-1">
-        <div className="flex justify-between">
-          <label htmlFor="med-samples" className="text-slate-300">
+      <div className="space-y-1.5">
+        <div className="flex justify-between items-baseline">
+          <label htmlFor="med-samples" className="text-[16px] font-medium text-[#172B4D]">
             Sample Count (N)
           </label>
-          <span className="font-mono tabular-nums text-cyan-300">{medDraft.medSamples}</span>
+          <span className="font-mono tabular-nums text-[16px] font-semibold text-[#175CD3]">
+            {medDraft.medSamples}
+          </span>
         </div>
         <input
           id="med-samples"
@@ -1146,9 +1152,9 @@ export const Investigator01: React.FC<Props> = ({
         />
       </div>
 
-      <div className="grid grid-cols-2 gap-2.5">
-        <div className="space-y-1">
-          <label htmlFor="med-seeda" className="block text-slate-300">
+      <div className="grid grid-cols-2 gap-3">
+        <div className="space-y-1.5">
+          <label htmlFor="med-seeda" className="block text-[16px] font-medium text-[#172B4D]">
             Seed A
           </label>
           <input
@@ -1156,11 +1162,11 @@ export const Investigator01: React.FC<Props> = ({
             type="number"
             value={medDraft.seedA}
             onChange={(e) => medCtrl.updateDraft({ seedA: Number(e.target.value) || 1 })}
-            className="w-full bg-[#080D18] border border-slate-700 rounded px-2.5 py-1.5 font-mono text-slate-100"
+            className="w-full bg-[#FFFFFF] border border-[#DCE3EB] rounded-lg px-3 py-2 text-[17px] font-mono text-[#172B4D]"
           />
         </div>
-        <div className="space-y-1">
-          <label htmlFor="med-seedb" className="block text-slate-300">
+        <div className="space-y-1.5">
+          <label htmlFor="med-seedb" className="block text-[16px] font-medium text-[#172B4D]">
             Seed B
           </label>
           <input
@@ -1168,17 +1174,17 @@ export const Investigator01: React.FC<Props> = ({
             type="number"
             value={medDraft.seedB}
             onChange={(e) => medCtrl.updateDraft({ seedB: Number(e.target.value) || 2 })}
-            className="w-full bg-[#080D18] border border-slate-700 rounded px-2.5 py-1.5 font-mono text-slate-100"
+            className="w-full bg-[#FFFFFF] border border-[#DCE3EB] rounded-lg px-3 py-2 text-[17px] font-mono text-[#172B4D]"
           />
         </div>
       </div>
 
-      <label className="flex items-center gap-2.5 pt-1 text-slate-200 cursor-pointer">
+      <label className="flex items-center gap-2.5 pt-1 text-[16px] text-[#172B4D] cursor-pointer">
         <input
           type="checkbox"
           checked={medDraft.medCorrelated}
           onChange={(e) => medCtrl.updateDraft({ medCorrelated: e.target.checked })}
-          className="rounded border-slate-600 bg-slate-900"
+          className="w-4 h-4 rounded border-[#DCE3EB]"
         />
         <span>Use temporally correlated AR(1) sensor noise (a = 0.78)</span>
       </label>
@@ -1198,7 +1204,7 @@ export const Investigator01: React.FC<Props> = ({
   );
 
   const medicalApplicationPlots = (
-    <div className="space-y-4">
+    <div className="space-y-5">
       <LineSeriesPlot
         title="Synthetic Sensor Reference vs. Noisy Measurements (Condition A & B)"
         xLabel="Time (s)"
@@ -1207,7 +1213,7 @@ export const Investigator01: React.FC<Props> = ({
           {
             id: 'ref',
             label: 'Clean Reference Signal',
-            color: '#10B981',
+            color: '#15803D',
             strokeWidth: 2,
             points: medicalData.condA.time.slice(0, 200).map((x, i) => ({
               x,
@@ -1217,7 +1223,7 @@ export const Investigator01: React.FC<Props> = ({
           {
             id: 'condA',
             label: medicalData.labelA,
-            color: '#06B6D4',
+            color: '#175CD3',
             points: medicalData.condA.time.slice(0, 200).map((x, i) => ({
               x,
               y: medicalData.condA.measured[i],
@@ -1226,7 +1232,7 @@ export const Investigator01: React.FC<Props> = ({
           {
             id: 'condB',
             label: medicalData.labelB,
-            color: '#F59E0B',
+            color: '#B45309',
             dashed: true,
             points: medicalData.condB.time.slice(0, 200).map((x, i) => ({
               x,
@@ -1237,7 +1243,7 @@ export const Investigator01: React.FC<Props> = ({
         testId="inv1-medical-waveform"
       />
 
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
         <HistogramPdfPlot
           title={`${medicalData.labelA} Noise Histogram`}
           xLabel="Noise Error (mV)"
@@ -1253,17 +1259,17 @@ export const Investigator01: React.FC<Props> = ({
           pdfCurve={medicalData.condB.histogram.pdfCurve}
           sampleMean={medicalData.condB.noiseStats.sampleMean}
           theoreticalMean={0}
-          barColor="#F59E0B"
-          curveColor="#06B6D4"
+          barColor="#B45309"
+          curveColor="#175CD3"
         />
       </div>
     </div>
   );
 
   const audioApplicationControls = (
-    <div className="space-y-4 text-xs">
+    <div className="space-y-5 text-[16px]">
       <div className="space-y-1.5">
-        <label htmlFor="audio-source-select" className="block text-slate-300 font-medium">
+        <label htmlFor="audio-source-select" className="block text-[16px] text-[#172B4D] font-semibold">
           Audio Signal Source
         </label>
         <select
@@ -1277,7 +1283,7 @@ export const Investigator01: React.FC<Props> = ({
                 : Math.round(DEFAULT_AUDIO_SAMPLE_RATE * audioDraft.audioDurationSec);
             audioCtrl.updateDraft({ audioSourceMode: val, audioSampleCount: nextSamples });
           }}
-          className="w-full bg-[#080D18] border border-slate-700 rounded px-2.5 py-1.5 text-slate-100"
+          className="w-full bg-[#FFFFFF] border border-[#DCE3EB] rounded-lg px-3 py-2 text-[17px] text-[#172B4D]"
         >
           <option value="harmonic">Built-in Harmonic Stack (Tunable f₀)</option>
           <option value="speech_formant">Built-in Speech-like Formant Vowel</option>
@@ -1290,13 +1296,13 @@ export const Investigator01: React.FC<Props> = ({
       </div>
 
       {audioDraft.audioSourceMode !== 'uploaded' && (
-        <div className="space-y-3">
-          <div className="space-y-1">
-            <div className="flex justify-between">
-              <label htmlFor="audio-duration" className="text-slate-300">
+        <div className="space-y-4">
+          <div className="space-y-1.5">
+            <div className="flex justify-between items-baseline">
+              <label htmlFor="audio-duration" className="text-[16px] font-medium text-[#172B4D]">
                 Synthetic Clip Duration (16 kHz)
               </label>
-              <span className="font-mono tabular-nums text-cyan-300">
+              <span className="font-mono tabular-nums text-[16px] font-semibold text-[#175CD3]">
                 {audioDraft.audioDurationSec.toFixed(1)} s
               </span>
             </div>
@@ -1319,14 +1325,14 @@ export const Investigator01: React.FC<Props> = ({
           </div>
 
           {audioDraft.audioSourceMode !== 'nonperiodic_noise' && (
-            <div className="space-y-1">
-              <div className="flex justify-between">
-                <label htmlFor="audio-freq-hz" className="text-slate-300">
+            <div className="space-y-1.5">
+              <div className="flex justify-between items-baseline">
+                <label htmlFor="audio-freq-hz" className="text-[16px] font-medium text-[#172B4D]">
                   {audioDraft.audioSourceMode === 'chirp'
                     ? 'Chirp Start Frequency (f_start)'
                     : 'Base / Pitch Frequency (f₀)'}
                 </label>
-                <span className="font-mono tabular-nums text-cyan-300">
+                <span className="font-mono tabular-nums text-[16px] font-semibold text-[#175CD3]">
                   {audioDraft.audioFundamentalHz} Hz
                 </span>
               </div>
@@ -1345,12 +1351,12 @@ export const Investigator01: React.FC<Props> = ({
             </div>
           )}
 
-          <div className="space-y-1">
-            <div className="flex justify-between">
-              <label htmlFor="audio-sig-amp" className="text-slate-300">
+          <div className="space-y-1.5">
+            <div className="flex justify-between items-baseline">
+              <label htmlFor="audio-sig-amp" className="text-[16px] font-medium text-[#172B4D]">
                 Clean Signal Amplitude (A_sig)
               </label>
-              <span className="font-mono tabular-nums text-cyan-300">
+              <span className="font-mono tabular-nums text-[16px] font-semibold text-[#175CD3]">
                 {audioDraft.audioSignalAmp.toFixed(2)} FS
               </span>
             </div>
@@ -1378,9 +1384,9 @@ export const Investigator01: React.FC<Props> = ({
         onFileSelected={handleAudioFileSelected}
       />
 
-      <div className="space-y-1.5">
-        <label className="block text-slate-300 font-medium">Scenario Comparison Mode</label>
-        <div className="grid grid-cols-3 gap-1 bg-[#080D18] p-1 rounded-md border border-slate-800">
+      <div className="space-y-2">
+        <label className="block text-[16px] text-[#172B4D] font-semibold">Scenario Comparison Mode</label>
+        <div className="grid grid-cols-3 gap-1.5 bg-[#F5F7FA] p-1.5 rounded-lg border border-[#DCE3EB]">
           {(
             [
               { id: 'dist', label: 'Gauss vs Unif' },
@@ -1392,10 +1398,10 @@ export const Investigator01: React.FC<Props> = ({
               key={mode.id}
               type="button"
               onClick={() => audioCtrl.updateDraft({ audioComparisonMode: mode.id })}
-              className={`py-1.5 px-1.5 rounded text-[11px] font-medium transition-colors whitespace-nowrap ${
+              className={`py-2 px-2 rounded-md text-[14px] font-semibold transition-colors whitespace-nowrap ${
                 audioDraft.audioComparisonMode === mode.id
-                  ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/40'
-                  : 'text-slate-400 hover:text-slate-200'
+                  ? 'bg-[#175CD3] text-[#FFFFFF] shadow-xs'
+                  : 'text-[#52647A] hover:text-[#172B4D] hover:bg-[#FFFFFF]'
               }`}
             >
               {mode.label}
@@ -1404,8 +1410,8 @@ export const Investigator01: React.FC<Props> = ({
         </div>
       </div>
 
-      <div className="space-y-1">
-        <label htmlFor="audio-noise-model" className="block text-slate-300">
+      <div className="space-y-1.5">
+        <label htmlFor="audio-noise-model" className="block text-[16px] font-medium text-[#172B4D]">
           Primary Noise Process
         </label>
         <select
@@ -1414,7 +1420,7 @@ export const Investigator01: React.FC<Props> = ({
           onChange={(e) =>
             audioCtrl.updateDraft({ audioNoiseChoice: e.target.value as AudioNoiseChoice })
           }
-          className="w-full bg-[#080D18] border border-slate-700 rounded px-2.5 py-1.5 text-slate-100"
+          className="w-full bg-[#FFFFFF] border border-[#DCE3EB] rounded-lg px-3 py-2 text-[17px] text-[#172B4D]"
         >
           <option value="gaussian">Gaussian Temporal Noise</option>
           <option value="uniform">Uniform Temporal Noise</option>
@@ -1424,12 +1430,12 @@ export const Investigator01: React.FC<Props> = ({
 
       {(audioDraft.audioNoiseChoice === 'correlated' ||
         audioDraft.audioComparisonMode === 'correlation') && (
-        <div className="space-y-1">
-          <div className="flex justify-between">
-            <label htmlFor="audio-ar-coef" className="text-slate-300">
+        <div className="space-y-1.5">
+          <div className="flex justify-between items-baseline">
+            <label htmlFor="audio-ar-coef" className="text-[16px] font-medium text-[#172B4D]">
               AR(1) Correlation Coefficient (a)
             </label>
-            <span className="font-mono tabular-nums text-cyan-300">
+            <span className="font-mono tabular-nums text-[16px] font-semibold text-[#175CD3]">
               {audioDraft.audioArCoef.toFixed(2)}
             </span>
           </div>
@@ -1446,12 +1452,12 @@ export const Investigator01: React.FC<Props> = ({
         </div>
       )}
 
-      <div className="space-y-1">
-        <div className="flex justify-between">
-          <label htmlFor="audio-noise-std" className="text-slate-300">
+      <div className="space-y-1.5">
+        <div className="flex justify-between items-baseline">
+          <label htmlFor="audio-noise-std" className="text-[16px] font-medium text-[#172B4D]">
             Noise Intensity (sigma)
           </label>
-          <span className="font-mono tabular-nums text-cyan-300">
+          <span className="font-mono tabular-nums text-[16px] font-semibold text-[#175CD3]">
             {audioDraft.audioNoiseStd.toFixed(2)} FS
           </span>
         </div>
@@ -1467,12 +1473,12 @@ export const Investigator01: React.FC<Props> = ({
         />
       </div>
 
-      <div className="space-y-1">
-        <div className="flex justify-between">
-          <label htmlFor="audio-noise-mean" className="text-slate-300">
+      <div className="space-y-1.5">
+        <div className="flex justify-between items-baseline">
+          <label htmlFor="audio-noise-mean" className="text-[16px] font-medium text-[#172B4D]">
             Noise Mean Bias (mu)
           </label>
-          <span className="font-mono tabular-nums text-cyan-300">
+          <span className="font-mono tabular-nums text-[16px] font-semibold text-[#175CD3]">
             {audioDraft.audioNoiseMean.toFixed(2)} FS
           </span>
         </div>
@@ -1488,12 +1494,12 @@ export const Investigator01: React.FC<Props> = ({
         />
       </div>
 
-      <div className="space-y-1">
-        <div className="flex justify-between">
-          <label htmlFor="audio-sample-count" className="text-slate-300">
+      <div className="space-y-1.5">
+        <div className="flex justify-between items-baseline">
+          <label htmlFor="audio-sample-count" className="text-[16px] font-medium text-[#172B4D]">
             Analysis Sample Count (N)
           </label>
-          <span className="font-mono tabular-nums text-cyan-300">
+          <span className="font-mono tabular-nums text-[16px] font-semibold text-[#175CD3]">
             {draftEffectiveSampleCount.toLocaleString()}
           </span>
         </div>
@@ -1509,9 +1515,9 @@ export const Investigator01: React.FC<Props> = ({
         />
       </div>
 
-      <div className="grid grid-cols-2 gap-2.5 pt-1">
-        <div className="space-y-1">
-          <label htmlFor="audio-seeda" className="block text-slate-300">
+      <div className="grid grid-cols-2 gap-3 pt-1">
+        <div className="space-y-1.5">
+          <label htmlFor="audio-seeda" className="block text-[16px] font-medium text-[#172B4D]">
             Seed A
           </label>
           <input
@@ -1519,11 +1525,11 @@ export const Investigator01: React.FC<Props> = ({
             type="number"
             value={audioDraft.seedA}
             onChange={(e) => audioCtrl.updateDraft({ seedA: Number(e.target.value) || 1 })}
-            className="w-full bg-[#080D18] border border-slate-700 rounded px-2.5 py-1.5 font-mono text-slate-100"
+            className="w-full bg-[#FFFFFF] border border-[#DCE3EB] rounded-lg px-3 py-2 text-[17px] font-mono text-[#172B4D]"
           />
         </div>
-        <div className="space-y-1">
-          <label htmlFor="audio-seedb" className="block text-slate-300">
+        <div className="space-y-1.5">
+          <label htmlFor="audio-seedb" className="block text-[16px] font-medium text-[#172B4D]">
             Seed B
           </label>
           <input
@@ -1531,7 +1537,7 @@ export const Investigator01: React.FC<Props> = ({
             type="number"
             value={audioDraft.seedB}
             onChange={(e) => audioCtrl.updateDraft({ seedB: Number(e.target.value) || 2 })}
-            className="w-full bg-[#080D18] border border-slate-700 rounded px-2.5 py-1.5 font-mono text-slate-100"
+            className="w-full bg-[#FFFFFF] border border-[#DCE3EB] rounded-lg px-3 py-2 text-[17px] font-mono text-[#172B4D]"
           />
         </div>
       </div>
@@ -1553,7 +1559,7 @@ export const Investigator01: React.FC<Props> = ({
       {audioWorkerError && (
         <div
           role="alert"
-          className="bg-rose-950/40 border border-rose-500/40 rounded px-3 py-2 text-xs text-rose-200"
+          className="bg-[#FEF2F2] border border-[#FECACA] rounded-lg px-4 py-3 text-[16px] font-medium text-[#B42318]"
         >
           {audioWorkerError}
         </div>
@@ -1562,21 +1568,21 @@ export const Investigator01: React.FC<Props> = ({
   );
 
   const audioApplicationPlots = (
-    <div className="space-y-4">
+    <div className="space-y-5">
       <AudioPlayerBar tracks={audioTracks} />
 
-      <div className="flex flex-wrap items-center justify-between gap-2 bg-[#080D18] border border-slate-800 rounded-lg px-3.5 py-2 text-xs">
-        <span className="text-slate-300 font-medium">
+      <div className="flex flex-wrap items-center justify-between gap-3 bg-[#F5F7FA] border border-[#DCE3EB] rounded-xl px-4 py-3 text-[16px]">
+        <span className="text-[#172B4D] font-semibold">
           Waveform Resolution ({audioWaveforms.cleanPts.length.toLocaleString()} plotted pts max 2,000)
         </span>
-        <div className="flex items-center gap-1.5">
+        <div className="flex items-center gap-2">
           <button
             type="button"
             onClick={() => setWaveformView('full')}
-            className={`px-2.5 py-1 rounded text-[11px] font-medium transition-colors ${
+            className={`px-3.5 py-2 rounded-lg text-[15px] font-semibold transition-colors ${
               waveformView === 'full'
-                ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/40'
-                : 'text-slate-400 hover:text-slate-200'
+                ? 'bg-[#175CD3] text-[#FFFFFF] shadow-xs'
+                : 'bg-[#FFFFFF] text-[#52647A] border border-[#DCE3EB] hover:text-[#172B4D]'
             }`}
           >
             Full Analyzed Clip ({audioBundle.condA.durationSec.toFixed(2)}s)
@@ -1584,10 +1590,10 @@ export const Investigator01: React.FC<Props> = ({
           <button
             type="button"
             onClick={() => setWaveformView('zoom')}
-            className={`px-2.5 py-1 rounded text-[11px] font-medium transition-colors ${
+            className={`px-3.5 py-2 rounded-lg text-[15px] font-semibold transition-colors ${
               waveformView === 'zoom'
-                ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/40'
-                : 'text-slate-400 hover:text-slate-200'
+                ? 'bg-[#175CD3] text-[#FFFFFF] shadow-xs'
+                : 'bg-[#FFFFFF] text-[#52647A] border border-[#DCE3EB] hover:text-[#172B4D]'
             }`}
           >
             Zoom First 30 ms
@@ -1599,12 +1605,12 @@ export const Investigator01: React.FC<Props> = ({
         title={`Original Clean Audio Waveform (${audioBundle.sourceLabel})`}
         xLabel="Time (s)"
         yLabel="Amplitude (FS)"
-        height={200}
+        height={210}
         series={[
           {
             id: 'clean',
             label: 'Original Signal',
-            color: '#10B981',
+            color: '#15803D',
             points: audioWaveforms.cleanPts,
           },
         ]}
@@ -1615,14 +1621,14 @@ export const Investigator01: React.FC<Props> = ({
         title="Noisy Audio Waveforms (Condition A vs. Condition B)"
         xLabel="Time (s)"
         yLabel="Amplitude (FS)"
-        height={230}
+        height={240}
         series={[
           ...(waveformView === 'zoom'
             ? [
                 {
                   id: 'ref-zoom',
                   label: 'Original',
-                  color: '#10B981',
+                  color: '#15803D',
                   strokeWidth: 2,
                   points: audioWaveforms.cleanPts,
                 },
@@ -1631,13 +1637,13 @@ export const Investigator01: React.FC<Props> = ({
           {
             id: 'audio-condA',
             label: `${audioBundle.labelA} (SNR ${formatSnrDb(audioBundle.condA.snrDb)} dB)`,
-            color: '#06B6D4',
+            color: '#175CD3',
             points: audioWaveforms.condAPts,
           },
           {
             id: 'audio-condB',
             label: `${audioBundle.labelB} (SNR ${formatSnrDb(audioBundle.condB.snrDb)} dB)`,
-            color: '#F59E0B',
+            color: '#B45309',
             dashed: waveformView === 'zoom',
             points: audioWaveforms.condBPts,
           },
@@ -1645,7 +1651,7 @@ export const Investigator01: React.FC<Props> = ({
         testId="inv1-audio-noisy-waveform"
       />
 
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
         <HistogramPdfPlot
           title={`${audioBundle.labelA} Noise Amplitude Distribution`}
           xLabel="Temporal Noise Amplitude (FS)"
@@ -1662,25 +1668,25 @@ export const Investigator01: React.FC<Props> = ({
           pdfCurve={audioBundle.condB.histogram.pdfCurve}
           sampleMean={audioBundle.condB.noiseStats.sampleMean}
           theoreticalMean={audioExec.audioNoiseMean}
-          barColor="#F59E0B"
-          curveColor="#06B6D4"
+          barColor="#B45309"
+          curveColor="#175CD3"
           testId="inv1-audio-hist-b"
         />
       </div>
 
-      <div className="space-y-2">
-        <div className="flex flex-wrap items-center justify-between gap-2 bg-[#080D18] border border-slate-800 rounded-lg px-3.5 py-2 text-xs">
-          <span className="text-slate-300 font-medium">
+      <div className="space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-3 bg-[#F5F7FA] border border-[#DCE3EB] rounded-xl px-4 py-3 text-[16px]">
+          <span className="text-[#172B4D] font-semibold">
             STFT Time-Frequency Spectrogram Comparison
           </span>
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-2">
             <button
               type="button"
               onClick={() => setSpecCompareTarget('condA')}
-              className={`px-2.5 py-1 rounded text-[11px] font-medium transition-colors ${
+              className={`px-3.5 py-2 rounded-lg text-[15px] font-semibold transition-colors ${
                 specCompareTarget === 'condA'
-                  ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/40'
-                  : 'text-slate-400 hover:text-slate-200'
+                  ? 'bg-[#175CD3] text-[#FFFFFF] shadow-xs'
+                  : 'bg-[#FFFFFF] text-[#52647A] border border-[#DCE3EB] hover:text-[#172B4D]'
               }`}
             >
               Compare {audioBundle.labelA}
@@ -1688,10 +1694,10 @@ export const Investigator01: React.FC<Props> = ({
             <button
               type="button"
               onClick={() => setSpecCompareTarget('condB')}
-              className={`px-2.5 py-1 rounded text-[11px] font-medium transition-colors ${
+              className={`px-3.5 py-2 rounded-lg text-[15px] font-semibold transition-colors ${
                 specCompareTarget === 'condB'
-                  ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40'
-                  : 'text-slate-400 hover:text-slate-200'
+                  ? 'bg-[#B45309] text-[#FFFFFF] shadow-xs'
+                  : 'bg-[#FFFFFF] text-[#52647A] border border-[#DCE3EB] hover:text-[#172B4D]'
               }`}
             >
               Compare {audioBundle.labelB}
@@ -1699,11 +1705,11 @@ export const Investigator01: React.FC<Props> = ({
           </div>
         </div>
 
-        <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
+        <div className="grid grid-cols-1 xl:grid-cols-2 gap-5">
           <SpectrogramCanvas
             title="Original Clean Audio Spectrogram"
             spectrogram={audioBundle.cleanSpectrogram}
-            height={200}
+            height={210}
             testId="inv1-audio-spec-clean"
           />
           <SpectrogramCanvas
@@ -1717,7 +1723,7 @@ export const Investigator01: React.FC<Props> = ({
                 ? audioBundle.condASpectrogram
                 : audioBundle.condBSpectrogram
             }
-            height={200}
+            height={210}
             testId="inv1-audio-spec-noisy"
           />
         </div>
@@ -1729,7 +1735,7 @@ export const Investigator01: React.FC<Props> = ({
     <div
       role="tablist"
       aria-label="Investigator 01 Real-World Engineering Applications"
-      className="flex flex-wrap items-center gap-2 bg-[#080D18] border border-slate-800 rounded-lg p-1.5"
+      className="flex flex-wrap items-center gap-2 bg-[#F5F7FA] border border-[#DCE3EB] rounded-xl p-2"
       onKeyDown={(e) => {
         const order: ApplicationMode[] = ['audio', 'medical'];
         const curIdx = order.indexOf(appMode);
@@ -1748,10 +1754,10 @@ export const Investigator01: React.FC<Props> = ({
         role="tab"
         aria-selected={appMode === 'audio'}
         onClick={() => setAppMode('audio')}
-        className={`px-3.5 py-2 rounded-md text-xs font-semibold transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-cyan-400 ${
+        className={`px-4 py-2.5 rounded-lg text-[16px] font-semibold transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-[#175CD3] ${
           appMode === 'audio'
-            ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/40'
-            : 'text-slate-400 hover:text-slate-200'
+            ? 'bg-[#175CD3] text-[#FFFFFF] shadow-xs'
+            : 'text-[#52647A] hover:text-[#172B4D] hover:bg-[#FFFFFF]'
         }`}
       >
         1. Generate Noise and Listen to It
@@ -1762,15 +1768,15 @@ export const Investigator01: React.FC<Props> = ({
         role="tab"
         aria-selected={appMode === 'medical'}
         onClick={() => setAppMode('medical')}
-        className={`px-3.5 py-2 rounded-md text-xs font-semibold transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-cyan-400 ${
+        className={`px-4 py-2.5 rounded-lg text-[16px] font-semibold transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-[#175CD3] ${
           appMode === 'medical'
-            ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/40'
-            : 'text-slate-400 hover:text-slate-200'
+            ? 'bg-[#175CD3] text-[#FFFFFF] shadow-xs'
+            : 'text-[#52647A] hover:text-[#172B4D] hover:bg-[#FFFFFF]'
         }`}
       >
         2. Electronic &amp; Sensor Disturbances
       </button>
-      <span className="ml-auto text-[11px] text-slate-400 px-2 hidden sm:inline">
+      <span className="ml-auto text-[15px] text-[#52647A] px-2 hidden xl:inline">
         {appMode === 'audio'
           ? 'Clean audio synthesis, adjustable random noise, playback & spectrogram'
           : 'Electronic noise & measurement disturbances (synthetic sensor model)'}

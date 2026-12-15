@@ -52,22 +52,22 @@ export const MediaUploadDropzone: React.FC<MediaUploadDropzoneProps> = ({
           setDragging(false);
           handleFiles(e.dataTransfer.files);
         }}
-        className={`border border-dashed rounded-lg px-4 py-3 flex items-center justify-between gap-3 cursor-pointer transition-colors focus-visible:outline-2 focus-visible:outline-cyan-400 ${
+        className={`border-2 border-dashed rounded-lg px-4 py-3.5 flex items-center justify-between gap-3 cursor-pointer transition-colors focus-visible:outline-2 focus-visible:outline-[#175CD3] ${
           dragging
-            ? 'border-cyan-400 bg-cyan-500/10'
-            : 'border-slate-700 bg-[#080D18] hover:border-slate-500'
+            ? 'border-[#175CD3] bg-[#EFF6FF]'
+            : 'border-[#DCE3EB] bg-[#FFFFFF] hover:border-[#175CD3]'
         }`}
       >
         <div className="flex items-center gap-3 min-w-0">
-          <Upload className="w-4 h-4 text-cyan-400 shrink-0" aria-hidden="true" />
+          <Upload className="w-5 h-5 text-[#175CD3] shrink-0" aria-hidden="true" />
           <div className="min-w-0">
-            <div className="text-xs font-medium text-slate-200 truncate">
+            <div className="text-[16px] font-semibold text-[#172B4D] truncate">
               {loading ? 'Decoding media...' : label}
             </div>
-            <div className="text-[11px] text-slate-400 truncate">{hint}</div>
+            <div className="text-[15px] text-[#52647A] truncate">{hint}</div>
           </div>
         </div>
-        <span className="px-2.5 py-1 text-[11px] font-medium text-cyan-300 border border-cyan-500/30 rounded whitespace-nowrap shrink-0">
+        <span className="px-3 py-1.5 text-[15px] font-semibold text-[#175CD3] bg-[#EFF6FF] border border-[#175CD3]/35 rounded-md whitespace-nowrap shrink-0">
           Choose File
         </span>
         <input
@@ -86,9 +86,9 @@ export const MediaUploadDropzone: React.FC<MediaUploadDropzoneProps> = ({
       {error && (
         <div
           role="alert"
-          className="flex items-start gap-2 bg-rose-950/40 border border-rose-500/40 rounded px-3 py-2 text-xs text-rose-200"
+          className="flex items-start gap-2 bg-[#FEF2F2] border border-[#B42318]/35 rounded-md px-3.5 py-2.5 text-[16px] text-[#B42318]"
         >
-          <AlertCircle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" aria-hidden="true" />
+          <AlertCircle className="w-5 h-5 text-[#B42318] shrink-0 mt-0.5" aria-hidden="true" />
           <span>{error}</span>
         </div>
       )}
@@ -96,7 +96,7 @@ export const MediaUploadDropzone: React.FC<MediaUploadDropzoneProps> = ({
       {notice && !error && (
         <div
           role="status"
-          className="bg-slate-900/80 border border-slate-700 rounded px-3 py-1.5 text-[11px] text-slate-300"
+          className="bg-[#F5F7FA] border border-[#DCE3EB] rounded-md px-3.5 py-2 text-[15px] text-[#52647A]"
         >
           {notice}
         </div>

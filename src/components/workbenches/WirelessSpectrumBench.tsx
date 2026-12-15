@@ -206,12 +206,12 @@ export const WirelessSpectrumBench: React.FC<WirelessSpectrumBenchProps> = ({
   return (
     <section
       aria-label="Interactive Spectral Analyzer and Method Workbench"
-      className="bg-[#0B1220] border border-slate-800 rounded-lg p-4 sm:p-5 space-y-4"
+      className="bg-[#FFFFFF] border border-[#DCE3EB] rounded-lg shadow-xs p-5 sm:p-6 space-y-5"
       data-testid="inv4-spectrum-workbench"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2 text-xs font-semibold text-sky-300">
-          <Radio className="w-4 h-4 shrink-0" aria-hidden="true" />
+        <div className="flex items-center gap-2 text-[20px] font-bold text-[#172B4D]">
+          <Radio className="w-5 h-5 text-[#175CD3] shrink-0" aria-hidden="true" />
           <span>
             E1. Interactive System Diagram:{' '}
             {mode === 'wireless'
@@ -221,13 +221,13 @@ export const WirelessSpectrumBench: React.FC<WirelessSpectrumBenchProps> = ({
                 : 'How Windowing & Averaging Reveal Audio Frequencies'}
           </span>
         </div>
-        <span className="text-xs font-mono tabular-nums text-slate-400">
+        <span className="text-[15px] font-mono tabular-nums text-[#52647A]">
           Peak {peakFreqHz.toFixed(1)} Hz ({peakPsdDb.toFixed(1)} dB/Hz) · Overlap {Math.round(overlapRatio * 100)}%
         </span>
       </div>
 
       {/* Clickable 5-stage receiver / analyzer signal chain */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5">
         {stages.map((st, idx) => {
           const active = activeStage === st.id;
           return (
@@ -235,21 +235,21 @@ export const WirelessSpectrumBench: React.FC<WirelessSpectrumBenchProps> = ({
               <button
                 type="button"
                 onClick={() => setActiveStage(st.id)}
-                className={`flex-1 min-w-0 text-left rounded-md border px-3 py-2 transition-colors ${
+                className={`flex-1 min-w-0 text-left rounded-md border px-3.5 py-2.5 transition-colors ${
                   active
-                    ? 'bg-sky-500/15 border-sky-400/70 text-slate-50'
-                    : 'bg-[#070B14] border-slate-800 text-slate-300 hover:border-slate-600'
+                    ? 'bg-[#EFF6FF] border-[#175CD3] text-[#172B4D]'
+                    : 'bg-[#F5F7FA] border-[#DCE3EB] text-[#172B4D] hover:border-[#175CD3]'
                 }`}
               >
-                <div className="text-[11px] font-mono text-sky-400">{st.num}</div>
-                <div className="text-xs font-semibold mt-0.5 truncate">{st.title}</div>
-                <div className="text-[11px] font-mono tabular-nums text-slate-400 mt-0.5 truncate">
+                <div className="text-[14px] font-mono font-semibold text-[#175CD3]">{st.num}</div>
+                <div className="text-[16px] font-semibold mt-0.5 truncate">{st.title}</div>
+                <div className="text-[14px] font-mono tabular-nums text-[#52647A] mt-0.5 truncate">
                   {st.detail}
                 </div>
               </button>
               {idx < stages.length - 1 && (
-                <div className="hidden lg:flex items-center text-slate-600 shrink-0">
-                  <ArrowRight className="w-3 h-3" aria-hidden="true" />
+                <div className="hidden lg:flex items-center text-[#52647A] shrink-0">
+                  <ArrowRight className="w-4 h-4" aria-hidden="true" />
                 </div>
               )}
             </div>
@@ -257,46 +257,46 @@ export const WirelessSpectrumBench: React.FC<WirelessSpectrumBenchProps> = ({
         })}
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
         {/* Left: Stage telemetry / Power budget */}
-        <div className="lg:col-span-5 lab-grid-surface border border-slate-800 rounded-md p-4 flex flex-col justify-between gap-3">
+        <div className="lg:col-span-5 lab-grid-surface border border-[#DCE3EB] rounded-md p-5 flex flex-col justify-between gap-4">
           {mode === 'wireless' || mode === 'sensor' ? (
             <>
-              <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                <span className="font-semibold text-slate-200">Where the Power Goes (Cond B)</span>
-                <span className="font-mono tabular-nums text-amber-300">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-[16px]">
+                <span className="font-semibold text-[#172B4D]">Where the Power Goes (Cond B)</span>
+                <span className="font-mono font-semibold tabular-nums text-[#B45309]">
                   SINR = {Number.isFinite(sinrDb) ? `${sinrDb.toFixed(2)} dB` : 'N/A'}
                 </span>
               </div>
 
-              <div className="space-y-1.5">
-                <div className="h-4 bg-slate-900 border border-slate-800 rounded overflow-hidden flex">
+              <div className="space-y-2">
+                <div className="h-4 bg-[#FFFFFF] border border-[#DCE3EB] rounded overflow-hidden flex">
                   <div
                     title={`Target Signal: ${desiredPct.toFixed(1)}%`}
-                    className="h-full bg-emerald-400/85"
+                    className="h-full bg-[#15803D]"
                     style={{ width: `${desiredPct}%` }}
                   />
                   <div
                     title={`Noise Floor: ${noisePct.toFixed(1)}%`}
-                    className="h-full bg-cyan-400/80"
+                    className="h-full bg-[#175CD3]"
                     style={{ width: `${noisePct}%` }}
                   />
                   <div
                     title={`Unwanted Tone: ${intPct.toFixed(1)}%`}
-                    className="h-full bg-amber-400/90"
+                    className="h-full bg-[#B45309]"
                     style={{ width: `${intPct}%` }}
                   />
                 </div>
-                <div className="flex flex-wrap gap-3 text-[11px] font-mono tabular-nums text-slate-300">
-                  <span className="text-emerald-300">Signal {desiredPct.toFixed(1)}%</span>
-                  <span className="text-cyan-300">Noise {noisePct.toFixed(1)}%</span>
-                  <span className="text-amber-300">
+                <div className="flex flex-wrap gap-3 text-[15px] font-mono font-medium tabular-nums">
+                  <span className="text-[#15803D]">Signal {desiredPct.toFixed(1)}%</span>
+                  <span className="text-[#175CD3]">Noise {noisePct.toFixed(1)}%</span>
+                  <span className="text-[#B45309]">
                     {mode === 'sensor' ? 'Unwanted Tone' : 'Jammer'} {intPct.toFixed(1)}%
                   </span>
                 </div>
               </div>
 
-              <div className="bg-[#070B14] border border-slate-800 rounded p-2.5 text-xs text-slate-300 leading-relaxed">
+              <div className="bg-[#FFFFFF] border border-[#DCE3EB] rounded p-3.5 text-[16px] text-[#52647A] leading-[1.6]">
                 {activeStage === 'source' &&
                   `${mode === 'sensor' ? 'The physical transducer signal puts' : 'Our useful target carrier puts'} ${desiredPower.toFixed(4)} V² into the measurement (SNR without interferer = ${Number.isFinite(snrDb) ? `${snrDb.toFixed(2)} dB` : 'N/A'}).`}
                 {activeStage === 'noise' &&
@@ -318,25 +318,25 @@ export const WirelessSpectrumBench: React.FC<WirelessSpectrumBenchProps> = ({
               </div>
             </>
           ) : (
-            <div className="space-y-3">
-              <div className="text-xs font-semibold text-slate-200">
+            <div className="space-y-3.5">
+              <div className="text-[17px] font-semibold text-[#172B4D]">
                 Brightness Center Shift ({condALabel} vs {condBLabel})
               </div>
-              <div className="grid grid-cols-2 gap-3 text-xs font-mono tabular-nums">
-                <div className="bg-[#070B14] border border-slate-800 rounded p-3">
-                  <div className="text-cyan-300 font-sans text-[11px]">Cond A Center</div>
-                  <div className="text-base font-bold text-slate-100 mt-0.5">
+              <div className="grid grid-cols-2 gap-3 text-[16px] font-mono tabular-nums">
+                <div className="bg-[#FFFFFF] border border-[#DCE3EB] rounded p-3.5">
+                  <div className="text-[#175CD3] font-sans font-semibold text-[15px]">Cond A Center</div>
+                  <div className="text-[20px] font-bold text-[#172B4D] mt-1">
                     {centroidA.toFixed(0)} Hz
                   </div>
                 </div>
-                <div className="bg-[#070B14] border border-slate-800 rounded p-3">
-                  <div className="text-amber-300 font-sans text-[11px]">Cond B Center</div>
-                  <div className="text-base font-bold text-slate-100 mt-0.5">
+                <div className="bg-[#FFFFFF] border border-[#DCE3EB] rounded p-3.5">
+                  <div className="text-[#B45309] font-sans font-semibold text-[15px]">Cond B Center</div>
+                  <div className="text-[20px] font-bold text-[#172B4D] mt-1">
                     {centroidB.toFixed(0)} Hz
                   </div>
                 </div>
               </div>
-              <p className="text-xs text-slate-300 leading-relaxed">
+              <p className="text-[16px] text-[#52647A] leading-[1.6]">
                 White hiss pushes the frequency center upward; smooth AR(1) rumble pulls it downward.
               </p>
             </div>
@@ -344,21 +344,21 @@ export const WirelessSpectrumBench: React.FC<WirelessSpectrumBenchProps> = ({
         </div>
 
         {/* Right: Live Method Comparison on Exact Active Signal */}
-        <div className="lg:col-span-7 bg-[#070B14] border border-slate-800 rounded-md p-4 flex flex-col justify-between gap-3">
+        <div className="lg:col-span-7 bg-[#F5F7FA] border border-[#DCE3EB] rounded-md p-5 flex flex-col justify-between gap-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-200">
-              <BarChart2 className="w-3.5 h-3.5 text-sky-400" aria-hidden="true" />
+            <span className="inline-flex items-center gap-2 text-[17px] font-semibold text-[#172B4D]">
+              <BarChart2 className="w-4 h-4 text-[#175CD3]" aria-hidden="true" />
               Live Method Check (Same Signal, Different Tools)
             </span>
 
-            <div className="inline-flex items-center gap-1 p-0.5 bg-[#0B1220] border border-slate-800 rounded">
+            <div className="inline-flex items-center gap-1 p-1 bg-[#FFFFFF] border border-[#DCE3EB] rounded">
               <button
                 type="button"
                 onClick={() => setMethodTab('periodogram')}
-                className={`px-2.5 py-1 text-[11px] font-medium rounded transition-colors ${
+                className={`px-3 py-1.5 text-[15px] font-medium rounded transition-colors ${
                   methodTab === 'periodogram'
-                    ? 'bg-sky-500/20 text-sky-200'
-                    : 'text-slate-400 hover:text-slate-200'
+                    ? 'bg-[#175CD3] text-[#FFFFFF]'
+                    : 'text-[#52647A] hover:text-[#172B4D]'
                 }`}
               >
                 Welch vs. Raw FFT
@@ -366,10 +366,10 @@ export const WirelessSpectrumBench: React.FC<WirelessSpectrumBenchProps> = ({
               <button
                 type="button"
                 onClick={() => setMethodTab('window')}
-                className={`px-2.5 py-1 text-[11px] font-medium rounded transition-colors ${
+                className={`px-3 py-1.5 text-[15px] font-medium rounded transition-colors ${
                   methodTab === 'window'
-                    ? 'bg-sky-500/20 text-sky-200'
-                    : 'text-slate-400 hover:text-slate-200'
+                    ? 'bg-[#175CD3] text-[#FFFFFF]'
+                    : 'text-[#52647A] hover:text-[#172B4D]'
                 }`}
               >
                 Hann vs. Rectangular
@@ -378,47 +378,47 @@ export const WirelessSpectrumBench: React.FC<WirelessSpectrumBenchProps> = ({
           </div>
 
           {methodTab === 'periodogram' ? (
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-              <div className="bg-[#0B1220] border border-cyan-500/35 rounded p-3 space-y-1">
-                <div className="text-cyan-300 font-semibold">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-[16px]">
+              <div className="bg-[#FFFFFF] border border-[#DCE3EB] rounded p-4 space-y-1.5">
+                <div className="text-[#175CD3] font-semibold">
                   Welch PSD (Averaged K = {spectralComparison.welchActive.numSegments})
                 </div>
-                <div className="font-mono tabular-nums text-slate-100">
+                <div className="font-mono tabular-nums text-[#172B4D] font-semibold">
                   Floor Wobble: {spectralComparison.welchFloorRippleStdDb.toFixed(2)} dB
                 </div>
-                <div className="font-mono tabular-nums text-slate-400">
+                <div className="font-mono tabular-nums text-[#52647A]">
                   Bin width <MathFormula tex={`\\Delta f = ${spectralComparison.welchActive.df.toFixed(2)}`} /> Hz
                 </div>
               </div>
-              <div className="bg-[#0B1220] border border-amber-500/35 rounded p-3 space-y-1">
-                <div className="text-amber-300 font-semibold">
+              <div className="bg-[#FFFFFF] border border-[#DCE3EB] rounded p-4 space-y-1.5">
+                <div className="text-[#B45309] font-semibold">
                   Raw Unaveraged FFT (K = 1)
                 </div>
-                <div className="font-mono tabular-nums text-slate-100">
+                <div className="font-mono tabular-nums text-[#172B4D] font-semibold">
                   Floor Wobble: {spectralComparison.periodogramFloorRippleStdDb.toFixed(2)} dB
                 </div>
-                <div className="font-mono tabular-nums text-slate-400">
+                <div className="font-mono tabular-nums text-[#52647A]">
                   Bin width <MathFormula tex={`\\Delta f = ${spectralComparison.singlePeriodogram.df.toFixed(2)}`} /> Hz
                 </div>
               </div>
             </div>
           ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-              <div className="bg-[#0B1220] border border-emerald-500/35 rounded p-3 space-y-1">
-                <div className="text-emerald-300 font-semibold">Hann Window (Smooth Edges)</div>
-                <div className="font-mono tabular-nums text-slate-100">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-[16px]">
+              <div className="bg-[#FFFFFF] border border-[#DCE3EB] rounded p-4 space-y-1.5">
+                <div className="text-[#15803D] font-semibold">Hann Window (Smooth Edges)</div>
+                <div className="font-mono tabular-nums text-[#172B4D] font-semibold">
                   Spillover Skirt: {spectralComparison.hannSidelobeFloorDb.toFixed(1)} dB/Hz
                 </div>
-                <div className="font-mono tabular-nums text-slate-400">
+                <div className="font-mono tabular-nums text-[#52647A]">
                   Width = {spectralComparison.welchHann.enbwHz.toFixed(2)} Hz
                 </div>
               </div>
-              <div className="bg-[#0B1220] border border-amber-500/35 rounded p-3 space-y-1">
-                <div className="text-amber-300 font-semibold">Rectangular Window (Sharp Cut)</div>
-                <div className="font-mono tabular-nums text-slate-100">
+              <div className="bg-[#FFFFFF] border border-[#DCE3EB] rounded p-4 space-y-1.5">
+                <div className="text-[#B45309] font-semibold">Rectangular Window (Sharp Cut)</div>
+                <div className="font-mono tabular-nums text-[#172B4D] font-semibold">
                   Spillover Skirt: {spectralComparison.rectSidelobeFloorDb.toFixed(1)} dB/Hz
                 </div>
-                <div className="font-mono tabular-nums text-slate-400">
+                <div className="font-mono tabular-nums text-[#52647A]">
                   Hann cuts spillover by {spectralComparison.sidelobeSuppressionGainDb >= 0 ? '+' : ''}
                   {spectralComparison.sidelobeSuppressionGainDb.toFixed(1)} dB
                 </div>
@@ -426,7 +426,7 @@ export const WirelessSpectrumBench: React.FC<WirelessSpectrumBenchProps> = ({
             </div>
           )}
 
-          <p className="text-xs text-slate-400 leading-relaxed">
+          <p className="text-[16px] text-[#52647A] leading-[1.6]">
             {methodTab === 'periodogram'
               ? 'One giant FFT (K = 1) gives very fine frequency steps but always leaves a jagged ~5.6 dB random floor. Welch averaging smooths that noise floor.'
               : 'A sharp rectangular cut has the thinnest peak, but leaks strong side skirts when a frequency falls between bins—covering up weaker nearby signals.'}

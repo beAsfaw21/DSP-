@@ -32,6 +32,33 @@ interface LineSeriesPlotProps {
   testId?: string;
 }
 
+/**
+ * Ensures any legacy pale/neon series hex colors render with WCAG-compliant contrast
+ * on a #FFFFFF white plot surface without altering underlying data.
+ */
+function calibrateLightColor(color: string): string {
+  const key = color.trim().toLowerCase();
+  const map: Record<string, string> = {
+    '#22d3ee': '#175CD3',
+    '#06b6d4': '#175CD3',
+    '#38bdf8': '#0284C7',
+    '#67e8f9': '#175CD3',
+    '#10b981': '#15803D',
+    '#34d399': '#15803D',
+    '#6ee7b7': '#15803D',
+    '#f59e0b': '#B45309',
+    '#fbbf24': '#B45309',
+    '#fcd34d': '#B45309',
+    '#f43f5e': '#B42318',
+    '#fb7185': '#B42318',
+    '#e2e8f0': '#172B4D',
+    '#f8fafc': '#172B4D',
+    '#94a3b8': '#52647A',
+    '#a78bfa': '#6D28D9',
+  };
+  return map[key] ?? color;
+}
+
 function formatAxisTick(val: number, isLog = false): string {
   if (isLog) {
     const exp = Math.round(val);
@@ -49,7 +76,7 @@ export const LineSeriesPlot: React.FC<LineSeriesPlotProps> = ({
   xLabel,
   yLabel,
   series,
-  height = 260,
+  height = 270,
   yDomain,
   logY = false,
   referenceHorizontal,
@@ -62,7 +89,7 @@ export const LineSeriesPlot: React.FC<LineSeriesPlotProps> = ({
   const [brushDrag, setBrushDrag] = useState<{ startFrac: number; curFrac: number } | null>(null);
 
   const width = 680;
-  const pad = { top: 18, right: 20, bottom: 42, left: 60 };
+  const pad = { top: 20, right: 20, bottom: 48, left: 66 };
   const plotW = width - pad.left - pad.right;
   const plotH = height - pad.top - pad.bottom;
 
@@ -149,7 +176,7 @@ export const LineSeriesPlot: React.FC<LineSeriesPlotProps> = ({
       const d = coords
         .map((c, idx) => `${idx === 0 ? 'M' : 'L'}${c.sx.toFixed(1)},${c.sy.toFixed(1)}`)
         .join(' ');
-      return { ...s, d, coords };
+      return { ...s, lightColor: calibrateLightColor(s.color), d, coords };
     });
 
     return { xMin: minX, xMax: maxX, yMin: minY, yMax: maxY, mappedSeries: mapped };
@@ -184,7 +211,7 @@ export const LineSeriesPlot: React.FC<LineSeriesPlotProps> = ({
       entries.push({
         id: s.id,
         label: s.label,
-        color: s.color,
+        color: s.lightColor,
         ...closest,
       });
     }
@@ -199,20 +226,20 @@ export const LineSeriesPlot: React.FC<LineSeriesPlotProps> = ({
   return (
     <div
       data-testid={testId}
-      className="bg-[#0D1422] border border-slate-800 rounded-lg p-3.5 flex flex-col gap-2"
+      className="bg-[#FFFFFF] border border-[#DCE3EB] rounded-xl p-4 sm:p-5 flex flex-col gap-3 shadow-xs"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h4 className="text-xs font-semibold text-slate-200 tracking-wide">{title}</h4>
+        <h4 className="text-[19px] font-semibold text-[#172B4D] leading-snug">{title}</h4>
         <div className="flex flex-wrap items-center gap-1.5">
           {!yDomain && (
             <button
               type="button"
               onClick={() => setAutoYVisible((v) => !v)}
               title="Toggle Y-axis scaling between visible range and full record"
-              className={`px-2 py-0.5 text-[10px] font-mono rounded border transition-colors ${
+              className={`px-2.5 py-1 text-[14px] font-mono font-medium rounded border transition-colors ${
                 autoYVisible
-                  ? 'border-cyan-500/40 text-cyan-300 bg-cyan-500/10'
-                  : 'border-slate-700 text-slate-400 hover:text-slate-200'
+                  ? 'border-[#175CD3]/40 text-[#175CD3] bg-[#EFF6FF]'
+                  : 'border-[#DCE3EB] text-[#52647A] hover:text-[#172B4D]'
               }`}
             >
               {autoYVisible ? 'Y: Fit' : 'Y: Full'}
@@ -226,9 +253,9 @@ export const LineSeriesPlot: React.FC<LineSeriesPlotProps> = ({
                 scaleDomainAroundCenter(fullXBounds[0], fullXBounds[1], activeXDomain[0], activeXDomain[1], 0.5),
               )
             }
-            className="p-1 text-slate-400 hover:text-cyan-300 border border-slate-800 rounded hover:border-slate-700"
+            className="p-1.5 text-[#52647A] hover:text-[#175CD3] border border-[#DCE3EB] bg-[#F5F7FA] rounded hover:border-[#175CD3]"
           >
-            <ZoomIn className="w-3.5 h-3.5" aria-hidden="true" />
+            <ZoomIn className="w-4 h-4" aria-hidden="true" />
           </button>
           <button
             type="button"
@@ -239,9 +266,9 @@ export const LineSeriesPlot: React.FC<LineSeriesPlotProps> = ({
                 scaleDomainAroundCenter(fullXBounds[0], fullXBounds[1], activeXDomain[0], activeXDomain[1], 2.0),
               )
             }
-            className="p-1 text-slate-400 hover:text-cyan-300 disabled:opacity-35 border border-slate-800 rounded hover:border-slate-700"
+            className="p-1.5 text-[#52647A] hover:text-[#175CD3] disabled:opacity-35 border border-[#DCE3EB] bg-[#F5F7FA] rounded hover:border-[#175CD3]"
           >
-            <ZoomOut className="w-3.5 h-3.5" aria-hidden="true" />
+            <ZoomOut className="w-4 h-4" aria-hidden="true" />
           </button>
           {isZoomed && (
             <>
@@ -253,9 +280,9 @@ export const LineSeriesPlot: React.FC<LineSeriesPlotProps> = ({
                     panDomain(fullXBounds[0], fullXBounds[1], activeXDomain[0], activeXDomain[1], -0.35),
                   )
                 }
-                className="p-1 text-slate-400 hover:text-cyan-300 border border-slate-800 rounded hover:border-slate-700"
+                className="p-1.5 text-[#52647A] hover:text-[#175CD3] border border-[#DCE3EB] bg-[#F5F7FA] rounded hover:border-[#175CD3]"
               >
-                <ChevronLeft className="w-3.5 h-3.5" aria-hidden="true" />
+                <ChevronLeft className="w-4 h-4" aria-hidden="true" />
               </button>
               <button
                 type="button"
@@ -265,17 +292,17 @@ export const LineSeriesPlot: React.FC<LineSeriesPlotProps> = ({
                     panDomain(fullXBounds[0], fullXBounds[1], activeXDomain[0], activeXDomain[1], 0.35),
                   )
                 }
-                className="p-1 text-slate-400 hover:text-cyan-300 border border-slate-800 rounded hover:border-slate-700"
+                className="p-1.5 text-[#52647A] hover:text-[#175CD3] border border-[#DCE3EB] bg-[#F5F7FA] rounded hover:border-[#175CD3]"
               >
-                <ChevronRight className="w-3.5 h-3.5" aria-hidden="true" />
+                <ChevronRight className="w-4 h-4" aria-hidden="true" />
               </button>
               <button
                 type="button"
                 aria-label={`Reset zoom ${title}`}
                 onClick={() => setZoomXDomain(null)}
-                className="inline-flex items-center gap-1 px-1.5 py-0.5 text-[10px] text-amber-300 border border-amber-500/40 rounded hover:border-amber-400"
+                className="inline-flex items-center gap-1 px-2.5 py-1 text-[14px] font-medium text-[#B45309] bg-[#FFFBEB] border border-[#B45309]/35 rounded hover:border-[#B45309]"
               >
-                <RotateCcw className="w-2.5 h-2.5" aria-hidden="true" />
+                <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
                 Reset
               </button>
             </>
@@ -284,7 +311,7 @@ export const LineSeriesPlot: React.FC<LineSeriesPlotProps> = ({
             type="button"
             aria-label={`Download ${title} CSV`}
             onClick={() => downloadCsv(slugifyFilename(title, 'csv'), buildSeriesCsv(xLabel, series))}
-            className="px-1.5 py-0.5 text-[10px] font-mono text-slate-400 hover:text-slate-100 border border-slate-800 rounded hover:border-slate-700"
+            className="px-2.5 py-1 text-[14px] font-mono font-medium text-[#52647A] hover:text-[#172B4D] border border-[#DCE3EB] bg-[#F5F7FA] rounded hover:border-[#175CD3]"
           >
             CSV
           </button>
@@ -292,31 +319,31 @@ export const LineSeriesPlot: React.FC<LineSeriesPlotProps> = ({
             type="button"
             aria-label={`Download ${title} PNG`}
             onClick={() => void downloadSvgAsPng(svgRef.current, slugifyFilename(title, 'png'))}
-            className="inline-flex items-center gap-1 px-1.5 py-0.5 text-[10px] font-mono text-slate-400 hover:text-slate-100 border border-slate-800 rounded hover:border-slate-700"
+            className="inline-flex items-center gap-1 px-2.5 py-1 text-[14px] font-mono font-medium text-[#52647A] hover:text-[#172B4D] border border-[#DCE3EB] bg-[#F5F7FA] rounded hover:border-[#175CD3]"
           >
-            <Download className="w-2.5 h-2.5" aria-hidden="true" />
+            <Download className="w-3.5 h-3.5" aria-hidden="true" />
             PNG
           </button>
         </div>
       </div>
 
       {/* Legend */}
-      <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400">
-        <div className="flex flex-wrap items-center gap-3">
-          {series.map((s) => (
-            <span key={s.id} className="inline-flex items-center gap-1.5 whitespace-nowrap">
+      <div className="flex flex-wrap items-center justify-between gap-2 text-[15px] text-[#52647A]">
+        <div className="flex flex-wrap items-center gap-4">
+          {mappedSeries.map((s) => (
+            <span key={s.id} className="inline-flex items-center gap-2 whitespace-nowrap font-medium text-[#172B4D]">
               <span
-                className="inline-block w-3 h-0.5"
+                className="inline-block w-4 h-0.5"
                 style={{
-                  backgroundColor: s.color,
-                  borderTop: s.dashed ? `2px dashed ${s.color}` : undefined,
+                  backgroundColor: s.lightColor,
+                  borderTop: s.dashed ? `2px dashed ${s.lightColor}` : undefined,
                 }}
               />
               <span>{s.label}</span>
             </span>
           ))}
         </div>
-        <span className="text-[10px] text-slate-500 hidden sm:inline">
+        <span className="text-[14px] text-[#52647A] hidden sm:inline">
           Drag region to zoom · double-click to reset
         </span>
       </div>
@@ -325,7 +352,7 @@ export const LineSeriesPlot: React.FC<LineSeriesPlotProps> = ({
         <svg
           ref={svgRef}
           viewBox={`0 0 ${width} ${height}`}
-          className="w-full h-auto block cursor-crosshair select-none"
+          className="w-full h-auto block cursor-crosshair select-none bg-[#FFFFFF]"
           role="img"
           aria-label={title}
           onDoubleClick={() => setZoomXDomain(null)}
@@ -376,14 +403,14 @@ export const LineSeriesPlot: React.FC<LineSeriesPlotProps> = ({
                   y1={yPos}
                   x2={width - pad.right}
                   y2={yPos}
-                  stroke="#1E293B"
+                  stroke="#E2E8F0"
                   strokeWidth={1}
                 />
                 <text
                   x={pad.left - 8}
-                  y={yPos + 3}
+                  y={yPos + 4}
                   textAnchor="end"
-                  className="fill-slate-400 text-[10px] font-mono tabular-nums"
+                  className="fill-slate-600 text-[12px] font-mono tabular-nums"
                 >
                   {formatAxisTick(val, logY)}
                 </text>
@@ -402,14 +429,14 @@ export const LineSeriesPlot: React.FC<LineSeriesPlotProps> = ({
                   y1={pad.top}
                   x2={xPos}
                   y2={pad.top + plotH}
-                  stroke="#1E293B"
+                  stroke="#E2E8F0"
                   strokeWidth={1}
                 />
                 <text
                   x={xPos}
-                  y={pad.top + plotH + 15}
+                  y={pad.top + plotH + 17}
                   textAnchor="middle"
-                  className="fill-slate-400 text-[10px] font-mono tabular-nums"
+                  className="fill-slate-600 text-[12px] font-mono tabular-nums"
                 >
                   {formatAxisTick(val)}
                 </text>
@@ -430,15 +457,15 @@ export const LineSeriesPlot: React.FC<LineSeriesPlotProps> = ({
                       y1={ry}
                       x2={width - pad.right}
                       y2={ry}
-                      stroke={referenceHorizontal.color ?? '#F43F5E'}
+                      stroke={calibrateLightColor(referenceHorizontal.color ?? '#B42318')}
                       strokeDasharray="4 4"
-                      strokeWidth={1.2}
+                      strokeWidth={1.5}
                     />
                     <text
                       x={width - pad.right - 4}
-                      y={ry - 4}
+                      y={ry - 5}
                       textAnchor="end"
-                      className="fill-rose-400 text-[10px] font-mono"
+                      className="fill-rose-700 text-[12px] font-mono font-semibold"
                     >
                       {referenceHorizontal.label}
                     </text>
@@ -455,10 +482,10 @@ export const LineSeriesPlot: React.FC<LineSeriesPlotProps> = ({
               y={pad.top}
               width={Math.abs(brushDrag.curFrac - brushDrag.startFrac) * plotW}
               height={plotH}
-              fill="#06B6D4"
-              fillOpacity={0.18}
-              stroke="#06B6D4"
-              strokeWidth={1}
+              fill="#175CD3"
+              fillOpacity={0.14}
+              stroke="#175CD3"
+              strokeWidth={1.2}
             />
           )}
 
@@ -467,9 +494,9 @@ export const LineSeriesPlot: React.FC<LineSeriesPlotProps> = ({
               key={s.id}
               d={s.d}
               fill="none"
-              stroke={s.color}
-              strokeWidth={s.strokeWidth ?? 1.75}
-              strokeDasharray={s.dashed ? '5 4' : undefined}
+              stroke={s.lightColor}
+              strokeWidth={s.strokeWidth ?? 2}
+              strokeDasharray={s.dashed ? '6 4' : undefined}
               strokeLinejoin="round"
             />
           ))}
@@ -481,19 +508,19 @@ export const LineSeriesPlot: React.FC<LineSeriesPlotProps> = ({
                 y1={pad.top}
                 x2={hoverReadouts[0].sx}
                 y2={pad.top + plotH}
-                stroke="#475569"
+                stroke="#64748B"
                 strokeDasharray="3 3"
-                strokeWidth={1}
+                strokeWidth={1.2}
               />
               {hoverReadouts.map((hr) => (
                 <circle
                   key={hr.id}
                   cx={hr.sx}
                   cy={hr.sy}
-                  r={3.5}
+                  r={4}
                   fill={hr.color}
-                  stroke="#070B14"
-                  strokeWidth={1}
+                  stroke="#FFFFFF"
+                  strokeWidth={1.5}
                 />
               ))}
             </g>
@@ -501,30 +528,30 @@ export const LineSeriesPlot: React.FC<LineSeriesPlotProps> = ({
 
           <text
             x={pad.left + plotW / 2}
-            y={height - 6}
+            y={height - 8}
             textAnchor="middle"
-            className="fill-slate-400 text-[11px]"
+            className="fill-slate-800 text-[13px] font-medium"
           >
             {xLabel}
           </text>
           <text
-            x={14}
+            x={16}
             y={pad.top + plotH / 2}
             textAnchor="middle"
-            transform={`rotate(-90 14 ${pad.top + plotH / 2})`}
-            className="fill-slate-400 text-[11px]"
+            transform={`rotate(-90 16 ${pad.top + plotH / 2})`}
+            className="fill-slate-800 text-[13px] font-medium"
           >
             {yLabel}
           </text>
         </svg>
 
         {hoverReadouts && (
-          <div className="mt-1.5 flex flex-wrap items-center justify-end gap-x-4 gap-y-1 text-[11px] font-mono tabular-nums text-slate-300 bg-[#080D18] border border-slate-800 rounded px-2.5 py-1">
-            <span className="text-slate-400">
-              {xLabel.split('(')[0].trim()}: <strong className="text-slate-100">{hoverReadouts[0].rawX.toFixed(3)}</strong>
+          <div className="mt-2 flex flex-wrap items-center justify-end gap-x-4 gap-y-1 text-[15px] font-mono tabular-nums text-[#172B4D] bg-[#F5F7FA] border border-[#DCE3EB] rounded-md px-3 py-1.5">
+            <span className="text-[#52647A]">
+              {xLabel.split('(')[0].trim()}: <strong className="text-[#172B4D]">{hoverReadouts[0].rawX.toFixed(3)}</strong>
             </span>
             {hoverReadouts.map((hr) => (
-              <span key={hr.id} style={{ color: hr.color }}>
+              <span key={hr.id} className="font-semibold" style={{ color: hr.color }}>
                 {hr.label.split('(')[0].trim()}: {Math.abs(hr.rawY) < 0.01 && hr.rawY !== 0 ? hr.rawY.toExponential(2) : hr.rawY.toFixed(4)}
               </span>
             ))}
@@ -555,17 +582,20 @@ export const HistogramPdfPlot: React.FC<HistogramPdfPlotProps> = ({
   pdfCurve,
   sampleMean,
   theoreticalMean,
-  height = 250,
-  barColor = '#06B6D4',
-  curveColor = '#F59E0B',
+  height = 260,
+  barColor = '#175CD3',
+  curveColor = '#B45309',
   testId,
 }) => {
   const svgRef = useRef<SVGSVGElement>(null);
   const [hoverBinIdx, setHoverBinIdx] = useState<number | null>(null);
   const width = 680;
-  const pad = { top: 18, right: 20, bottom: 40, left: 56 };
+  const pad = { top: 20, right: 20, bottom: 46, left: 62 };
   const plotW = width - pad.left - pad.right;
   const plotH = height - pad.top - pad.bottom;
+
+  const lightBarColor = calibrateLightColor(barColor);
+  const lightCurveColor = calibrateLightColor(curveColor);
 
   const { xMin, xMax, yMax } = useMemo(() => {
     if (bins.length === 0) return { xMin: -1, xMax: 1, yMax: 1 };
@@ -610,10 +640,10 @@ export const HistogramPdfPlot: React.FC<HistogramPdfPlotProps> = ({
   return (
     <div
       data-testid={testId}
-      className="bg-[#0D1422] border border-slate-800 rounded-lg p-3.5 flex flex-col gap-2"
+      className="bg-[#FFFFFF] border border-[#DCE3EB] rounded-xl p-4 sm:p-5 flex flex-col gap-3 shadow-xs"
     >
       <div className="flex items-start justify-between gap-2">
-        <h4 className="text-xs font-semibold text-slate-200 tracking-wide min-w-0 leading-snug">{title}</h4>
+        <h4 className="text-[19px] font-semibold text-[#172B4D] min-w-0 leading-snug">{title}</h4>
         <div className="flex items-center gap-1.5 shrink-0">
           <button
             type="button"
@@ -633,7 +663,7 @@ export const HistogramPdfPlot: React.FC<HistogramPdfPlotProps> = ({
                 ]),
               )
             }
-            className="px-1.5 py-0.5 text-[10px] font-mono text-slate-400 hover:text-slate-100 border border-slate-800 rounded hover:border-slate-700"
+            className="px-2.5 py-1 text-[14px] font-mono font-medium text-[#52647A] hover:text-[#172B4D] border border-[#DCE3EB] bg-[#F5F7FA] rounded hover:border-[#175CD3]"
           >
             CSV
           </button>
@@ -641,21 +671,21 @@ export const HistogramPdfPlot: React.FC<HistogramPdfPlotProps> = ({
             type="button"
             aria-label={`Download ${title} PNG`}
             onClick={() => void downloadSvgAsPng(svgRef.current, slugifyFilename(title, 'png'))}
-            className="inline-flex items-center gap-1 px-1.5 py-0.5 text-[10px] font-mono text-slate-400 hover:text-slate-100 border border-slate-800 rounded hover:border-slate-700"
+            className="inline-flex items-center gap-1 px-2.5 py-1 text-[14px] font-mono font-medium text-[#52647A] hover:text-[#172B4D] border border-[#DCE3EB] bg-[#F5F7FA] rounded hover:border-[#175CD3]"
           >
-            <Download className="w-2.5 h-2.5" aria-hidden="true" />
+            <Download className="w-3.5 h-3.5" aria-hidden="true" />
             PNG
           </button>
         </div>
       </div>
 
-      <div className="flex flex-wrap items-center gap-3 text-[11px] text-slate-400">
-        <span className="inline-flex items-center gap-1.5">
-          <span className="inline-block w-2.5 h-2.5 rounded-xs opacity-70" style={{ backgroundColor: barColor }} />
+      <div className="flex flex-wrap items-center gap-4 text-[15px] font-medium text-[#172B4D]">
+        <span className="inline-flex items-center gap-2">
+          <span className="inline-block w-3 h-3 rounded-xs opacity-80" style={{ backgroundColor: lightBarColor }} />
           <span>Normalized Histogram</span>
         </span>
-        <span className="inline-flex items-center gap-1.5">
-          <span className="inline-block w-3 h-0.5" style={{ backgroundColor: curveColor }} />
+        <span className="inline-flex items-center gap-2">
+          <span className="inline-block w-4 h-0.5" style={{ backgroundColor: lightCurveColor }} />
           <span>Analytical PDF</span>
         </span>
       </div>
@@ -663,7 +693,7 @@ export const HistogramPdfPlot: React.FC<HistogramPdfPlotProps> = ({
       <svg
         ref={svgRef}
         viewBox={`0 0 ${width} ${height}`}
-        className="w-full h-auto block cursor-crosshair"
+        className="w-full h-auto block cursor-crosshair bg-[#FFFFFF]"
         role="img"
         aria-label={title}
         onMouseLeave={() => setHoverBinIdx(null)}
@@ -673,8 +703,8 @@ export const HistogramPdfPlot: React.FC<HistogramPdfPlotProps> = ({
           const val = yMax * (1 - frac);
           return (
             <g key={frac}>
-              <line x1={pad.left} y1={yPos} x2={width - pad.right} y2={yPos} stroke="#1E293B" strokeWidth={1} />
-              <text x={pad.left - 8} y={yPos + 3} textAnchor="end" className="fill-slate-400 text-[10px] font-mono tabular-nums">
+              <line x1={pad.left} y1={yPos} x2={width - pad.right} y2={yPos} stroke="#E2E8F0" strokeWidth={1} />
+              <text x={pad.left - 8} y={yPos + 4} textAnchor="end" className="fill-slate-600 text-[12px] font-mono tabular-nums">
                 {yMax < 0.1 ? val.toFixed(3) : val.toFixed(2)}
               </text>
             </g>
@@ -694,51 +724,51 @@ export const HistogramPdfPlot: React.FC<HistogramPdfPlotProps> = ({
               y={y}
               width={Math.max(1, x1 - x0 - 1)}
               height={Math.max(0, barH)}
-              fill={barColor}
-              fillOpacity={isHovered ? 0.75 : 0.38}
-              stroke={isHovered ? '#F8FAFC' : barColor}
-              strokeOpacity={isHovered ? 1 : 0.65}
-              strokeWidth={isHovered ? 1.2 : 0.75}
+              fill={lightBarColor}
+              fillOpacity={isHovered ? 0.65 : 0.28}
+              stroke={isHovered ? '#172B4D' : lightBarColor}
+              strokeOpacity={isHovered ? 1 : 0.75}
+              strokeWidth={isHovered ? 1.5 : 0.9}
               onMouseEnter={() => setHoverBinIdx(i)}
             />
           );
         })}
 
-        <path d={curvePath} fill="none" stroke={curveColor} strokeWidth={2.2} pointerEvents="none" />
+        <path d={curvePath} fill="none" stroke={lightCurveColor} strokeWidth={2.5} pointerEvents="none" />
 
         {thMeanX >= pad.left && thMeanX <= width - pad.right && (
-          <line x1={thMeanX} y1={pad.top} x2={thMeanX} y2={pad.top + plotH} stroke="#10B981" strokeDasharray="4 3" strokeWidth={1.3} pointerEvents="none" />
+          <line x1={thMeanX} y1={pad.top} x2={thMeanX} y2={pad.top + plotH} stroke="#15803D" strokeDasharray="4 3" strokeWidth={1.6} pointerEvents="none" />
         )}
         {meanX >= pad.left && meanX <= width - pad.right && (
-          <line x1={meanX} y1={pad.top} x2={meanX} y2={pad.top + plotH} stroke="#E2E8F0" strokeDasharray="2 2" strokeWidth={1.3} pointerEvents="none" />
+          <line x1={meanX} y1={pad.top} x2={meanX} y2={pad.top + plotH} stroke="#172B4D" strokeDasharray="2 2" strokeWidth={1.6} pointerEvents="none" />
         )}
 
         {[0, 0.25, 0.5, 0.75, 1].map((frac) => {
           const xPos = pad.left + frac * plotW;
           const val = xMin + frac * spanX;
           return (
-            <text key={frac} x={xPos} y={pad.top + plotH + 15} textAnchor="middle" className="fill-slate-400 text-[10px] font-mono tabular-nums">
+            <text key={frac} x={xPos} y={pad.top + plotH + 17} textAnchor="middle" className="fill-slate-600 text-[12px] font-mono tabular-nums">
               {val.toFixed(2)}
             </text>
           );
         })}
 
-        <text x={pad.left + plotW / 2} y={height - 6} textAnchor="middle" className="fill-slate-400 text-[11px]">
+        <text x={pad.left + plotW / 2} y={height - 8} textAnchor="middle" className="fill-slate-800 text-[13px] font-medium">
           {xLabel}
         </text>
         <text
-          x={14}
+          x={16}
           y={pad.top + plotH / 2}
           textAnchor="middle"
-          transform={`rotate(-90 14 ${pad.top + plotH / 2})`}
-          className="fill-slate-400 text-[11px]"
+          transform={`rotate(-90 16 ${pad.top + plotH / 2})`}
+          className="fill-slate-800 text-[13px] font-medium"
         >
           Probability Density f(x)
         </text>
       </svg>
 
       {hoveredBin && (
-        <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono tabular-nums text-cyan-300 bg-[#080D18] border border-slate-800 rounded px-2.5 py-1">
+        <div className="flex flex-wrap items-center justify-between gap-2 text-[15px] font-mono tabular-nums text-[#175CD3] font-semibold bg-[#F5F7FA] border border-[#DCE3EB] rounded-md px-3 py-1.5">
           <span>Bin [{hoveredBin.x0.toFixed(2)}, {hoveredBin.x1.toFixed(2)})</span>
           <span>Count: {hoveredBin.count}</span>
           <span>f_hat={hoveredBin.density.toFixed(4)}</span>
@@ -783,7 +813,7 @@ export const AutocorrelationStemPlot: React.FC<AutocorrelationStemPlotProps> = (
   highlightLags = [],
   onSelectLag,
   hideTheoryCurve = false,
-  height = 250,
+  height = 260,
   testId,
 }) => {
   const svgRef = useRef<SVGSVGElement>(null);
@@ -799,7 +829,7 @@ export const AutocorrelationStemPlot: React.FC<AutocorrelationStemPlotProps> = (
   };
 
   const width = 680;
-  const pad = { top: 18, right: 20, bottom: 40, left: 58 };
+  const pad = { top: 20, right: 20, bottom: 46, left: 64 };
   const plotW = width - pad.left - pad.right;
   const plotH = height - pad.top - pad.bottom;
 
@@ -872,10 +902,10 @@ export const AutocorrelationStemPlot: React.FC<AutocorrelationStemPlotProps> = (
   return (
     <div
       data-testid={testId}
-      className="bg-[#0D1422] border border-slate-800 rounded-lg p-3.5 flex flex-col gap-2"
+      className="bg-[#FFFFFF] border border-[#DCE3EB] rounded-xl p-4 sm:p-5 flex flex-col gap-3 shadow-xs"
     >
       <div className="flex items-start justify-between gap-2">
-        <h4 className="text-xs font-semibold text-slate-200 tracking-wide min-w-0 leading-snug">
+        <h4 className="text-[19px] font-semibold text-[#172B4D] min-w-0 leading-snug">
           {title}
         </h4>
         <div className="flex items-center gap-1.5 shrink-0">
@@ -884,10 +914,10 @@ export const AutocorrelationStemPlot: React.FC<AutocorrelationStemPlotProps> = (
               type="button"
               onClick={() => setMode(isRawMode ? 'normalized' : 'raw')}
               aria-label={`Toggle ${title} normalization`}
-              className={`px-1.5 py-0.5 text-[10px] font-mono rounded border transition-colors ${
+              className={`px-2.5 py-1 text-[14px] font-mono font-medium rounded border transition-colors ${
                 isRawMode
-                  ? 'border-amber-500/40 text-amber-300 bg-amber-500/10'
-                  : 'border-cyan-500/40 text-cyan-300 bg-cyan-500/10'
+                  ? 'border-[#B45309]/40 text-[#B45309] bg-[#FFFBEB]'
+                  : 'border-[#175CD3]/40 text-[#175CD3] bg-[#EFF6FF]'
               }`}
             >
               {isRawMode ? 'Raw R[k]' : 'Norm rho[k]'}
@@ -897,18 +927,18 @@ export const AutocorrelationStemPlot: React.FC<AutocorrelationStemPlotProps> = (
             type="button"
             aria-label={`Zoom lag window ${title}`}
             onClick={() => setLagWindowMax(Math.max(10, Math.round(activeMaxLag * 0.6)))}
-            className="p-1 text-slate-400 hover:text-cyan-300 border border-slate-800 rounded hover:border-slate-700"
+            className="p-1.5 text-[#52647A] hover:text-[#175CD3] border border-[#DCE3EB] bg-[#F5F7FA] rounded hover:border-[#175CD3]"
           >
-            <ZoomIn className="w-3.5 h-3.5" aria-hidden="true" />
+            <ZoomIn className="w-4 h-4" aria-hidden="true" />
           </button>
           {lagWindowMax !== null && (
             <button
               type="button"
               aria-label={`Reset lag zoom ${title}`}
               onClick={() => setLagWindowMax(null)}
-              className="inline-flex items-center gap-1 px-1.5 py-0.5 text-[10px] text-amber-300 border border-amber-500/40 rounded"
+              className="inline-flex items-center gap-1 px-2.5 py-1 text-[14px] font-medium text-[#B45309] bg-[#FFFBEB] border border-[#B45309]/35 rounded"
             >
-              <RotateCcw className="w-2.5 h-2.5" aria-hidden="true" />
+              <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
               All Lags
             </button>
           )}
@@ -942,7 +972,7 @@ export const AutocorrelationStemPlot: React.FC<AutocorrelationStemPlotProps> = (
                 ]),
               )
             }
-            className="px-1.5 py-0.5 text-[10px] font-mono text-slate-400 hover:text-slate-100 border border-slate-800 rounded hover:border-slate-700"
+            className="px-2.5 py-1 text-[14px] font-mono font-medium text-[#52647A] hover:text-[#172B4D] border border-[#DCE3EB] bg-[#F5F7FA] rounded hover:border-[#175CD3]"
           >
             CSV
           </button>
@@ -950,31 +980,31 @@ export const AutocorrelationStemPlot: React.FC<AutocorrelationStemPlotProps> = (
             type="button"
             aria-label={`Download ${title} PNG`}
             onClick={() => void downloadSvgAsPng(svgRef.current, slugifyFilename(title, 'png'))}
-            className="inline-flex items-center gap-1 px-1.5 py-0.5 text-[10px] font-mono text-slate-400 hover:text-slate-100 border border-slate-800 rounded hover:border-slate-700"
+            className="inline-flex items-center gap-1 px-2.5 py-1 text-[14px] font-mono font-medium text-[#52647A] hover:text-[#172B4D] border border-[#DCE3EB] bg-[#F5F7FA] rounded hover:border-[#175CD3]"
           >
-            <Download className="w-2.5 h-2.5" aria-hidden="true" />
+            <Download className="w-3.5 h-3.5" aria-hidden="true" />
             PNG
           </button>
         </div>
       </div>
 
-      <div className="flex flex-wrap items-center gap-3 text-[11px] text-slate-400">
-        <span className="inline-flex items-center gap-1.5">
-          <span className="inline-block w-2 h-2 rounded-full bg-cyan-400" />
+      <div className="flex flex-wrap items-center gap-4 text-[15px] text-[#172B4D]">
+        <span className="inline-flex items-center gap-2 font-medium">
+          <span className="inline-block w-2.5 h-2.5 rounded-full bg-[#175CD3]" />
           <span>{isRawMode ? `Raw R_xx[k] (${rawUnitLabel})` : 'Normalized rho[k]'}</span>
         </span>
         {!hideTheoryCurve && (
-          <span className="inline-flex items-center gap-1.5">
-            <span className="inline-block w-3 h-0.5 bg-amber-400" />
+          <span className="inline-flex items-center gap-2 font-medium">
+            <span className="inline-block w-4 h-0.5 bg-[#B45309]" />
             <span>Theoretical a^|k|</span>
           </span>
         )}
-        <span className="inline-flex items-center gap-1.5">
-          <span className="inline-block w-3 h-0.5 border-t border-dashed border-rose-400" />
+        <span className="inline-flex items-center gap-2 font-medium">
+          <span className="inline-block w-4 h-0.5 border-t-2 border-dashed border-[#B42318]" />
           <span>95% White-Noise Bound</span>
         </span>
         {onSelectLag && (
-          <span className="ml-auto text-[10px] text-slate-500">
+          <span className="ml-auto text-[14px] text-[#52647A]">
             Click stem to inspect lag &amp; frequency
           </span>
         )}
@@ -983,7 +1013,7 @@ export const AutocorrelationStemPlot: React.FC<AutocorrelationStemPlotProps> = (
       <svg
         ref={svgRef}
         viewBox={`0 0 ${width} ${height}`}
-        className="w-full h-auto block cursor-crosshair"
+        className="w-full h-auto block cursor-crosshair bg-[#FFFFFF]"
         role="img"
         aria-label={title}
         onMouseMove={(e) => {
@@ -1021,14 +1051,14 @@ export const AutocorrelationStemPlot: React.FC<AutocorrelationStemPlotProps> = (
                 y1={y}
                 x2={width - pad.right}
                 y2={y}
-                stroke={Math.abs(val) < 1e-6 ? '#334155' : '#1E293B'}
-                strokeWidth={1}
+                stroke={Math.abs(val) < 1e-6 ? '#94A3B8' : '#E2E8F0'}
+                strokeWidth={Math.abs(val) < 1e-6 ? 1.3 : 1}
               />
               <text
                 x={pad.left - 8}
-                y={y + 3}
+                y={y + 4}
                 textAnchor="end"
-                className="fill-slate-400 text-[10px] font-mono tabular-nums"
+                className="fill-slate-600 text-[12px] font-mono tabular-nums"
               >
                 {isRawMode
                   ? Math.abs(val) < 0.01 && val !== 0
@@ -1046,9 +1076,9 @@ export const AutocorrelationStemPlot: React.FC<AutocorrelationStemPlotProps> = (
             y1={pad.top}
             x2={toX(0)}
             y2={pad.top + plotH}
-            stroke="#334155"
+            stroke="#94A3B8"
             strokeDasharray="2 3"
-            strokeWidth={1}
+            strokeWidth={1.2}
           />
         )}
 
@@ -1058,9 +1088,9 @@ export const AutocorrelationStemPlot: React.FC<AutocorrelationStemPlotProps> = (
             y1={posBoundY}
             x2={width - pad.right}
             y2={posBoundY}
-            stroke="#F43F5E"
+            stroke="#B42318"
             strokeDasharray="4 4"
-            strokeWidth={1.1}
+            strokeWidth={1.3}
           />
         )}
         {negBoundY >= pad.top && negBoundY <= pad.top + plotH && (
@@ -1069,14 +1099,14 @@ export const AutocorrelationStemPlot: React.FC<AutocorrelationStemPlotProps> = (
             y1={negBoundY}
             x2={width - pad.right}
             y2={negBoundY}
-            stroke="#F43F5E"
+            stroke="#B42318"
             strokeDasharray="4 4"
-            strokeWidth={1.1}
+            strokeWidth={1.3}
           />
         )}
 
         {theoryPath && (
-          <path d={theoryPath} fill="none" stroke="#F59E0B" strokeWidth={1.7} strokeDasharray="5 3" />
+          <path d={theoryPath} fill="none" stroke="#B45309" strokeWidth={2} strokeDasharray="5 3" />
         )}
 
         {visibleIndices.map((idx) => {
@@ -1087,12 +1117,12 @@ export const AutocorrelationStemPlot: React.FC<AutocorrelationStemPlotProps> = (
           const isSelected = selectedLag !== null && lag === selectedLag;
           const isPeak = highlightSet.has(lag);
           const stroke = isHov
-            ? '#F8FAFC'
+            ? '#172B4D'
             : isSelected
-              ? '#10B981'
+              ? '#15803D'
               : isPeak
-                ? '#F59E0B'
-                : '#06B6D4';
+                ? '#B45309'
+                : '#175CD3';
           return (
             <g key={lag}>
               <line
@@ -1101,14 +1131,14 @@ export const AutocorrelationStemPlot: React.FC<AutocorrelationStemPlotProps> = (
                 x2={sx}
                 y2={sy}
                 stroke={stroke}
-                strokeWidth={isHov || isSelected ? 2.2 : isPeak ? 1.8 : denseMode ? 1.0 : 1.4}
-                strokeOpacity={isHov || isSelected || isPeak ? 1 : denseMode ? 0.65 : 0.85}
+                strokeWidth={isHov || isSelected ? 2.4 : isPeak ? 2 : denseMode ? 1.1 : 1.6}
+                strokeOpacity={isHov || isSelected || isPeak ? 1 : denseMode ? 0.72 : 0.9}
               />
               {(!denseMode || isHov || isSelected || isPeak) && (
                 <circle
                   cx={sx}
                   cy={sy}
-                  r={isHov || isSelected ? 4.2 : isPeak ? 3.5 : 2.4}
+                  r={isHov || isSelected ? 4.5 : isPeak ? 3.8 : 2.6}
                   fill={stroke}
                 />
               )}
@@ -1122,9 +1152,9 @@ export const AutocorrelationStemPlot: React.FC<AutocorrelationStemPlotProps> = (
             <text
               key={idx}
               x={xPos}
-              y={pad.top + plotH + 15}
+              y={pad.top + plotH + 17}
               textAnchor="middle"
-              className="fill-slate-400 text-[10px] font-mono tabular-nums"
+              className="fill-slate-600 text-[12px] font-mono tabular-nums"
             >
               {lagVal}
             </text>
@@ -1133,42 +1163,42 @@ export const AutocorrelationStemPlot: React.FC<AutocorrelationStemPlotProps> = (
 
         <text
           x={pad.left + plotW / 2}
-          y={height - 6}
+          y={height - 8}
           textAnchor="middle"
-          className="fill-slate-400 text-[11px]"
+          className="fill-slate-800 text-[13px] font-medium"
         >
           {sampleRate ? `Lag k (samples · fs = ${sampleRate} Hz)` : 'Lag k (samples)'}
         </text>
         <text
-          x={14}
+          x={16}
           y={pad.top + plotH / 2}
           textAnchor="middle"
-          transform={`rotate(-90 14 ${pad.top + plotH / 2})`}
-          className="fill-slate-400 text-[11px]"
+          transform={`rotate(-90 16 ${pad.top + plotH / 2})`}
+          className="fill-slate-800 text-[13px] font-medium"
         >
           {isRawMode ? `Raw ACF (${rawUnitLabel})` : 'Normalized ACF rho[k]'}
         </text>
       </svg>
 
       {inspectedIdx >= 0 && lags[inspectedIdx] !== undefined && (
-        <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono tabular-nums text-cyan-300 bg-[#080D18] border border-slate-800 rounded px-2.5 py-1">
+        <div className="flex flex-wrap items-center justify-between gap-2 text-[15px] font-mono tabular-nums text-[#175CD3] font-semibold bg-[#F5F7FA] border border-[#DCE3EB] rounded-md px-3 py-1.5">
           <span>Lag k = {lags[inspectedIdx]}</span>
           {sampleRate && (
             <span>tau = {((lags[inspectedIdx] / sampleRate) * 1000).toFixed(2)} ms</span>
           )}
           {sampleRate && Math.abs(lags[inspectedIdx]) > 0 && (
-            <span className="text-emerald-300">
+            <span className="text-[#15803D]">
               f = {(sampleRate / Math.abs(lags[inspectedIdx])).toFixed(1)} Hz
             </span>
           )}
           <span>rho[k] = {normalized[inspectedIdx].toFixed(4)}</span>
           {raw && <span>R[k] = {raw[inspectedIdx].toFixed(5)}</span>}
           {!hideTheoryCurve && (
-            <span className="text-amber-300">
+            <span className="text-[#B45309]">
               a^|k| = {theoreticalNormalized[inspectedIdx].toFixed(4)}
             </span>
           )}
-          <span className="text-rose-300">95% = +/-{confidenceBound95.toFixed(4)}</span>
+          <span className="text-[#B42318]">95% = +/-{confidenceBound95.toFixed(4)}</span>
         </div>
       )}
     </div>
@@ -1187,7 +1217,7 @@ export const ConstellationPlot: React.FC<ConstellationPlotProps> = ({
   title,
   points,
   modulation,
-  height = 260,
+  height = 270,
   testId,
 }) => {
   const svgRef = useRef<SVGSVGElement>(null);
@@ -1195,7 +1225,7 @@ export const ConstellationPlot: React.FC<ConstellationPlotProps> = ({
   const [hoverPt, setHoverPt] = useState<ConstellationPoint | null>(null);
 
   const width = 360;
-  const pad = 34;
+  const pad = 38;
   const size = Math.min(width, height) - pad * 2;
   const cx = width / 2;
   const cy = height / 2;
@@ -1217,39 +1247,39 @@ export const ConstellationPlot: React.FC<ConstellationPlotProps> = ({
   return (
     <div
       data-testid={testId}
-      className="bg-[#0D1422] border border-slate-800 rounded-lg p-3.5 flex flex-col gap-2"
+      className="bg-[#FFFFFF] border border-[#DCE3EB] rounded-xl p-4 sm:p-5 flex flex-col gap-3 shadow-xs"
     >
       <div className="flex items-start justify-between gap-2">
-        <h4 className="text-xs font-semibold text-slate-200 tracking-wide min-w-0 leading-snug">{title}</h4>
+        <h4 className="text-[19px] font-semibold text-[#172B4D] min-w-0 leading-snug">{title}</h4>
         <div className="flex items-center gap-1.5 shrink-0">
           <button
             type="button"
             onClick={() => setRangeLimit((r) => (r === 2.4 ? 1.6 : 2.4))}
             aria-label={`Toggle range ${title}`}
-            className="inline-flex items-center gap-1 px-1.5 py-0.5 text-[10px] font-mono text-slate-300 border border-slate-800 rounded hover:border-slate-700"
+            className="inline-flex items-center gap-1 px-2.5 py-1 text-[14px] font-mono font-medium text-[#172B4D] border border-[#DCE3EB] bg-[#F5F7FA] rounded hover:border-[#175CD3]"
           >
-            <Maximize2 className="w-2.5 h-2.5" aria-hidden="true" />
+            <Maximize2 className="w-3.5 h-3.5" aria-hidden="true" />
             +/-{rangeLimit.toFixed(1)}
           </button>
           <button
             type="button"
             aria-label={`Download ${title} PNG`}
             onClick={() => void downloadSvgAsPng(svgRef.current, slugifyFilename(title, 'png'))}
-            className="inline-flex items-center gap-1 px-1.5 py-0.5 text-[10px] font-mono text-slate-400 hover:text-slate-100 border border-slate-800 rounded hover:border-slate-700"
+            className="inline-flex items-center gap-1 px-2.5 py-1 text-[14px] font-mono font-medium text-[#52647A] hover:text-[#172B4D] border border-[#DCE3EB] bg-[#F5F7FA] rounded hover:border-[#175CD3]"
           >
-            <Download className="w-2.5 h-2.5" aria-hidden="true" />
+            <Download className="w-3.5 h-3.5" aria-hidden="true" />
             PNG
           </button>
         </div>
       </div>
 
-      <div className="flex items-center gap-3 text-[11px] text-slate-400">
-        <span className="inline-flex items-center gap-1">
-          <span className="inline-block w-2 h-2 rounded-full bg-cyan-400" />
+      <div className="flex items-center gap-4 text-[15px] font-medium text-[#172B4D]">
+        <span className="inline-flex items-center gap-1.5">
+          <span className="inline-block w-2.5 h-2.5 rounded-full bg-[#175CD3]" />
           <span>Correct</span>
         </span>
-        <span className="inline-flex items-center gap-1">
-          <span className="inline-block text-rose-400 font-bold leading-none">×</span>
+        <span className="inline-flex items-center gap-1.5">
+          <span className="inline-block text-[#B42318] font-bold text-[18px] leading-none">×</span>
           <span>Bit Error</span>
         </span>
       </div>
@@ -1257,7 +1287,7 @@ export const ConstellationPlot: React.FC<ConstellationPlotProps> = ({
       <svg
         ref={svgRef}
         viewBox={`0 0 ${width} ${height}`}
-        className="w-full h-auto block cursor-crosshair"
+        className="w-full h-auto block cursor-crosshair bg-[#FFFFFF]"
         role="img"
         aria-label={title}
         onMouseMove={(e) => {
@@ -1279,12 +1309,12 @@ export const ConstellationPlot: React.FC<ConstellationPlotProps> = ({
         }}
         onMouseLeave={() => setHoverPt(null)}
       >
-        <line x1={cx} y1={pad - 8} x2={cx} y2={height - pad + 8} stroke="#334155" strokeDasharray="4 4" strokeWidth={1.2} />
+        <line x1={cx} y1={pad - 8} x2={cx} y2={height - pad + 8} stroke="#94A3B8" strokeDasharray="4 4" strokeWidth={1.3} />
         {modulation === 'qpsk' && (
-          <line x1={pad} y1={cy} x2={width - pad} y2={cy} stroke="#334155" strokeDasharray="4 4" strokeWidth={1.2} />
+          <line x1={pad} y1={cy} x2={width - pad} y2={cy} stroke="#94A3B8" strokeDasharray="4 4" strokeWidth={1.3} />
         )}
         {modulation === 'bpsk' && (
-          <line x1={pad} y1={cy} x2={width - pad} y2={cy} stroke="#1E293B" strokeWidth={1} />
+          <line x1={pad} y1={cy} x2={width - pad} y2={cy} stroke="#CBD5E1" strokeWidth={1.1} />
         )}
 
         {points.map((pt, idx) => {
@@ -1296,15 +1326,15 @@ export const ConstellationPlot: React.FC<ConstellationPlotProps> = ({
               <text
                 key={idx}
                 x={sx}
-                y={sy + 3}
+                y={sy + 4}
                 textAnchor="middle"
-                className="fill-rose-400 text-[10px] font-bold"
+                className="fill-rose-700 text-[12px] font-bold"
               >
                 ×
               </text>
             );
           }
-          return <circle key={idx} cx={sx} cy={sy} r={2.2} fill="#06B6D4" fillOpacity={0.72} />;
+          return <circle key={idx} cx={sx} cy={sy} r={2.4} fill="#175CD3" fillOpacity={0.78} />;
         })}
 
         {ideals.map((id) => {
@@ -1312,34 +1342,34 @@ export const ConstellationPlot: React.FC<ConstellationPlotProps> = ({
           const sy = cy - id.q * scale;
           return (
             <g key={id.label}>
-              <circle cx={sx} cy={sy} r={6} fill="none" stroke="#F59E0B" strokeWidth={1.6} />
-              <text x={sx} y={sy - 9} textAnchor="middle" className="fill-amber-300 text-[10px] font-mono font-semibold">
+              <circle cx={sx} cy={sy} r={7} fill="none" stroke="#B45309" strokeWidth={2} />
+              <text x={sx} y={sy - 11} textAnchor="middle" className="fill-amber-700 text-[12px] font-mono font-bold">
                 {id.label}
               </text>
             </g>
           );
         })}
 
-        <text x={cx} y={height - 6} textAnchor="middle" className="fill-slate-400 text-[11px]">
+        <text x={cx} y={height - 8} textAnchor="middle" className="fill-slate-800 text-[13px] font-medium">
           In-Phase (I)
         </text>
         <text
-          x={14}
+          x={16}
           y={cy}
           textAnchor="middle"
-          transform={`rotate(-90 14 ${cy})`}
-          className="fill-slate-400 text-[11px]"
+          transform={`rotate(-90 16 ${cy})`}
+          className="fill-slate-800 text-[13px] font-medium"
         >
           Quadrature (Q)
         </text>
       </svg>
 
       {hoverPt && (
-        <div className="flex items-center justify-between text-[11px] font-mono tabular-nums bg-[#080D18] border border-slate-800 rounded px-2.5 py-1">
-          <span className="text-slate-300">
+        <div className="flex items-center justify-between text-[15px] font-mono tabular-nums bg-[#F5F7FA] border border-[#DCE3EB] rounded-md px-3 py-1.5">
+          <span className="text-[#172B4D]">
             I={hoverPt.i.toFixed(3)}, Q={hoverPt.q.toFixed(3)}
           </span>
-          <span className={hoverPt.hasError ? 'text-rose-400 font-semibold' : 'text-emerald-300'}>
+          <span className={hoverPt.hasError ? 'text-[#B42318] font-semibold' : 'text-[#15803D] font-semibold'}>
             {hoverPt.hasError ? 'Decision Error' : 'Correct Symbol'}
           </span>
         </div>

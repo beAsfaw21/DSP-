@@ -1191,13 +1191,13 @@ export const Investigator03: React.FC<Props> = ({
 
   // Theoretical workbench controls & plots (always preserved)
   const theoreticalControls = (
-    <div className="space-y-4 text-xs">
-      <div className="space-y-1">
-        <div className="flex justify-between">
-          <label htmlFor="inv3-a" className="text-slate-300">
+    <div className="space-y-4 text-[16px]">
+      <div className="space-y-1.5">
+        <div className="flex justify-between items-baseline">
+          <label htmlFor="inv3-a" className="text-[16px] font-medium text-[#172B4D]">
             AR(1) Parameter (a)
           </label>
-          <span className="font-mono tabular-nums text-cyan-300">{thDraft.corrA.toFixed(2)}</span>
+          <span className="font-mono tabular-nums text-[16px] font-semibold text-[#175CD3]">{thDraft.corrA.toFixed(2)}</span>
         </div>
         <input
           id="inv3-a"
@@ -1212,17 +1212,17 @@ export const Investigator03: React.FC<Props> = ({
       </div>
 
       <div className="space-y-1.5">
-        <label className="block text-slate-300 font-medium">Estimator Normalization</label>
-        <div className="grid grid-cols-2 gap-1.5 bg-[#080D18] p-1 rounded-md border border-slate-800">
+        <label className="block text-[16px] text-[#172B4D] font-medium">Estimator Normalization</label>
+        <div className="grid grid-cols-2 gap-1.5 bg-[#F5F7FA] p-1 rounded-lg border border-[#DCE3EB]">
           {(['biased', 'unbiased'] as const).map((m) => (
             <button
               key={m}
               type="button"
               onClick={() => thCtrl.updateDraft({ normMode: m })}
-              className={`py-1.5 rounded text-xs font-medium capitalize transition-colors ${
+              className={`py-2 rounded-md text-[15px] font-semibold capitalize transition-colors ${
                 thDraft.normMode === m
-                  ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/40'
-                  : 'text-slate-400 hover:text-slate-200'
+                  ? 'bg-[#175CD3] text-[#FFFFFF] shadow-xs'
+                  : 'text-[#52647A] hover:text-[#172B4D] hover:bg-[#FFFFFF]'
               }`}
             >
               {m}
@@ -1231,12 +1231,12 @@ export const Investigator03: React.FC<Props> = ({
         </div>
       </div>
 
-      <div className="space-y-1">
-        <div className="flex justify-between">
-          <label htmlFor="inv3-n" className="text-slate-300">
+      <div className="space-y-1.5">
+        <div className="flex justify-between items-baseline">
+          <label htmlFor="inv3-n" className="text-[16px] font-medium text-[#172B4D]">
             Sequence Length (N)
           </label>
-          <span className="font-mono tabular-nums text-cyan-300">{thDraft.thN}</span>
+          <span className="font-mono tabular-nums text-[16px] font-semibold text-[#175CD3]">{thDraft.thN}</span>
         </div>
         <input
           id="inv3-n"
@@ -1250,12 +1250,12 @@ export const Investigator03: React.FC<Props> = ({
         />
       </div>
 
-      <div className="space-y-1">
-        <div className="flex justify-between">
-          <label htmlFor="inv3-lag" className="text-slate-300">
+      <div className="space-y-1.5">
+        <div className="flex justify-between items-baseline">
+          <label htmlFor="inv3-lag" className="text-[16px] font-medium text-[#172B4D]">
             Max Lag (k_max)
           </label>
-          <span className="font-mono tabular-nums text-cyan-300">{thDraft.maxLag}</span>
+          <span className="font-mono tabular-nums text-[16px] font-semibold text-[#175CD3]">{thDraft.maxLag}</span>
         </div>
         <input
           id="inv3-lag"
@@ -1269,12 +1269,12 @@ export const Investigator03: React.FC<Props> = ({
         />
       </div>
 
-      <label className="flex items-center gap-2 text-slate-200 cursor-pointer pt-1">
+      <label className="flex items-center gap-2.5 text-[16px] text-[#172B4D] cursor-pointer pt-1">
         <input
           type="checkbox"
           checked={thDraft.steadyInit}
           onChange={(e) => thCtrl.updateDraft({ steadyInit: e.target.checked })}
-          className="rounded border-slate-600 bg-slate-900"
+          className="rounded border-[#DCE3EB] bg-[#FFFFFF]"
         />
         <span>Steady-state initialization x[-1] ~ N(0, sigma_x^2)</span>
       </label>
@@ -1303,13 +1303,13 @@ export const Investigator03: React.FC<Props> = ({
           {
             id: 'ar1',
             label: `AR(1) a = ${thExec.corrA.toFixed(2)}`,
-            color: '#06B6D4',
+            color: '#175CD3',
             points: theoretical.correlated.slice(0, 150).map((y, x) => ({ x, y })),
           },
           {
             id: 'white',
             label: 'White Noise (a = 0)',
-            color: '#F59E0B',
+            color: '#B45309',
             points: theoretical.white.slice(0, 150).map((y, x) => ({ x, y })),
           },
         ]}
@@ -1340,10 +1340,10 @@ export const Investigator03: React.FC<Props> = ({
 
   // Tab 1: Preserved Industrial Machine Vibration controls & plots
   const vibApplicationControls = (
-    <div className="space-y-4 text-xs">
+    <div className="space-y-4 text-[16px]">
       <div className="space-y-1.5">
-        <span className="block text-slate-300 font-medium">Interactive Vibration Scenarios</span>
-        <div className="grid grid-cols-2 gap-1.5">
+        <span className="block text-[16px] text-[#172B4D] font-medium">Interactive Vibration Scenarios</span>
+        <div className="grid grid-cols-2 gap-2">
           {[
             {
               id: 'norm-vs-periodic',
@@ -1370,7 +1370,7 @@ export const Investigator03: React.FC<Props> = ({
               key={preset.id}
               type="button"
               onClick={() => vibCtrl.updateDraft(preset.patch)}
-              className="py-1.5 px-2 rounded text-xs font-medium bg-[#080D18] border border-slate-700/80 text-slate-200 hover:border-cyan-500/50 hover:text-cyan-200 transition-colors text-left"
+              className="py-2 px-2.5 rounded-md text-[14px] font-semibold bg-[#FFFFFF] border border-[#DCE3EB] text-[#172B4D] hover:border-[#175CD3] hover:bg-[#EFF6FF] hover:text-[#175CD3] transition-colors text-left"
             >
               {preset.label}
             </button>
@@ -1378,30 +1378,30 @@ export const Investigator03: React.FC<Props> = ({
         </div>
       </div>
 
-      <div className="grid grid-cols-2 gap-2">
-        <div className="space-y-1">
-          <label htmlFor="vib-a" className="block text-slate-300">
+      <div className="grid grid-cols-2 gap-2.5">
+        <div className="space-y-1.5">
+          <label htmlFor="vib-a" className="block text-[16px] font-medium text-[#172B4D]">
             Scenario A
           </label>
           <select
             id="vib-a"
             value={vibDraft.vibModeA}
             onChange={(e) => vibCtrl.updateDraft({ vibModeA: e.target.value as VibrationMode })}
-            className="w-full bg-[#080D18] border border-slate-700 rounded px-2 py-1.5 text-slate-100"
+            className="w-full bg-[#FFFFFF] border border-[#DCE3EB] rounded-md px-3 py-2 text-[17px] text-[#172B4D]"
           >
             <option value="normal">Normal Noise</option>
             <option value="periodic">Periodic + Noise</option>
           </select>
         </div>
-        <div className="space-y-1">
-          <label htmlFor="vib-b" className="block text-slate-300">
+        <div className="space-y-1.5">
+          <label htmlFor="vib-b" className="block text-[16px] font-medium text-[#172B4D]">
             Scenario B
           </label>
           <select
             id="vib-b"
             value={vibDraft.vibModeB}
             onChange={(e) => vibCtrl.updateDraft({ vibModeB: e.target.value as VibrationMode })}
-            className="w-full bg-[#080D18] border border-slate-700 rounded px-2 py-1.5 text-slate-100"
+            className="w-full bg-[#FFFFFF] border border-[#DCE3EB] rounded-md px-3 py-2 text-[17px] text-[#172B4D]"
           >
             <option value="normal">Normal Noise</option>
             <option value="periodic">Periodic + Noise</option>
@@ -1409,12 +1409,12 @@ export const Investigator03: React.FC<Props> = ({
         </div>
       </div>
 
-      <div className="space-y-1">
-        <div className="flex justify-between">
-          <label htmlFor="vib-rpm" className="text-slate-300">
+      <div className="space-y-1.5">
+        <div className="flex justify-between items-baseline">
+          <label htmlFor="vib-rpm" className="text-[16px] font-medium text-[#172B4D]">
             Machine Speed (RPM)
           </label>
-          <span className="font-mono tabular-nums text-cyan-300">
+          <span className="font-mono tabular-nums text-[16px] font-semibold text-[#175CD3]">
             {vibDraft.rpm} RPM ({(vibDraft.rpm / 60).toFixed(1)} Hz)
           </span>
         </div>
@@ -1430,12 +1430,12 @@ export const Investigator03: React.FC<Props> = ({
         />
       </div>
 
-      <div className="space-y-1">
-        <div className="flex justify-between">
-          <label htmlFor="vib-corr" className="text-slate-300">
+      <div className="space-y-1.5">
+        <div className="flex justify-between items-baseline">
+          <label htmlFor="vib-corr" className="text-[16px] font-medium text-[#172B4D]">
             Background Correlation (a)
           </label>
-          <span className="font-mono tabular-nums text-cyan-300">
+          <span className="font-mono tabular-nums text-[16px] font-semibold text-[#175CD3]">
             {vibDraft.vibCorrA.toFixed(2)}
           </span>
         </div>
@@ -1451,12 +1451,12 @@ export const Investigator03: React.FC<Props> = ({
         />
       </div>
 
-      <div className="space-y-1">
-        <div className="flex justify-between">
-          <label htmlFor="vib-pamp" className="text-slate-300">
+      <div className="space-y-1.5">
+        <div className="flex justify-between items-baseline">
+          <label htmlFor="vib-pamp" className="text-[16px] font-medium text-[#172B4D]">
             Periodic Amplitude
           </label>
-          <span className="font-mono tabular-nums text-cyan-300">
+          <span className="font-mono tabular-nums text-[16px] font-semibold text-[#175CD3]">
             {vibDraft.periodicAmp.toFixed(2)} mm/s
           </span>
         </div>
@@ -1472,12 +1472,12 @@ export const Investigator03: React.FC<Props> = ({
         />
       </div>
 
-      <div className="space-y-1">
-        <div className="flex justify-between">
-          <label htmlFor="vib-bg" className="text-slate-300">
+      <div className="space-y-1.5">
+        <div className="flex justify-between items-baseline">
+          <label htmlFor="vib-bg" className="text-[16px] font-medium text-[#172B4D]">
             Background Noise (sigma)
           </label>
-          <span className="font-mono tabular-nums text-cyan-300">
+          <span className="font-mono tabular-nums text-[16px] font-semibold text-[#175CD3]">
             {vibDraft.bgNoiseStd.toFixed(2)} mm/s
           </span>
         </div>
@@ -1517,7 +1517,7 @@ export const Investigator03: React.FC<Props> = ({
           {
             id: 'vibA',
             label: `Scenario A (${vibExec.vibModeA})`,
-            color: '#06B6D4',
+            color: '#175CD3',
             points: vibData.condA.time.slice(0, 220).map((x, i) => ({
               x,
               y: vibData.condA.waveform[i],
@@ -1526,7 +1526,7 @@ export const Investigator03: React.FC<Props> = ({
           {
             id: 'vibB',
             label: `Scenario B (${vibExec.vibModeB})`,
-            color: '#F59E0B',
+            color: '#B45309',
             points: vibData.condB.time.slice(0, 220).map((x, i) => ({
               x,
               y: vibData.condB.waveform[i],
@@ -1561,9 +1561,9 @@ export const Investigator03: React.FC<Props> = ({
 
   // Tab 2: Audio Autocorrelation & Pitch Analysis controls & plots
   const audioApplicationControls = (
-    <div className="space-y-4 text-xs">
+    <div className="space-y-4 text-[16px]">
       <div className="space-y-1.5">
-        <label htmlFor="audio-acf-source-select" className="block text-slate-300 font-medium">
+        <label htmlFor="audio-acf-source-select" className="block text-[16px] text-[#172B4D] font-medium">
           Audio Signal Source
         </label>
         <select
@@ -1577,7 +1577,7 @@ export const Investigator03: React.FC<Props> = ({
                 : Math.round(DEFAULT_AUDIO_SAMPLE_RATE * audioDraft.audioDurationSec);
             audioCtrl.updateDraft({ audioSourceMode: nextSource, sampleCount: nextLen });
           }}
-          className="w-full bg-[#080D18] border border-slate-700 rounded px-2.5 py-1.5 text-slate-100"
+          className="w-full bg-[#FFFFFF] border border-[#DCE3EB] rounded-md px-3 py-2 text-[17px] text-[#172B4D]"
         >
           <option value="harmonic">Synthetic Harmonic Stack (220 + 440 + 660 Hz)</option>
           <option value="speech_formant">Speech-Like Formant Signal (140 Hz Pitch)</option>
@@ -1600,8 +1600,8 @@ export const Investigator03: React.FC<Props> = ({
       />
 
       <div className="space-y-1.5">
-        <label className="block text-slate-300 font-medium">Condition A vs B Comparison</label>
-        <div className="grid grid-cols-2 gap-1 bg-[#080D18] p-1 rounded-md border border-slate-800">
+        <label className="block text-[16px] text-[#172B4D] font-medium">Condition A vs B Comparison</label>
+        <div className="grid grid-cols-2 gap-1 bg-[#F5F7FA] p-1 rounded-lg border border-[#DCE3EB]">
           {(
             [
               { id: 'clean_vs_noisy', label: 'Clean vs Noisy' },
@@ -1614,10 +1614,10 @@ export const Investigator03: React.FC<Props> = ({
               key={mode.id}
               type="button"
               onClick={() => audioCtrl.updateDraft({ compareMode: mode.id })}
-              className={`py-1.5 px-2 rounded text-[11px] font-medium transition-colors whitespace-nowrap ${
+              className={`py-2 px-2 rounded-md text-[14px] font-semibold transition-colors whitespace-nowrap ${
                 audioDraft.compareMode === mode.id
-                  ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/40'
-                  : 'text-slate-400 hover:text-slate-200'
+                  ? 'bg-[#175CD3] text-[#FFFFFF] shadow-xs'
+                  : 'text-[#52647A] hover:text-[#172B4D] hover:bg-[#FFFFFF]'
               }`}
             >
               {mode.label}
@@ -1626,8 +1626,8 @@ export const Investigator03: React.FC<Props> = ({
         </div>
       </div>
 
-      <div className="space-y-1">
-        <label htmlFor="audio-acf-noise-choice" className="block text-slate-300">
+      <div className="space-y-1.5">
+        <label htmlFor="audio-acf-noise-choice" className="block text-[16px] font-medium text-[#172B4D]">
           Added Noise Model
         </label>
         <select
@@ -1636,7 +1636,7 @@ export const Investigator03: React.FC<Props> = ({
           onChange={(e) =>
             audioCtrl.updateDraft({ noiseChoice: e.target.value as AudioNoiseChoice })
           }
-          className="w-full bg-[#080D18] border border-slate-700 rounded px-2.5 py-1.5 text-slate-100"
+          className="w-full bg-[#FFFFFF] border border-[#DCE3EB] rounded-md px-3 py-2 text-[17px] text-[#172B4D]"
         >
           <option value="gaussian">Independent Gaussian Noise</option>
           <option value="uniform">Independent Uniform Noise</option>
@@ -1644,12 +1644,12 @@ export const Investigator03: React.FC<Props> = ({
         </select>
       </div>
 
-      <div className="space-y-1">
-        <div className="flex justify-between">
-          <label htmlFor="audio-acf-std" className="text-slate-300">
+      <div className="space-y-1.5">
+        <div className="flex justify-between items-baseline">
+          <label htmlFor="audio-acf-std" className="text-[16px] font-medium text-[#172B4D]">
             Noise Intensity (sigma)
           </label>
-          <span className="font-mono tabular-nums text-cyan-300">
+          <span className="font-mono tabular-nums text-[16px] font-semibold text-[#175CD3]">
             {audioDraft.noiseStd.toFixed(2)} FS
           </span>
         </div>
@@ -1666,12 +1666,12 @@ export const Investigator03: React.FC<Props> = ({
       </div>
 
       {(audioDraft.noiseChoice === 'correlated' || audioDraft.compareMode === 'white_vs_ar1') && (
-        <div className="space-y-1">
-          <div className="flex justify-between">
-            <label htmlFor="audio-acf-ar" className="text-slate-300">
+        <div className="space-y-1.5">
+          <div className="flex justify-between items-baseline">
+            <label htmlFor="audio-acf-ar" className="text-[16px] font-medium text-[#172B4D]">
               AR(1) Noise Parameter (a)
             </label>
-            <span className="font-mono tabular-nums text-amber-300">
+            <span className="font-mono tabular-nums text-[16px] font-semibold text-[#B45309]">
               {audioDraft.arCoef.toFixed(2)}
             </span>
           </div>
@@ -1688,12 +1688,12 @@ export const Investigator03: React.FC<Props> = ({
         </div>
       )}
 
-      <div className="space-y-1">
-        <div className="flex justify-between">
-          <label htmlFor="audio-acf-maxlag" className="text-slate-300">
+      <div className="space-y-1.5">
+        <div className="flex justify-between items-baseline">
+          <label htmlFor="audio-acf-maxlag" className="text-[16px] font-medium text-[#172B4D]">
             Max Autocorrelation Lag (k_max)
           </label>
-          <span className="font-mono tabular-nums text-cyan-300">
+          <span className="font-mono tabular-nums text-[16px] font-semibold text-[#175CD3]">
             {audioDraft.maxLag} samples ({lagToTimeMs(audioDraft.maxLag, draftAudioSource.sampleRate).toFixed(1)} ms)
           </span>
         </div>
@@ -1710,17 +1710,17 @@ export const Investigator03: React.FC<Props> = ({
       </div>
 
       <div className="space-y-1.5">
-        <label className="block text-slate-300 font-medium">ACF Estimator Normalization</label>
-        <div className="grid grid-cols-2 gap-1.5 bg-[#080D18] p-1 rounded-md border border-slate-800">
+        <label className="block text-[16px] text-[#172B4D] font-medium">ACF Estimator Normalization</label>
+        <div className="grid grid-cols-2 gap-1.5 bg-[#F5F7FA] p-1 rounded-lg border border-[#DCE3EB]">
           {(['biased', 'unbiased'] as const).map((m) => (
             <button
               key={m}
               type="button"
               onClick={() => audioCtrl.updateDraft({ normMode: m })}
-              className={`py-1.5 rounded text-xs font-medium capitalize transition-colors ${
+              className={`py-2 rounded-md text-[15px] font-semibold capitalize transition-colors ${
                 audioDraft.normMode === m
-                  ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/40'
-                  : 'text-slate-400 hover:text-slate-200'
+                  ? 'bg-[#175CD3] text-[#FFFFFF] shadow-xs'
+                  : 'text-[#52647A] hover:text-[#172B4D] hover:bg-[#FFFFFF]'
               }`}
             >
               {m}
@@ -1729,12 +1729,12 @@ export const Investigator03: React.FC<Props> = ({
         </div>
       </div>
 
-      <div className="space-y-1">
-        <div className="flex justify-between">
-          <label htmlFor="audio-acf-samples" className="text-slate-300">
+      <div className="space-y-1.5">
+        <div className="flex justify-between items-baseline">
+          <label htmlFor="audio-acf-samples" className="text-[16px] font-medium text-[#172B4D]">
             Analyzed Sample Count (N)
           </label>
-          <span className="font-mono tabular-nums text-cyan-300">
+          <span className="font-mono tabular-nums text-[16px] font-semibold text-[#175CD3]">
             {draftEffectiveSamples.toLocaleString()}
           </span>
         </div>
@@ -1751,8 +1751,8 @@ export const Investigator03: React.FC<Props> = ({
       </div>
 
       <div className="grid grid-cols-2 gap-2.5">
-        <div className="space-y-1">
-          <label htmlFor="audio-acf-seeda" className="block text-slate-300">
+        <div className="space-y-1.5">
+          <label htmlFor="audio-acf-seeda" className="block text-[16px] font-medium text-[#172B4D]">
             Seed A
           </label>
           <input
@@ -1760,11 +1760,11 @@ export const Investigator03: React.FC<Props> = ({
             type="number"
             value={audioDraft.seedA}
             onChange={(e) => audioCtrl.updateDraft({ seedA: Number(e.target.value) || 1 })}
-            className="w-full bg-[#080D18] border border-slate-700 rounded px-2.5 py-1.5 font-mono text-slate-100"
+            className="w-full bg-[#FFFFFF] border border-[#DCE3EB] rounded-md px-3 py-2 font-mono text-[17px] text-[#172B4D]"
           />
         </div>
-        <div className="space-y-1">
-          <label htmlFor="audio-acf-seedb" className="block text-slate-300">
+        <div className="space-y-1.5">
+          <label htmlFor="audio-acf-seedb" className="block text-[16px] font-medium text-[#172B4D]">
             Seed B
           </label>
           <input
@@ -1772,7 +1772,7 @@ export const Investigator03: React.FC<Props> = ({
             type="number"
             value={audioDraft.seedB}
             onChange={(e) => audioCtrl.updateDraft({ seedB: Number(e.target.value) || 2 })}
-            className="w-full bg-[#080D18] border border-slate-700 rounded px-2.5 py-1.5 font-mono text-slate-100"
+            className="w-full bg-[#FFFFFF] border border-[#DCE3EB] rounded-md px-3 py-2 font-mono text-[17px] text-[#172B4D]"
           />
         </div>
       </div>
@@ -1794,7 +1794,7 @@ export const Investigator03: React.FC<Props> = ({
       {audioWorkerError && (
         <div
           role="alert"
-          className="bg-rose-950/40 border border-rose-500/40 rounded px-3 py-2 text-xs text-rose-200"
+          className="bg-[#FEF2F2] border border-[#FECACA] rounded-md px-3.5 py-2.5 text-[15px] text-[#B42318]"
         >
           {audioWorkerError}
         </div>
@@ -1820,25 +1820,25 @@ export const Investigator03: React.FC<Props> = ({
       {/* Interactive Pitch & Peak Periodicity Workbench */}
       <div
         data-testid="inv3-pitch-inspector"
-        className="bg-[#080D18] border border-slate-800 rounded-lg p-3.5 space-y-3 text-xs"
+        className="bg-[#FFFFFF] border border-[#DCE3EB] rounded-lg p-4 space-y-3 text-[16px] shadow-xs"
       >
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h4 className="text-xs font-semibold text-slate-100">
+            <h4 className="text-[18px] font-semibold text-[#172B4D]">
               Interactive Pitch &amp; Periodicity Peak Inspector
             </h4>
-            <p className="text-[11px] text-slate-400">
+            <p className="text-[15px] text-[#52647A]">
               Select a detected peak below or click any stem on the autocorrelation plots to convert lag{' '}
-              <span className="font-mono text-slate-200">k</span> to period{' '}
-              <span className="font-mono text-slate-200">tau = k / fs</span> and frequency{' '}
-              <span className="font-mono text-slate-200">f = fs / |k|</span>.
+              <span className="font-mono text-[#172B4D]">k</span> to period{' '}
+              <span className="font-mono text-[#172B4D]">tau = k / fs</span> and frequency{' '}
+              <span className="font-mono text-[#172B4D]">f = fs / |k|</span>.
             </p>
           </div>
           <span
-            className={`px-2 py-0.5 rounded font-mono text-[11px] border ${
+            className={`px-3 py-1 rounded-md font-mono text-[14px] font-semibold border ${
               inspectedPitch.reliable
-                ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300'
-                : 'border-amber-500/40 bg-amber-500/10 text-amber-300'
+                ? 'border-[#BBF7D0] bg-[#F0FDF4] text-[#15803D]'
+                : 'border-[#FDE68A] bg-[#FFFBEB] text-[#B45309]'
             }`}
           >
             {inspectedPitch.reliable
@@ -1847,11 +1847,11 @@ export const Investigator03: React.FC<Props> = ({
           </span>
         </div>
 
-        <p className="text-[11px] text-slate-300 leading-relaxed">{inspectedPitch.reason}</p>
+        <p className="text-[15px] text-[#172B4D] leading-relaxed">{inspectedPitch.reason}</p>
 
         {inspectedPitch.peaks.length > 0 && (
-          <div className="flex flex-wrap items-center gap-1.5">
-            <span className="text-[11px] text-slate-400 mr-1">Detected Peaks:</span>
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-[15px] font-medium text-[#52647A] mr-1">Detected Peaks:</span>
             {inspectedPitch.peaks.map((pk) => {
               const isSelected = selectedLag !== null && Math.abs(selectedLag) === pk.lag;
               return (
@@ -1859,10 +1859,10 @@ export const Investigator03: React.FC<Props> = ({
                   key={pk.lag}
                   type="button"
                   onClick={() => setSelectedLag(pk.lag)}
-                  className={`px-2 py-1 rounded text-[11px] font-mono tabular-nums border transition-colors ${
+                  className={`px-2.5 py-1.5 rounded-md text-[14px] font-mono tabular-nums border transition-colors ${
                     isSelected
-                      ? 'bg-emerald-500/20 text-emerald-200 border-emerald-500/50'
-                      : 'bg-[#0F1624] text-slate-300 border-slate-700 hover:border-cyan-500/50'
+                      ? 'bg-[#15803D] text-[#FFFFFF] border-[#15803D] font-semibold shadow-xs'
+                      : 'bg-[#F5F7FA] text-[#172B4D] border-[#DCE3EB] hover:border-[#175CD3] hover:bg-[#EFF6FF]'
                   }`}
                 >
                   k={pk.lag} · {pk.timeMs.toFixed(2)} ms · {pk.frequencyHz.toFixed(1)} Hz (rho=
@@ -1874,26 +1874,26 @@ export const Investigator03: React.FC<Props> = ({
         )}
 
         {selectedLag !== null && activeLagIdx >= 0 && (
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-2 border-t border-slate-800/80 font-mono tabular-nums">
-            <div className="bg-[#0F1624] rounded p-2">
-              <div className="text-[10px] text-slate-400">Selected Lag k</div>
-              <div className="text-xs text-cyan-300 font-semibold">{selectedLag} samples</div>
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 pt-2.5 border-t border-[#DCE3EB] font-mono tabular-nums">
+            <div className="bg-[#F5F7FA] border border-[#DCE3EB] rounded-md p-2.5">
+              <div className="text-[13px] text-[#52647A]">Selected Lag k</div>
+              <div className="text-[16px] text-[#175CD3] font-semibold">{selectedLag} samples</div>
             </div>
-            <div className="bg-[#0F1624] rounded p-2">
-              <div className="text-[10px] text-slate-400">Lag Time (tau = k/fs)</div>
-              <div className="text-xs text-slate-100 font-semibold">
+            <div className="bg-[#F5F7FA] border border-[#DCE3EB] rounded-md p-2.5">
+              <div className="text-[13px] text-[#52647A]">Lag Time (tau = k/fs)</div>
+              <div className="text-[16px] text-[#172B4D] font-semibold">
                 {lagToTimeMs(selectedLag, inspectedAcfBundle.sampleRate).toFixed(3)} ms
               </div>
             </div>
-            <div className="bg-[#0F1624] rounded p-2">
-              <div className="text-[10px] text-slate-400">Implied Freq (fs / |k|)</div>
-              <div className="text-xs text-emerald-300 font-semibold">
+            <div className="bg-[#F5F7FA] border border-[#DCE3EB] rounded-md p-2.5">
+              <div className="text-[13px] text-[#52647A]">Implied Freq (fs / |k|)</div>
+              <div className="text-[16px] text-[#15803D] font-semibold">
                 {activeLagFreq !== null ? `${activeLagFreq.toFixed(2)} Hz` : 'DC / Inf'}
               </div>
             </div>
-            <div className="bg-[#0F1624] rounded p-2">
-              <div className="text-[10px] text-slate-400">Normalized / Raw</div>
-              <div className="text-xs text-amber-300 font-semibold">
+            <div className="bg-[#F5F7FA] border border-[#DCE3EB] rounded-md p-2.5">
+              <div className="text-[13px] text-[#52647A]">Normalized / Raw</div>
+              <div className="text-[16px] text-[#B45309] font-semibold">
                 {inspectedAcfBundle.acf.normalized[activeLagIdx].toFixed(3)} /{' '}
                 {inspectedAcfBundle.acf.raw[activeLagIdx].toFixed(4)}
               </div>
@@ -1901,41 +1901,41 @@ export const Investigator03: React.FC<Props> = ({
           </div>
         )}
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-2 border-t border-slate-800/80 text-[11px] text-slate-400 leading-relaxed">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5 pt-2.5 border-t border-[#DCE3EB] text-[15px] text-[#52647A] leading-relaxed">
           <div>
-            <strong className="text-slate-200">Autocorrelation vs. Cross-Correlation: </strong>
-            Autocorrelation <span className="font-mono text-slate-300">R_xx[k]</span> compares a signal
+            <strong className="font-semibold text-[#172B4D]">Autocorrelation vs. Cross-Correlation: </strong>
+            Autocorrelation <span className="font-mono text-[#172B4D]">R_xx[k]</span> compares a signal
             with its own shifted copy, producing even symmetry{' '}
-            <span className="font-mono text-slate-300">R_xx[-k] = R_xx[k]</span> and global peak at{' '}
-            <span className="font-mono text-slate-300">k = 0</span>. Cross-correlation{' '}
-            <span className="font-mono text-slate-300">R_xy[k]</span> compares two distinct signals{' '}
-            <span className="font-mono text-slate-300">x</span> and{' '}
-            <span className="font-mono text-slate-300">y</span>, is generally asymmetric, and peaks at
+            <span className="font-mono text-[#172B4D]">R_xx[-k] = R_xx[k]</span> and global peak at{' '}
+            <span className="font-mono text-[#172B4D]">k = 0</span>. Cross-correlation{' '}
+            <span className="font-mono text-[#172B4D]">R_xy[k]</span> compares two distinct signals{' '}
+            <span className="font-mono text-[#172B4D]">x</span> and{' '}
+            <span className="font-mono text-[#172B4D]">y</span>, is generally asymmetric, and peaks at
             the inter-signal delay.
           </div>
           <div>
-            <strong className="text-slate-200">Pitch Limitations &amp; Finite-Sample Reality: </strong>
+            <strong className="font-semibold text-[#172B4D]">Pitch Limitations &amp; Finite-Sample Reality: </strong>
             Broadband noise, non-stationary chirps, subharmonic multiples{' '}
-            <span className="font-mono text-slate-300">2T_0, 3T_0</span>, and short windows limit
+            <span className="font-mono text-[#172B4D]">2T_0, 3T_0</span>, and short windows limit
             pitch accuracy. Finite-sample white-noise ACF is never identically zero at every nonzero lag;
-            sample values fluctuate around <span className="font-mono text-slate-300">+/- 1.96/sqrt(N)</span>.
+            sample values fluctuate around <span className="font-mono text-[#172B4D]">+/- 1.96/sqrt(N)</span>.
           </div>
         </div>
       </div>
 
       {/* Waveform View Switcher & Audio Waveforms */}
-      <div className="flex flex-wrap items-center justify-between gap-2 bg-[#080D18] border border-slate-800 rounded-lg px-3.5 py-2 text-xs">
-        <span className="text-slate-300 font-medium">
+      <div className="flex flex-wrap items-center justify-between gap-2 bg-[#F5F7FA] border border-[#DCE3EB] rounded-lg px-3.5 py-2.5 text-[15px]">
+        <span className="text-[#172B4D] font-medium">
           Audio Waveform Display ({audioWaveforms.cleanPts.length.toLocaleString()} plotted pts max 2,000)
         </span>
         <div className="flex items-center gap-1.5">
           <button
             type="button"
             onClick={() => setWaveformView('full')}
-            className={`px-2.5 py-1 rounded text-[11px] font-medium transition-colors ${
+            className={`px-3 py-1.5 rounded-md text-[14px] font-semibold transition-colors ${
               waveformView === 'full'
-                ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/40'
-                : 'text-slate-400 hover:text-slate-200'
+                ? 'bg-[#175CD3] text-[#FFFFFF] shadow-xs'
+                : 'text-[#52647A] hover:text-[#172B4D] hover:bg-[#FFFFFF]'
             }`}
           >
             Full Clip ({audioBundle.condA.durationSec.toFixed(2)}s)
@@ -1943,10 +1943,10 @@ export const Investigator03: React.FC<Props> = ({
           <button
             type="button"
             onClick={() => setWaveformView('zoom')}
-            className={`px-2.5 py-1 rounded text-[11px] font-medium transition-colors ${
+            className={`px-3 py-1.5 rounded-md text-[14px] font-semibold transition-colors ${
               waveformView === 'zoom'
-                ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/40'
-                : 'text-slate-400 hover:text-slate-200'
+                ? 'bg-[#175CD3] text-[#FFFFFF] shadow-xs'
+                : 'text-[#52647A] hover:text-[#172B4D] hover:bg-[#FFFFFF]'
             }`}
           >
             Zoom First 30 ms
@@ -1964,7 +1964,7 @@ export const Investigator03: React.FC<Props> = ({
             {
               id: 'orig',
               label: 'Original Signal',
-              color: '#10B981',
+              color: '#15803D',
               points: audioWaveforms.cleanPts,
             },
           ]}
@@ -1979,13 +1979,13 @@ export const Investigator03: React.FC<Props> = ({
             {
               id: 'procA',
               label: `${audioBundle.labelA} (SNR ${formatSnrDb(audioBundle.condA.snrDb)} dB)`,
-              color: '#06B6D4',
+              color: '#175CD3',
               points: audioWaveforms.condAPts,
             },
             {
               id: 'procB',
               label: `${audioBundle.labelB} (SNR ${formatSnrDb(audioBundle.condB.snrDb)} dB)`,
-              color: '#F59E0B',
+              color: '#B45309',
               dashed: waveformView === 'zoom',
               points: audioWaveforms.condBPts,
             },
@@ -1995,21 +1995,21 @@ export const Investigator03: React.FC<Props> = ({
       </div>
 
       {/* Autocorrelation Display Toolbar: Symmetric vs Positive Lags & Normalized vs Raw */}
-      <div className="flex flex-wrap items-center justify-between gap-2 bg-[#080D18] border border-slate-800 rounded-lg px-3.5 py-2 text-xs">
-        <span className="text-slate-300 font-medium">
+      <div className="flex flex-wrap items-center justify-between gap-2 bg-[#F5F7FA] border border-[#DCE3EB] rounded-lg px-3.5 py-2.5 text-[15px]">
+        <span className="text-[#172B4D] font-medium">
           Autocorrelation View ({audioExec.normMode} estimator ·{' '}
           {lagSymmetry === 'symmetric' ? `-${audioBundle.acfA.maxLag}..+${audioBundle.acfA.maxLag}` : `0..+${audioBundle.acfA.maxLag}`}{' '}
           lags)
         </span>
         <div className="flex flex-wrap items-center gap-2">
-          <div className="flex items-center gap-1 bg-[#0F1624] p-0.5 rounded border border-slate-800">
+          <div className="flex items-center gap-1 bg-[#FFFFFF] p-1 rounded-md border border-[#DCE3EB]">
             <button
               type="button"
               onClick={() => setLagSymmetry('symmetric')}
-              className={`px-2 py-0.5 rounded text-[11px] font-medium ${
+              className={`px-2.5 py-1 rounded text-[14px] font-semibold transition-colors ${
                 lagSymmetry === 'symmetric'
-                  ? 'bg-cyan-500/20 text-cyan-300'
-                  : 'text-slate-400 hover:text-slate-200'
+                  ? 'bg-[#175CD3] text-[#FFFFFF] shadow-xs'
+                  : 'text-[#52647A] hover:text-[#172B4D]'
               }`}
             >
               Symmetric (-K..+K)
@@ -2017,24 +2017,24 @@ export const Investigator03: React.FC<Props> = ({
             <button
               type="button"
               onClick={() => setLagSymmetry('nonnegative')}
-              className={`px-2 py-0.5 rounded text-[11px] font-medium ${
+              className={`px-2.5 py-1 rounded text-[14px] font-semibold transition-colors ${
                 lagSymmetry === 'nonnegative'
-                  ? 'bg-cyan-500/20 text-cyan-300'
-                  : 'text-slate-400 hover:text-slate-200'
+                  ? 'bg-[#175CD3] text-[#FFFFFF] shadow-xs'
+                  : 'text-[#52647A] hover:text-[#172B4D]'
               }`}
             >
               Nonnegative (0..+K)
             </button>
           </div>
 
-          <div className="flex items-center gap-1 bg-[#0F1624] p-0.5 rounded border border-slate-800">
+          <div className="flex items-center gap-1 bg-[#FFFFFF] p-1 rounded-md border border-[#DCE3EB]">
             <button
               type="button"
               onClick={() => setAcfScaleMode('normalized')}
-              className={`px-2 py-0.5 rounded text-[11px] font-medium ${
+              className={`px-2.5 py-1 rounded text-[14px] font-semibold transition-colors ${
                 acfScaleMode === 'normalized'
-                  ? 'bg-cyan-500/20 text-cyan-300'
-                  : 'text-slate-400 hover:text-slate-200'
+                  ? 'bg-[#175CD3] text-[#FFFFFF] shadow-xs'
+                  : 'text-[#52647A] hover:text-[#172B4D]'
               }`}
             >
               Normalized rho[k]
@@ -2042,10 +2042,10 @@ export const Investigator03: React.FC<Props> = ({
             <button
               type="button"
               onClick={() => setAcfScaleMode('raw')}
-              className={`px-2 py-0.5 rounded text-[11px] font-medium ${
+              className={`px-2.5 py-1 rounded text-[14px] font-semibold transition-colors ${
                 acfScaleMode === 'raw'
-                  ? 'bg-amber-500/20 text-amber-300'
-                  : 'text-slate-400 hover:text-slate-200'
+                  ? 'bg-[#B45309] text-[#FFFFFF] shadow-xs'
+                  : 'text-[#52647A] hover:text-[#172B4D]'
               }`}
             >
               Raw R_xx[k]
@@ -2125,7 +2125,7 @@ export const Investigator03: React.FC<Props> = ({
       </div>
 
       <div className="space-y-2">
-        <div className="flex items-center justify-between text-xs text-slate-300">
+        <div className="flex items-center justify-between text-[15px] font-medium text-[#172B4D]">
           <span>White Noise vs AR(1) Reference ACF</span>
         </div>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -2157,9 +2157,9 @@ export const Investigator03: React.FC<Props> = ({
   );
 
   const videoApplicationControls = (
-    <div className="space-y-4 text-xs">
+    <div className="space-y-4 text-[16px]">
       <div className="space-y-1.5">
-        <label htmlFor="inv3-vid-source" className="block text-slate-300 font-medium">
+        <label htmlFor="inv3-vid-source" className="block text-[16px] text-[#172B4D] font-medium">
           Video Sequence Source
         </label>
         <select
@@ -2168,7 +2168,7 @@ export const Investigator03: React.FC<Props> = ({
           onChange={(e) =>
             vidCtrl.updateDraft({ videoSource: e.target.value as 'synthetic' | 'uploaded' })
           }
-          className="w-full bg-[#080D18] border border-slate-700 rounded px-2.5 py-1.5 text-slate-100"
+          className="w-full bg-[#FFFFFF] border border-[#DCE3EB] rounded-md px-3 py-2 text-[17px] text-[#172B4D]"
         >
           <option value="synthetic">Synthetic Periodic Motion Video</option>
           {uploadedVideoFrames && (
@@ -2188,12 +2188,12 @@ export const Investigator03: React.FC<Props> = ({
       />
 
       {vidDraft.videoSource === 'synthetic' && (
-        <div className="space-y-1">
-          <div className="flex justify-between">
-            <label htmlFor="inv3-vid-cycles" className="text-slate-300">
+        <div className="space-y-1.5">
+          <div className="flex justify-between items-baseline">
+            <label htmlFor="inv3-vid-cycles" className="text-[16px] font-medium text-[#172B4D]">
               Synthetic Motion Cycles in Clip
             </label>
-            <span className="font-mono tabular-nums text-cyan-300">
+            <span className="font-mono tabular-nums text-[16px] font-semibold text-[#175CD3]">
               {vidDraft.cycles} cycles ({((vidDraft.cycles * vidDraft.fps) / vidDraft.numFrames).toFixed(2)} Hz)
             </span>
           </div>
@@ -2210,8 +2210,8 @@ export const Investigator03: React.FC<Props> = ({
         </div>
       )}
 
-      <div className="space-y-1">
-        <label htmlFor="inv3-vid-feat" className="block text-slate-300">
+      <div className="space-y-1.5">
+        <label htmlFor="inv3-vid-feat" className="block text-[16px] font-medium text-[#172B4D]">
           Condition B Temporal Feature
         </label>
         <select
@@ -2220,7 +2220,7 @@ export const Investigator03: React.FC<Props> = ({
           onChange={(e) =>
             vidCtrl.updateDraft({ featureModeB: e.target.value as VideoTemporalFeatureMode })
           }
-          className="w-full bg-[#080D18] border border-slate-700 rounded px-2.5 py-1.5 text-slate-100"
+          className="w-full bg-[#FFFFFF] border border-[#DCE3EB] rounded-md px-3 py-2 text-[17px] text-[#172B4D]"
         >
           <option value="roi_luma">ROI Mean Luminance + Camera Grain</option>
           <option value="frame_motion">Frame-to-Frame Motion Difference</option>
@@ -2228,12 +2228,12 @@ export const Investigator03: React.FC<Props> = ({
         </select>
       </div>
 
-      <div className="space-y-1">
-        <div className="flex justify-between">
-          <label htmlFor="inv3-vid-noise" className="text-slate-300">
+      <div className="space-y-1.5">
+        <div className="flex justify-between items-baseline">
+          <label htmlFor="inv3-vid-noise" className="text-[16px] font-medium text-[#172B4D]">
             Temporal Pixel Noise (σ)
           </label>
-          <span className="font-mono tabular-nums text-cyan-300">{vidDraft.noiseStd} lv</span>
+          <span className="font-mono tabular-nums text-[16px] font-semibold text-[#175CD3]">{vidDraft.noiseStd} lv</span>
         </div>
         <input
           id="inv3-vid-noise"
@@ -2248,12 +2248,12 @@ export const Investigator03: React.FC<Props> = ({
       </div>
 
       {vidDraft.featureModeB === 'ar1_drift' && (
-        <div className="space-y-1">
-          <div className="flex justify-between">
-            <label htmlFor="inv3-vid-ar" className="text-slate-300">
+        <div className="space-y-1.5">
+          <div className="flex justify-between items-baseline">
+            <label htmlFor="inv3-vid-ar" className="text-[16px] font-medium text-[#172B4D]">
               AR(1) Drift Correlation (a)
             </label>
-            <span className="font-mono tabular-nums text-amber-300">
+            <span className="font-mono tabular-nums text-[16px] font-semibold text-[#B45309]">
               {vidDraft.arCoef.toFixed(2)}
             </span>
           </div>
@@ -2270,12 +2270,12 @@ export const Investigator03: React.FC<Props> = ({
         </div>
       )}
 
-      <div className="space-y-1">
-        <div className="flex justify-between">
-          <label htmlFor="inv3-vid-maxlag" className="text-slate-300">
+      <div className="space-y-1.5">
+        <div className="flex justify-between items-baseline">
+          <label htmlFor="inv3-vid-maxlag" className="text-[16px] font-medium text-[#172B4D]">
             Max Frame Lag (K)
           </label>
-          <span className="font-mono tabular-nums text-cyan-300">
+          <span className="font-mono tabular-nums text-[16px] font-semibold text-[#175CD3]">
             {vidDraft.maxLag} frames ({(vidDraft.maxLag / Math.max(1, vidDraft.fps)).toFixed(2)} s)
           </span>
         </div>
@@ -2292,17 +2292,17 @@ export const Investigator03: React.FC<Props> = ({
       </div>
 
       <div className="space-y-1.5">
-        <label className="block text-slate-300 font-medium">ACF Estimator Normalization</label>
-        <div className="grid grid-cols-2 gap-1.5 bg-[#080D18] p-1 rounded-md border border-slate-800">
+        <label className="block text-[16px] text-[#172B4D] font-medium">ACF Estimator Normalization</label>
+        <div className="grid grid-cols-2 gap-1.5 bg-[#F5F7FA] p-1 rounded-lg border border-[#DCE3EB]">
           {(['biased', 'unbiased'] as const).map((m) => (
             <button
               key={m}
               type="button"
               onClick={() => vidCtrl.updateDraft({ normMode: m })}
-              className={`py-1.5 rounded text-xs font-medium capitalize transition-colors ${
+              className={`py-2 rounded-md text-[15px] font-semibold capitalize transition-colors ${
                 vidDraft.normMode === m
-                  ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/40'
-                  : 'text-slate-400 hover:text-slate-200'
+                  ? 'bg-[#175CD3] text-[#FFFFFF] shadow-xs'
+                  : 'text-[#52647A] hover:text-[#172B4D] hover:bg-[#FFFFFF]'
               }`}
             >
               {m}
@@ -2328,7 +2328,7 @@ export const Investigator03: React.FC<Props> = ({
       {vidWorkerError && (
         <div
           role="alert"
-          className="bg-rose-950/40 border border-rose-500/40 rounded px-3 py-2 text-xs text-rose-200"
+          className="bg-[#FEF2F2] border border-[#FECACA] rounded-md px-3.5 py-2.5 text-[15px] text-[#B42318]"
         >
           {vidWorkerError}
         </div>
@@ -2338,21 +2338,21 @@ export const Investigator03: React.FC<Props> = ({
 
   const videoApplicationPlots = (
     <div className="space-y-4">
-      <div className="bg-[#080D18] border border-slate-800 rounded-lg p-4 space-y-3 text-xs">
+      <div className="bg-[#FFFFFF] border border-[#DCE3EB] rounded-lg p-4 space-y-3 text-[16px] shadow-xs">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h4 className="text-xs font-semibold text-slate-100">
+            <h4 className="text-[18px] font-semibold text-[#172B4D]">
               Video Sequence Frame Scrubber &amp; ROI Trace Inspector
             </h4>
-            <p className="text-[11px] text-slate-400">{videoBundle.condB.reason}</p>
+            <p className="text-[15px] text-[#52647A]">{videoBundle.condB.reason}</p>
           </div>
-          <span className="font-mono tabular-nums text-cyan-300">
+          <span className="font-mono tabular-nums text-[15px] font-semibold text-[#175CD3]">
             Frame #{vidPreviewFrame} / {Math.max(0, videoBundle.frames.length - 1)} ({videoBundle.condA.fps} FPS)
           </span>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-center">
-          <div className="md:col-span-4 bg-[#070B14] border border-slate-800 rounded p-2.5 flex flex-col items-center gap-2">
+          <div className="md:col-span-4 bg-[#F5F7FA] border border-[#DCE3EB] rounded-md p-3 flex flex-col items-center gap-2">
             <canvas
               ref={vidCanvasRef}
               aria-label={`Video analysis frame ${vidPreviewFrame}`}
@@ -2379,7 +2379,7 @@ export const Investigator03: React.FC<Props> = ({
                 {
                   id: 'vid-trace-a',
                   label: videoBundle.labelA,
-                  color: '#06B6D4',
+                  color: '#175CD3',
                   points: videoBundle.condA.frameIndices.map((x, i) => ({
                     x,
                     y: videoBundle.condA.temporalTrace[i],
@@ -2388,7 +2388,7 @@ export const Investigator03: React.FC<Props> = ({
                 {
                   id: 'vid-trace-b',
                   label: videoBundle.labelB,
-                  color: '#F59E0B',
+                  color: '#B45309',
                   points: videoBundle.condB.frameIndices.map((x, i) => ({
                     x,
                     y: videoBundle.condB.temporalTrace[i],
@@ -2438,7 +2438,7 @@ export const Investigator03: React.FC<Props> = ({
     <div
       role="tablist"
       aria-label="Investigator 03 Real-World Engineering Applications"
-      className="flex flex-wrap items-center gap-2 bg-[#080D18] border border-slate-800 rounded-lg p-1.5"
+      className="flex flex-wrap items-center gap-2 bg-[#F5F7FA] border border-[#DCE3EB] rounded-lg p-1.5"
       onKeyDown={(e) => {
         const order: ApplicationMode[] = ['audio', 'vibration', 'video'];
         const curIdx = order.indexOf(appMode);
@@ -2457,10 +2457,10 @@ export const Investigator03: React.FC<Props> = ({
         role="tab"
         aria-selected={appMode === 'audio'}
         onClick={() => setAppMode('audio')}
-        className={`px-3.5 py-2 rounded-md text-xs font-semibold transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-cyan-400 ${
+        className={`px-4 py-2 rounded-md text-[16px] font-semibold transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-[#175CD3] ${
           appMode === 'audio'
-            ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/40'
-            : 'text-slate-400 hover:text-slate-200'
+            ? 'bg-[#175CD3] text-[#FFFFFF] shadow-xs'
+            : 'text-[#52647A] hover:text-[#172B4D] hover:bg-[#FFFFFF]'
         }`}
       >
         1. Detect Musical Pitch Using Autocorrelation
@@ -2471,10 +2471,10 @@ export const Investigator03: React.FC<Props> = ({
         role="tab"
         aria-selected={appMode === 'vibration'}
         onClick={() => setAppMode('vibration')}
-        className={`px-3.5 py-2 rounded-md text-xs font-semibold transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-cyan-400 ${
+        className={`px-4 py-2 rounded-md text-[16px] font-semibold transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-[#175CD3] ${
           appMode === 'vibration'
-            ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/40'
-            : 'text-slate-400 hover:text-slate-200'
+            ? 'bg-[#175CD3] text-[#FFFFFF] shadow-xs'
+            : 'text-[#52647A] hover:text-[#172B4D] hover:bg-[#FFFFFF]'
         }`}
       >
         2. Machine Vibration &amp; Periodic Detection
@@ -2485,15 +2485,15 @@ export const Investigator03: React.FC<Props> = ({
         role="tab"
         aria-selected={appMode === 'video'}
         onClick={() => setAppMode('video')}
-        className={`px-3.5 py-2 rounded-md text-xs font-semibold transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-cyan-400 ${
+        className={`px-4 py-2 rounded-md text-[16px] font-semibold transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-[#175CD3] ${
           appMode === 'video'
-            ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/40'
-            : 'text-slate-400 hover:text-slate-200'
+            ? 'bg-[#175CD3] text-[#FFFFFF] shadow-xs'
+            : 'text-[#52647A] hover:text-[#172B4D] hover:bg-[#FFFFFF]'
         }`}
       >
         3. Video Temporal Patterns
       </button>
-      <span className="ml-auto text-[11px] text-slate-400 px-2 hidden sm:inline">
+      <span className="ml-auto text-[15px] text-[#52647A] px-2 hidden sm:inline">
         {appMode === 'audio'
           ? 'Musical pitch & speech formant detection via lag autocorrelation'
           : appMode === 'vibration'

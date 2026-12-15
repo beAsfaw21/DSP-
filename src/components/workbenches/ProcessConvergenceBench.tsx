@@ -185,15 +185,15 @@ export const ProcessConvergenceBench: React.FC<ProcessConvergenceBenchProps> = (
   return (
     <section
       aria-label="Process Convergence and Control Workbench"
-      className="bg-[#0B1220] border border-slate-800 rounded-lg p-4 sm:p-5 space-y-4"
+      className="bg-[#FFFFFF] border border-[#DCE3EB] rounded-lg shadow-xs p-5 sm:p-6 space-y-5"
       data-testid="inv2-process-workbench"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2 text-xs font-semibold text-emerald-300">
+        <div className="flex items-center gap-2 text-[20px] font-bold text-[#172B4D]">
           {mode === 'temperature' ? (
-            <Thermometer className="w-4 h-4 shrink-0" aria-hidden="true" />
+            <Thermometer className="w-5 h-5 text-[#15803D] shrink-0" aria-hidden="true" />
           ) : (
-            <ImageIcon className="w-4 h-4 shrink-0" aria-hidden="true" />
+            <ImageIcon className="w-5 h-5 text-[#15803D] shrink-0" aria-hidden="true" />
           )}
           <span>
             E1. Interactive System Diagram:{' '}
@@ -202,35 +202,35 @@ export const ProcessConvergenceBench: React.FC<ProcessConvergenceBenchProps> = (
               : 'How Pixel Noise & 8-Bit Clipping Affect Image Quality'}
           </span>
         </div>
-        <span className="text-xs font-mono tabular-nums text-slate-400">
+        <span className="text-[16px] font-mono tabular-nums text-[#52647A]">
           <MathFormula tex={`\\frac{N}{N-1} = ${besselCheck.besselRatio.toFixed(4)}`} />
         </span>
       </div>
 
       {/* Clickable 4-Step System Flow */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-2">
+      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
         {stages.map((st, idx) => {
           const active = activeStage === st.id;
           return (
-            <div key={st.id} className="flex items-stretch gap-1.5 min-w-0">
+            <div key={st.id} className="flex items-stretch gap-2 min-w-0">
               <button
                 type="button"
                 onClick={() => setActiveStage(st.id)}
-                className={`flex-1 min-w-0 text-left rounded-md border px-3 py-2 transition-colors ${
+                className={`flex-1 min-w-0 text-left rounded-md border px-4 py-3 transition-colors ${
                   active
-                    ? 'bg-emerald-500/15 border-emerald-400/70 text-slate-50'
-                    : 'bg-[#070B14] border-slate-800 text-slate-300 hover:border-slate-600'
+                    ? 'bg-[#F0FDF4] border-[#15803D] text-[#172B4D]'
+                    : 'bg-[#F5F7FA] border-[#DCE3EB] text-[#172B4D] hover:border-[#15803D]'
                 }`}
               >
-                <div className="text-[11px] font-mono text-emerald-400">Step {st.step}</div>
-                <div className="text-xs font-semibold mt-0.5 truncate">{st.title}</div>
-                <div className="text-[11px] font-mono tabular-nums text-slate-400 mt-0.5 truncate">
+                <div className="text-[14px] font-mono font-semibold text-[#15803D]">Step {st.step}</div>
+                <div className="text-[16px] font-semibold mt-0.5 truncate">{st.title}</div>
+                <div className="text-[14px] font-mono tabular-nums text-[#52647A] mt-0.5 truncate">
                   {st.summary}
                 </div>
               </button>
               {idx < stages.length - 1 && (
-                <div className="hidden xl:flex items-center text-slate-600 shrink-0">
-                  <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+                <div className="hidden xl:flex items-center text-[#52647A] shrink-0">
+                  <ArrowRight className="w-4 h-4" aria-hidden="true" />
                 </div>
               )}
             </div>
@@ -238,10 +238,10 @@ export const ProcessConvergenceBench: React.FC<ProcessConvergenceBenchProps> = (
         })}
       </div>
 
-      <div className="bg-[#070B14] border border-slate-800 rounded-md px-4 py-2.5 text-xs text-slate-300 leading-relaxed">
+      <div className="bg-[#F5F7FA] border border-[#DCE3EB] rounded-md px-5 py-3.5 text-[17px] text-[#52647A] leading-[1.6]">
         {activeStage === 'sensor' && (
           <span>
-            <strong className="text-slate-100">Step 01: </strong>
+            <strong className="text-[#172B4D]">Step 01: </strong>
             {mode === 'temperature'
               ? `Each temperature reading is a noisy snapshot around the true process temperature (${nominalTempC.toFixed(1)} °C). One single reading can easily mislead an operator.`
               : 'Every pixel stores Red, Green, and Blue brightness numbers from 0 (black) to 255 (brightest white).'}
@@ -249,7 +249,7 @@ export const ProcessConvergenceBench: React.FC<ProcessConvergenceBenchProps> = (
         )}
         {activeStage === 'window' && (
           <span>
-            <strong className="text-slate-100">Step 02: </strong>
+            <strong className="text-[#172B4D]">Step 02: </strong>
             {mode === 'temperature'
               ? 'We choose how many samples N to average together. Small N reacts fast to sudden faults, while large N smooths out random jitter.'
               : 'Noise is added independently to every color channel across the whole image grid, unlike 1D audio where noise flows in time.'}
@@ -257,7 +257,7 @@ export const ProcessConvergenceBench: React.FC<ProcessConvergenceBenchProps> = (
         )}
         {activeStage === 'average' && (
           <span>
-            <strong className="text-slate-100">Step 03: </strong>
+            <strong className="text-[#172B4D]">Step 03: </strong>
             {mode === 'temperature' ? (
               <>
                 Averaging shrinks random error by <MathFormula tex="\text{SE} = \sigma/\sqrt{N}" />, and dividing variance by{' '}
@@ -270,7 +270,7 @@ export const ProcessConvergenceBench: React.FC<ProcessConvergenceBenchProps> = (
         )}
         {activeStage === 'decision' && (
           <span>
-            <strong className="text-slate-100">Step 04: </strong>
+            <strong className="text-[#172B4D]">Step 04: </strong>
             {mode === 'temperature'
               ? `Readings above ${alarmThresholdC.toFixed(1)} °C trigger an alarm. Distinguishing random spikes from a real temperature shift prevents false shutdowns.`
               : `PSNR (${psnrA} dB vs ${psnrB} dB) summarizes average pixel error in decibels: higher PSNR means a cleaner picture.`}
@@ -278,33 +278,33 @@ export const ProcessConvergenceBench: React.FC<ProcessConvergenceBenchProps> = (
         )}
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
         {/* Left: Standard Error Funnel & Live Bessel (N-1 vs N) Comparison */}
-        <div className="lg:col-span-6 lab-grid-surface border border-slate-800 rounded-md p-4 space-y-3">
-          <div className="flex items-center justify-between gap-2 text-xs">
-            <span className="inline-flex items-center gap-1.5 font-semibold text-slate-200">
-              <BarChart3 className="w-3.5 h-3.5 text-emerald-400" aria-hidden="true" />
+        <div className="lg:col-span-6 lab-grid-surface border border-[#DCE3EB] rounded-md p-5 space-y-4">
+          <div className="flex items-center justify-between gap-2 text-[16px]">
+            <span className="inline-flex items-center gap-2 font-semibold text-[#172B4D]">
+              <BarChart3 className="w-4 h-4 text-[#15803D]" aria-hidden="true" />
               How Averaging Error Shrinks With N
             </span>
-            <span className="text-emerald-300">
+            <span className="text-[#15803D]">
               <MathFormula tex="\text{SE} = \frac{\sigma}{\sqrt{N}}" />
             </span>
           </div>
 
-          <div className="space-y-2 text-xs font-mono tabular-nums">
+          <div className="space-y-2.5 text-[15px] font-mono tabular-nums">
             {convergence.map((pt) => {
               const pct = Math.max(6, (pt.theoreticalSE / maxSe) * 100);
               return (
                 <div key={pt.n} className="space-y-1">
-                  <div className="flex justify-between text-slate-300">
-                    <span>N = {pt.n.toLocaleString()}</span>
-                    <span>
-                      Expected error = {pt.theoreticalSE.toFixed(4)} · Actual |x̄−μ| = {pt.meanAbsError.toFixed(4)}
+                  <div className="flex justify-between text-[#172B4D]">
+                    <span className="font-semibold">N = {pt.n.toLocaleString()}</span>
+                    <span className="text-[#52647A]">
+                      Expected = {pt.theoreticalSE.toFixed(4)} · Actual |x̄−μ| = {pt.meanAbsError.toFixed(4)}
                     </span>
                   </div>
-                  <div className="h-2.5 bg-slate-900 border border-slate-800 rounded overflow-hidden">
+                  <div className="h-3 bg-[#FFFFFF] border border-[#DCE3EB] rounded overflow-hidden">
                     <div
-                      className="h-full bg-emerald-400/80 transition-all duration-200"
+                      className="h-full bg-[#15803D] transition-all duration-200"
                       style={{ width: `${pct}%` }}
                     />
                   </div>
@@ -314,22 +314,22 @@ export const ProcessConvergenceBench: React.FC<ProcessConvergenceBenchProps> = (
           </div>
 
           {/* Live Bessel Estimator Comparison */}
-          <div className="pt-2.5 border-t border-slate-800/80 grid grid-cols-2 gap-3 text-xs">
-            <div className="bg-[#070B14] border border-slate-800 rounded p-2.5">
-              <div className="text-slate-400">
+          <div className="pt-3 border-t border-[#DCE3EB] grid grid-cols-2 gap-3 text-[16px]">
+            <div className="bg-[#FFFFFF] border border-[#DCE3EB] rounded p-3">
+              <div className="text-[#52647A]">
                 Unbiased <MathFormula tex="s^2" /> (divide by N−1)
               </div>
-              <div className="text-sm font-mono font-semibold tabular-nums text-emerald-300 mt-0.5">
+              <div className="text-[18px] font-mono font-bold tabular-nums text-[#15803D] mt-1">
                 {besselCheck.unbiasedVariance.toFixed(4)}
               </div>
             </div>
-            <div className="bg-[#070B14] border border-slate-800 rounded p-2.5">
-              <div className="text-slate-400">
+            <div className="bg-[#FFFFFF] border border-[#DCE3EB] rounded p-3">
+              <div className="text-[#52647A]">
                 Biased <MathFormula tex="\hat{\sigma}^2" /> (divide by N)
               </div>
-              <div className="text-sm font-mono font-semibold tabular-nums text-amber-300 mt-0.5">
+              <div className="text-[18px] font-mono font-bold tabular-nums text-[#B45309] mt-1">
                 {besselCheck.biasedVariance.toFixed(4)}{' '}
-                <span className="text-[11px] text-slate-400">
+                <span className="text-[14px] text-[#52647A]">
                   (−{besselCheck.relativeBiasPct.toFixed(2)}%)
                 </span>
               </div>
@@ -338,58 +338,58 @@ export const ProcessConvergenceBench: React.FC<ProcessConvergenceBenchProps> = (
         </div>
 
         {/* Right: Mode-specific Application Monitor */}
-        <div className="lg:col-span-6 bg-[#070B14] border border-slate-800 rounded-md p-4 flex flex-col justify-between gap-4">
+        <div className="lg:col-span-6 bg-[#F5F7FA] border border-[#DCE3EB] rounded-md p-5 flex flex-col justify-between gap-4">
           {mode === 'temperature' ? (
             <>
               <div className="space-y-1">
-                <div className="text-xs font-semibold text-slate-200">
+                <div className="text-[18px] font-semibold text-[#172B4D]">
                   Process Temperature vs. +3.0 °C Alarm Line
                 </div>
-                <p className="text-xs text-slate-400">
+                <p className="text-[16px] text-[#52647A]">
                   Compares Condition A vs. B averages against the target ({nominalTempC.toFixed(1)} °C) and warning limit ({alarmThresholdC.toFixed(1)} °C).
                 </p>
               </div>
 
               <div className="space-y-2">
-                <div className="relative h-7 bg-slate-900 border border-slate-800 rounded overflow-hidden">
+                <div className="relative h-8 bg-[#FFFFFF] border border-[#DCE3EB] rounded overflow-hidden">
                   <div
-                    className="absolute inset-y-0 right-0 bg-rose-500/20 border-l border-rose-400/70"
+                    className="absolute inset-y-0 right-0 bg-[#FEE2E2] border-l-2 border-[#B42318]"
                     style={{ left: `${toTempPct(alarmThresholdC)}%` }}
                   />
                   <div
                     title={`Target ${nominalTempC.toFixed(1)} °C`}
-                    className="absolute inset-y-0 w-0.5 bg-slate-300"
+                    className="absolute inset-y-0 w-0.5 bg-[#52647A]"
                     style={{ left: `${toTempPct(nominalTempC)}%` }}
                   />
                   <div
                     title={`${condALabel}: ${meanA.toFixed(2)} °C`}
-                    className="absolute top-1 bottom-1 w-2 -ml-1 rounded-xs bg-cyan-400"
+                    className="absolute top-1 bottom-1 w-2.5 -ml-1 rounded-xs bg-[#175CD3]"
                     style={{ left: `${toTempPct(meanA)}%` }}
                   />
                   <div
                     title={`${condBLabel}: ${meanB.toFixed(2)} °C`}
-                    className="absolute top-1 bottom-1 w-2 -ml-1 rounded-xs bg-amber-400"
+                    className="absolute top-1 bottom-1 w-2.5 -ml-1 rounded-xs bg-[#B45309]"
                     style={{ left: `${toTempPct(meanB)}%` }}
                   />
                 </div>
-                <div className="flex flex-wrap justify-between gap-2 text-[11px] font-mono tabular-nums text-slate-400">
+                <div className="flex flex-wrap justify-between gap-2 text-[14px] font-mono tabular-nums text-[#52647A]">
                   <span>{tempMin.toFixed(1)} °C</span>
-                  <span className="text-slate-200">Target {nominalTempC.toFixed(1)} °C</span>
-                  <span className="text-rose-300">Alarm {alarmThresholdC.toFixed(1)} °C</span>
+                  <span className="text-[#172B4D] font-semibold">Target {nominalTempC.toFixed(1)} °C</span>
+                  <span className="text-[#B42318] font-semibold">Alarm {alarmThresholdC.toFixed(1)} °C</span>
                   <span>{tempMax.toFixed(1)} °C</span>
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-3 text-xs">
-                <div className="bg-[#0B1220] border border-slate-800 rounded p-2.5">
-                  <div className="text-cyan-300 font-medium truncate">{condALabel}</div>
-                  <div className="font-mono tabular-nums text-slate-100 mt-0.5">
+              <div className="grid grid-cols-2 gap-3 text-[16px]">
+                <div className="bg-[#FFFFFF] border border-[#DCE3EB] rounded p-3">
+                  <div className="text-[#175CD3] font-semibold truncate">{condALabel}</div>
+                  <div className="font-mono tabular-nums text-[#172B4D] mt-1 font-semibold">
                     Mean {meanA.toFixed(2)} °C · {exceedA} alarms
                   </div>
                 </div>
-                <div className="bg-[#0B1220] border border-slate-800 rounded p-2.5">
-                  <div className="text-amber-300 font-medium truncate">{condBLabel}</div>
-                  <div className="font-mono tabular-nums text-slate-100 mt-0.5">
+                <div className="bg-[#FFFFFF] border border-[#DCE3EB] rounded p-3">
+                  <div className="text-[#B45309] font-semibold truncate">{condBLabel}</div>
+                  <div className="font-mono tabular-nums text-[#172B4D] mt-1 font-semibold">
                     Mean {meanB.toFixed(2)} °C · {exceedB} alarms
                   </div>
                 </div>
@@ -398,30 +398,30 @@ export const ProcessConvergenceBench: React.FC<ProcessConvergenceBenchProps> = (
           ) : (
             <>
               <div className="space-y-1">
-                <div className="text-xs font-semibold text-slate-200">
+                <div className="text-[18px] font-semibold text-[#172B4D]">
                   8-Bit Pixel Saturation [0, 255] &amp; Image Clarity (PSNR)
                 </div>
-                <p className="text-xs text-slate-400">
+                <p className="text-[16px] text-[#52647A] leading-[1.6]">
                   When noise pushes pixel values past 0 or 255, they get chopped off (clipped), erasing detail in bright or dark areas.
                 </p>
               </div>
 
-              <div className="grid grid-cols-2 gap-3 text-xs">
-                <div className="bg-[#0B1220] border border-slate-800 rounded p-3 space-y-1">
-                  <div className="text-cyan-300 font-medium truncate">{condALabel}</div>
-                  <div className="text-lg font-mono font-bold tabular-nums text-slate-100">
-                    {psnrA} <span className="text-xs font-normal text-slate-400">dB PSNR</span>
+              <div className="grid grid-cols-2 gap-3 text-[16px]">
+                <div className="bg-[#FFFFFF] border border-[#DCE3EB] rounded p-4 space-y-1.5">
+                  <div className="text-[#175CD3] font-semibold truncate">{condALabel}</div>
+                  <div className="text-[22px] font-mono font-bold tabular-nums text-[#172B4D]">
+                    {psnrA} <span className="text-[15px] font-normal text-[#52647A]">dB PSNR</span>
                   </div>
-                  <div className="font-mono tabular-nums text-slate-400">
+                  <div className="text-[14px] font-mono tabular-nums text-[#52647A]">
                     Avg Brightness={lumaMeanA.toFixed(1)} · Clipped {((clippedA / Math.max(1, totalChannels)) * 100).toFixed(2)}%
                   </div>
                 </div>
-                <div className="bg-[#0B1220] border border-slate-800 rounded p-3 space-y-1">
-                  <div className="text-amber-300 font-medium truncate">{condBLabel}</div>
-                  <div className="text-lg font-mono font-bold tabular-nums text-slate-100">
-                    {psnrB} <span className="text-xs font-normal text-slate-400">dB PSNR</span>
+                <div className="bg-[#FFFFFF] border border-[#DCE3EB] rounded p-4 space-y-1.5">
+                  <div className="text-[#B45309] font-semibold truncate">{condBLabel}</div>
+                  <div className="text-[22px] font-mono font-bold tabular-nums text-[#172B4D]">
+                    {psnrB} <span className="text-[15px] font-normal text-[#52647A]">dB PSNR</span>
                   </div>
-                  <div className="font-mono tabular-nums text-slate-400">
+                  <div className="text-[14px] font-mono tabular-nums text-[#52647A]">
                     Avg Brightness={lumaMeanB.toFixed(1)} · Clipped {((clippedB / Math.max(1, totalChannels)) * 100).toFixed(2)}%
                   </div>
                 </div>

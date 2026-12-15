@@ -97,11 +97,11 @@ export const VideoFrameComparer: React.FC<VideoFrameComparerProps> = ({
   };
 
   return (
-    <div data-testid={testId} className="bg-[#0D1422] border border-slate-800 rounded-lg p-4 space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
+    <div data-testid={testId} className="bg-[#FFFFFF] border border-[#DCE3EB] rounded-xl p-5 space-y-4 shadow-xs">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h4 className="text-xs font-semibold text-slate-200">{title}</h4>
-          <p className="text-[11px] font-mono tabular-nums text-slate-400">
+          <h4 className="text-[19px] font-semibold text-[#172B4D]">{title}</h4>
+          <p className="text-[15px] font-mono tabular-nums text-[#52647A]">
             {totalFrames} frames · {result.width}×{result.height} px · {result.fps} FPS (Canvas sequence, not re-encoded MP4)
           </p>
         </div>
@@ -110,73 +110,73 @@ export const VideoFrameComparer: React.FC<VideoFrameComparerProps> = ({
             type="button"
             onClick={() => setPlaying((p) => !p)}
             aria-label={playing ? 'Pause reconstructed video' : 'Play reconstructed video'}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold bg-cyan-400 text-slate-950 rounded hover:bg-cyan-300 transition-colors"
+            className="inline-flex items-center gap-1.5 px-4 py-2 text-[16px] font-semibold bg-[#175CD3] text-white rounded-md hover:bg-[#144EB8] transition-colors"
           >
-            {playing ? <Pause className="w-3.5 h-3.5" aria-hidden="true" /> : <Play className="w-3.5 h-3.5" aria-hidden="true" />}
+            {playing ? <Pause className="w-4 h-4" aria-hidden="true" /> : <Play className="w-4 h-4" aria-hidden="true" />}
             {playing ? 'Pause' : 'Play Frames'}
           </button>
           <button
             type="button"
             onClick={handleDownloadTelemetry}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-300 border border-slate-700 rounded hover:border-slate-500 transition-colors"
+            className="inline-flex items-center gap-1.5 px-4 py-2 text-[16px] font-medium text-[#172B4D] bg-[#F5F7FA] border border-[#DCE3EB] rounded-md hover:border-[#175CD3] transition-colors"
           >
-            <Download className="w-3.5 h-3.5" aria-hidden="true" />
+            <Download className="w-4 h-4" aria-hidden="true" />
             Metrics JSON
           </button>
         </div>
       </div>
 
       <div className={`grid grid-cols-1 ${comparisonResult ? 'md:grid-cols-3' : 'md:grid-cols-2'} gap-4`}>
-        <div className="bg-[#070B14] border border-slate-800 rounded p-3 space-y-2">
-          <div className="text-xs font-semibold text-emerald-300">
+        <div className="bg-[#F5F7FA] border border-[#DCE3EB] rounded-lg p-3.5 space-y-2">
+          <div className="text-[16px] font-semibold text-[#15803D]">
             Transmitted Source Frame #{clampedIdx}
           </div>
           <canvas
             ref={txCanvasRef}
             aria-label={`Transmitted video frame ${clampedIdx}`}
             style={{ imageRendering: 'pixelated' }}
-            className="w-full max-h-[220px] object-contain rounded-xs"
+            className="w-full max-h-[240px] object-contain rounded-xs"
           />
         </div>
-        <div className="bg-[#070B14] border border-slate-800 rounded p-3 space-y-2">
-          <div className="text-xs font-semibold text-cyan-300">
+        <div className="bg-[#F5F7FA] border border-[#DCE3EB] rounded-lg p-3.5 space-y-2">
+          <div className="text-[16px] font-semibold text-[#175CD3]">
             {primaryLabel} · #{clampedIdx}
           </div>
           <canvas
             ref={rxCanvasRef}
             aria-label={`Reconstructed video frame ${clampedIdx} Condition A`}
             style={{ imageRendering: 'pixelated' }}
-            className="w-full max-h-[220px] object-contain rounded-xs"
+            className="w-full max-h-[240px] object-contain rounded-xs"
           />
         </div>
         {comparisonResult && (
-          <div className="bg-[#070B14] border border-slate-800 rounded p-3 space-y-2">
-            <div className="text-xs font-semibold text-amber-300">
+          <div className="bg-[#F5F7FA] border border-[#DCE3EB] rounded-lg p-3.5 space-y-2">
+            <div className="text-[16px] font-semibold text-[#B45309]">
               {comparisonLabel} · #{clampedIdx}
             </div>
             <canvas
               ref={rxBCanvasRef}
               aria-label={`Reconstructed video frame ${clampedIdx} Condition B`}
               style={{ imageRendering: 'pixelated' }}
-              className="w-full max-h-[220px] object-contain rounded-xs"
+              className="w-full max-h-[240px] object-contain rounded-xs"
             />
           </div>
         )}
       </div>
 
-      <div className="space-y-1.5 text-xs">
+      <div className="space-y-2 text-[16px]">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <label htmlFor="video-frame-scrubber" className="text-slate-300">
+          <label htmlFor="video-frame-scrubber" className="text-[#172B4D] font-medium">
             Frame Scrubber (#{clampedIdx} of {totalFrames - 1})
           </label>
-          <div className="flex flex-wrap gap-x-4 gap-y-1 font-mono tabular-nums text-[11px]">
+          <div className="flex flex-wrap gap-x-4 gap-y-1 font-mono tabular-nums text-[15px] font-semibold">
             {metric && (
-              <span className="text-cyan-300">
+              <span className="text-[#175CD3]">
                 A ({metric.timestampSec.toFixed(2)}s): {metric.bitErrors} errs · BER {metric.empiricalBer.toExponential(2)} · PSNR {Number.isFinite(metric.psnrDb) ? `${metric.psnrDb.toFixed(2)} dB` : '+Inf'}
               </span>
             )}
             {metricB && (
-              <span className="text-amber-300">
+              <span className="text-[#B45309]">
                 B: {metricB.bitErrors} errs · BER {metricB.empiricalBer.toExponential(2)} · PSNR {Number.isFinite(metricB.psnrDb) ? `${metricB.psnrDb.toFixed(2)} dB` : '+Inf'}
               </span>
             )}

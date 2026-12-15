@@ -49,48 +49,48 @@ export const OverviewDashboard: React.FC<NavProps> = ({
   return (
     <div className="space-y-8 pb-12">
       {/* Focused Application & Investigation Overview */}
-      <section className="lab-grid-surface border border-slate-800 rounded-lg p-6 lg:p-8 space-y-4">
-        <div className="text-xs text-cyan-400 font-mono">
+      <section className="lab-grid-surface border border-[#DCE3EB] rounded-xl p-6 lg:p-8 space-y-4 shadow-xs">
+        <div className="text-[16px] text-[#175CD3] font-mono font-semibold">
           Random Signal Analysis · Five Interactive Engineering Investigations
         </div>
-        <h1 className="text-2xl sm:text-4xl font-semibold tracking-tight text-slate-50">
+        <h1 className="text-[30px] sm:text-[36px] font-bold tracking-tight text-[#172B4D] leading-tight">
           Random Signal Analysis Laboratory
         </h1>
-        <p className="text-sm sm:text-base text-slate-300 leading-relaxed max-w-4xl">
+        <p className="text-[18px] text-[#52647A] leading-[1.65] max-w-4xl">
           Select any investigator to launch its assigned real-world interactive simulation directly,
           alongside complete investigation Q&amp;As, theory, results analysis, and technical defense.
         </p>
-        <div className="flex flex-wrap items-center gap-3 pt-1">
+        <div className="flex flex-wrap items-center gap-3 pt-2">
           <button
             type="button"
             onClick={() => onNavigate('inv01')}
-            className="inline-flex items-center gap-2 px-4 py-2.5 text-xs font-semibold bg-cyan-400 text-slate-950 rounded-md hover:bg-cyan-300 transition-colors whitespace-nowrap shrink-0"
+            className="inline-flex items-center gap-2 px-5 py-2.5 text-[17px] font-semibold bg-[#175CD3] text-white rounded-md hover:bg-[#144EB8] shadow-xs transition-colors whitespace-nowrap shrink-0"
           >
             Open Investigator 1
-            <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+            <ArrowRight className="w-4 h-4" aria-hidden="true" />
           </button>
           <button
             type="button"
             onClick={() => onNavigate('comparison')}
-            className="inline-flex items-center gap-2 px-4 py-2.5 text-xs font-semibold bg-[#0B1220] text-cyan-200 border border-cyan-500/40 rounded-md hover:border-cyan-400 transition-colors whitespace-nowrap shrink-0"
+            className="inline-flex items-center gap-2 px-5 py-2.5 text-[17px] font-semibold bg-[#FFFFFF] text-[#175CD3] border border-[#175CD3]/35 rounded-md hover:bg-[#EFF6FF] transition-colors whitespace-nowrap shrink-0"
           >
             Coupled Cross-Domain Simulation
           </button>
           <button
             type="button"
             onClick={onOpenGroupPresentation}
-            className="inline-flex items-center gap-2 px-4 py-2.5 text-xs font-semibold bg-[#080D18] text-slate-200 border border-slate-700 rounded-md hover:border-slate-500 transition-colors whitespace-nowrap shrink-0"
+            className="inline-flex items-center gap-2 px-5 py-2.5 text-[17px] font-semibold bg-[#FFFFFF] text-[#172B4D] border border-[#DCE3EB] rounded-md hover:border-[#175CD3] hover:bg-[#F5F7FA] transition-colors whitespace-nowrap shrink-0"
           >
-            <Presentation className="w-3.5 h-3.5 text-cyan-400" aria-hidden="true" />
+            <Presentation className="w-4 h-4 text-[#175CD3]" aria-hidden="true" />
             Present Group
           </button>
           {onOpenUnifiedPresentation && (
             <button
               type="button"
               onClick={onOpenUnifiedPresentation}
-              className="inline-flex items-center gap-2 px-4 py-2.5 text-xs font-semibold bg-emerald-500/15 text-emerald-200 border border-emerald-500/40 rounded-md hover:border-emerald-400 transition-colors whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-2 px-5 py-2.5 text-[17px] font-semibold bg-[#F0FDF4] text-[#15803D] border border-[#15803D]/35 rounded-md hover:bg-[#DCFCE7] transition-colors whitespace-nowrap shrink-0"
             >
-              <Presentation className="w-3.5 h-3.5 text-emerald-400" aria-hidden="true" />
+              <Presentation className="w-4 h-4 text-[#15803D]" aria-hidden="true" />
               Present Unified Project (All 5)
             </button>
           )}
@@ -98,39 +98,39 @@ export const OverviewDashboard: React.FC<NavProps> = ({
       </section>
 
       {/* Five Investigators & Assigned Real-World Applications */}
-      <section className="space-y-4">
+      <section className="space-y-5">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <h2 className="text-lg font-semibold text-slate-100">
+          <h2 className="text-[24px] font-semibold text-[#172B4D]">
             Five Investigations &amp; Real-World Applications
           </h2>
-          <span className="text-xs text-slate-400">
+          <span className="text-[16px] text-[#52647A]">
             Selecting any investigator opens its primary application immediately
           </span>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
           {INVESTIGATORS.map((inv) => {
             const name = investigatorNames[inv.id];
             return (
               <article
                 key={inv.id}
-                className="bg-[#0B1220] border border-slate-800 rounded-lg p-5 flex flex-col justify-between gap-4 hover:border-cyan-500/40 transition-colors"
+                className="bg-[#FFFFFF] border border-[#DCE3EB] rounded-xl p-6 flex flex-col justify-between gap-4 shadow-xs hover:border-[#175CD3]/50 transition-colors"
               >
-                <div className="space-y-2.5">
-                  <div className="text-xs font-mono text-cyan-400">
+                <div className="space-y-3">
+                  <div className="text-[16px] font-mono font-semibold text-[#175CD3]">
                     Investigator {inv.number} · {name}
                   </div>
-                  <h3 className="text-base font-semibold text-slate-100 leading-snug">
+                  <h3 className="text-[21px] font-semibold text-[#172B4D] leading-snug">
                     {FOCUSED_INVESTIGATOR_LABELS[inv.id]}
                   </h3>
-                  <p className="text-xs text-cyan-200/90 leading-relaxed">
+                  <p className="text-[17px] text-[#172B4D] leading-[1.6]">
                     {inv.investigationQuestion}
                   </p>
-                  <div className="bg-[#070B14] border border-slate-800/90 rounded px-3 py-2 text-xs text-slate-300 space-y-1.5">
-                    <div className="text-emerald-300 font-semibold">
+                  <div className="bg-[#F5F7FA] border border-[#DCE3EB] rounded-lg px-4 py-3 text-[16px] text-[#52647A] space-y-2">
+                    <div className="text-[#15803D] font-semibold">
                       Default App: {DEFAULT_APPLICATION_LABELS[inv.id]}
                     </div>
-                    <ul className="space-y-0.5 text-[11px] text-slate-300 list-disc pl-4">
+                    <ul className="space-y-1 text-[16px] text-[#52647A] list-disc pl-5 leading-relaxed">
                       {inv.assignedApplications.map((app) => (
                         <li key={app}>{app}</li>
                       ))}
@@ -138,20 +138,20 @@ export const OverviewDashboard: React.FC<NavProps> = ({
                   </div>
                 </div>
 
-                <div className="pt-3 border-t border-slate-800 flex items-center justify-between gap-2">
+                <div className="pt-3 border-t border-[#DCE3EB] flex items-center justify-between gap-2">
                   <button
                     type="button"
                     onClick={() => onNavigate(inv.id)}
-                    className="inline-flex items-center gap-1.5 text-xs font-semibold text-cyan-400 hover:text-cyan-300 transition-colors"
+                    className="inline-flex items-center gap-2 text-[17px] font-semibold text-[#175CD3] hover:text-[#144EB8] transition-colors"
                   >
                     Open Application
-                    <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+                    <ArrowRight className="w-4 h-4" aria-hidden="true" />
                   </button>
                   {inv.id === 'inv05' && onOpenUnifiedPresentation && (
                     <button
                       type="button"
                       onClick={onOpenUnifiedPresentation}
-                      className="text-[11px] font-semibold text-emerald-300 hover:text-emerald-200 transition-colors"
+                      className="text-[16px] font-semibold text-[#15803D] hover:underline transition-colors"
                     >
                       Unified Deck →
                     </button>
@@ -196,15 +196,17 @@ export const ResultsComparisonView: React.FC = () => {
 
   return (
     <div className="space-y-6 pb-12">
-      <header className="border-b border-slate-800 pb-5 flex flex-wrap items-end justify-between gap-4">
+      <header className="border-b border-[#DCE3EB] pb-5 flex flex-wrap items-end justify-between gap-4">
         <div className="space-y-2 max-w-4xl">
-          <div className="text-xs font-mono text-cyan-400">Cross-Investigation Synthesis</div>
-          <h1 className="text-2xl sm:text-3xl font-semibold text-slate-50">
+          <div className="text-[16px] font-mono font-semibold text-[#175CD3]">
+            Cross-Investigation Synthesis
+          </div>
+          <h1 className="text-[28px] sm:text-[32px] font-bold text-[#172B4D]">
             Coupled Results Comparison
           </h1>
-          <p className="text-sm text-slate-300 leading-relaxed">
-            Adjust temporal correlation <span className="font-mono text-cyan-300">a</span> and
-            channel <span className="font-mono text-amber-300">Eb/N0</span> simultaneously to verify
+          <p className="text-[18px] text-[#52647A] leading-[1.6]">
+            Adjust temporal correlation <span className="font-mono font-semibold text-[#175CD3]">a</span> and
+            channel <span className="font-mono font-semibold text-[#B45309]">Eb/N0</span> simultaneously to verify
             how probability distribution, autocorrelation, PSD, and digital link BER interact.
           </p>
         </div>
@@ -214,19 +216,21 @@ export const ResultsComparisonView: React.FC = () => {
             setSharedA(0.75);
             setSharedSnrDb(6.0);
           }}
-          className="px-3 py-1.5 text-xs font-medium text-slate-200 bg-[#0F1624] border border-slate-700 rounded-md hover:border-slate-500 whitespace-nowrap"
+          className="px-4 py-2 text-[17px] font-medium text-[#172B4D] bg-[#FFFFFF] border border-[#DCE3EB] rounded-md hover:border-[#175CD3] hover:bg-[#F5F7FA] whitespace-nowrap"
         >
           Restore Defaults
         </button>
       </header>
 
-      <div className="bg-[#0F1624] border border-slate-800 rounded-lg p-5 grid grid-cols-1 md:grid-cols-2 gap-6">
-        <div className="space-y-1.5 text-xs">
-          <div className="flex justify-between">
-            <label htmlFor="cmp-a" className="text-slate-200 font-medium">
+      <div className="bg-[#F5F7FA] border border-[#DCE3EB] rounded-xl p-6 grid grid-cols-1 md:grid-cols-2 gap-6">
+        <div className="space-y-2">
+          <div className="flex justify-between gap-3 items-baseline">
+            <label htmlFor="cmp-a" className="text-[17px] text-[#172B4D] font-semibold">
               Coupled AR(1) Temporal Correlation (a) — Variance held at 1.0
             </label>
-            <span className="font-mono tabular-nums text-cyan-300">{sharedA.toFixed(2)}</span>
+            <span className="font-mono text-[17px] font-semibold tabular-nums text-[#175CD3]">
+              {sharedA.toFixed(2)}
+            </span>
           </div>
           <input
             id="cmp-a"
@@ -239,12 +243,14 @@ export const ResultsComparisonView: React.FC = () => {
             className="w-full"
           />
         </div>
-        <div className="space-y-1.5 text-xs">
-          <div className="flex justify-between">
-            <label htmlFor="cmp-snr" className="text-slate-200 font-medium">
+        <div className="space-y-2">
+          <div className="flex justify-between gap-3 items-baseline">
+            <label htmlFor="cmp-snr" className="text-[17px] text-[#172B4D] font-semibold">
               Communication Channel Eb/N0
             </label>
-            <span className="font-mono tabular-nums text-amber-300">{sharedSnrDb.toFixed(1)} dB</span>
+            <span className="font-mono text-[17px] font-semibold tabular-nums text-[#B45309]">
+              {sharedSnrDb.toFixed(1)} dB
+            </span>
           </div>
           <input
             id="cmp-snr"
@@ -260,7 +266,7 @@ export const ResultsComparisonView: React.FC = () => {
       </div>
 
       {/* Live Coupled Telemetry */}
-      <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
         {[
           { label: 'Inv 01/02 Sample Mean', val: coupled.stats.sampleMean.toFixed(4), unit: 'V' },
           { label: 'Inv 02 Unbiased Variance', val: coupled.stats.unbiasedVariance.toFixed(4), unit: 'V^2' },
@@ -268,15 +274,15 @@ export const ResultsComparisonView: React.FC = () => {
           { label: 'Inv 04 Integrated PSD', val: coupled.psd.totalIntegratedPower.toFixed(4), unit: 'V^2' },
           { label: 'Inv 05 Empirical BER', val: coupled.comm.empiricalBer.toExponential(2), unit: 'BPSK' },
         ].map((k) => (
-          <div key={k.label} className="bg-[#0F1624] border border-slate-800 rounded-lg p-4 space-y-1">
-            <div className="text-[11px] text-slate-400">{k.label}</div>
-            <div className="text-xl font-mono font-semibold tabular-nums text-slate-100">{k.val}</div>
-            <div className="text-[11px] font-mono text-cyan-400">{k.unit}</div>
+          <div key={k.label} className="bg-[#FFFFFF] border border-[#DCE3EB] rounded-xl p-4 space-y-1.5 shadow-xs">
+            <div className="text-[16px] font-medium text-[#52647A]">{k.label}</div>
+            <div className="text-2xl font-mono font-bold tabular-nums text-[#172B4D]">{k.val}</div>
+            <div className="text-[15px] font-mono font-semibold text-[#175CD3]">{k.unit}</div>
           </div>
         ))}
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <HistogramPdfPlot
           title="1. Marginal Amplitude Distribution (Invariant to Correlation a)"
           xLabel="Amplitude x[n]"
@@ -300,13 +306,13 @@ export const ResultsComparisonView: React.FC = () => {
             {
               id: 'psd',
               label: 'Welch PSD',
-              color: '#06B6D4',
+              color: '#175CD3',
               points: coupled.psd.points.map((p) => ({ x: p.freq, y: p.psdDb })),
             },
             {
               id: 'th',
               label: 'Theoretical PSD',
-              color: '#10B981',
+              color: '#15803D',
               dashed: true,
               points: coupled.psd.points.map((p) => ({ x: p.freq, y: p.theoreticalPsdDb ?? p.psdDb })),
             },
@@ -322,14 +328,14 @@ export const ResultsComparisonView: React.FC = () => {
             {
               id: 'thBer',
               label: 'Theoretical Q(sqrt(2*Eb/N0))',
-              color: '#10B981',
+              color: '#15803D',
               dashed: true,
               points: coupled.comm.snrSweep.map((p) => ({ x: p.snrDb, y: Math.max(p.theoreticalBer, 1e-6) })),
             },
             {
               id: 'empBer',
               label: 'Simulated Empirical BER',
-              color: '#F59E0B',
+              color: '#B45309',
               points: coupled.comm.snrSweep.map((p) => ({ x: p.snrDb, y: Math.max(p.empiricalBer, 1e-6) })),
             },
           ]}
@@ -344,38 +350,38 @@ export const FinalConclusionsView: React.FC<{
   onOpenUnifiedPresentation?: () => void;
 }> = ({ onOpenGroupPresentation, onOpenUnifiedPresentation }) => (
   <div className="space-y-6 pb-12 max-w-5xl">
-    <header className="border-b border-slate-800 pb-5 flex flex-wrap items-end justify-between gap-4">
+    <header className="border-b border-[#DCE3EB] pb-5 flex flex-wrap items-end justify-between gap-4">
       <div className="space-y-2">
-        <div className="text-xs font-mono text-cyan-400">Synthesis</div>
-        <h1 className="text-2xl sm:text-3xl font-semibold text-slate-50">
+        <div className="text-[16px] font-mono font-semibold text-[#175CD3]">Synthesis</div>
+        <h1 className="text-[28px] sm:text-[32px] font-bold text-[#172B4D]">
           Final Conclusions &amp; Complete Q&amp;A Coverage
         </h1>
       </div>
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="flex flex-wrap items-center gap-3">
         {onOpenUnifiedPresentation && (
           <button
             type="button"
             onClick={onOpenUnifiedPresentation}
-            className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold bg-emerald-500/15 text-emerald-200 border border-emerald-500/40 rounded-md hover:border-emerald-400 transition-colors"
+            className="inline-flex items-center gap-2 px-4 py-2.5 text-[17px] font-semibold bg-[#F0FDF4] text-[#15803D] border border-[#15803D]/35 rounded-md hover:bg-[#DCFCE7] transition-colors whitespace-nowrap"
           >
-            <Presentation className="w-3.5 h-3.5 text-emerald-400" aria-hidden="true" />
+            <Presentation className="w-4 h-4 text-[#15803D]" aria-hidden="true" />
             Present Unified Project (All 5)
           </button>
         )}
         <button
           type="button"
           onClick={onOpenGroupPresentation}
-          className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold bg-cyan-400 text-slate-950 rounded-md hover:bg-cyan-300 transition-colors"
+          className="inline-flex items-center gap-2 px-4 py-2.5 text-[17px] font-semibold bg-[#175CD3] text-white rounded-md hover:bg-[#144EB8] transition-colors whitespace-nowrap"
         >
-          <Presentation className="w-3.5 h-3.5" aria-hidden="true" />
+          <Presentation className="w-4 h-4" aria-hidden="true" />
           Present Group
         </button>
       </div>
     </header>
 
-    <div className="bg-[#080D18] border border-emerald-500/40 rounded-lg p-5 space-y-2">
-      <h2 className="text-sm font-semibold text-emerald-300">{UNIFIED_CONCLUSION_SPEC.title}</h2>
-      <p className="text-xs sm:text-sm text-slate-200 leading-relaxed">
+    <div className="bg-[#F0FDF4] border border-[#15803D]/35 rounded-xl p-6 space-y-2.5">
+      <h2 className="text-[22px] font-semibold text-[#15803D]">{UNIFIED_CONCLUSION_SPEC.title}</h2>
+      <p className="text-[18px] text-[#172B4D] leading-[1.65]">
         {UNIFIED_CONCLUSION_SPEC.summary}
       </p>
     </div>

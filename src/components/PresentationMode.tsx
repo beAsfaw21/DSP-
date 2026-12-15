@@ -241,68 +241,68 @@ export const PresentationMode: React.FC<PresentationModeProps> = ({
       const liveSummary = getLiveEvidenceLine(invId);
       return (
         <div className="space-y-4">
-          <div className="bg-[#080D18] border border-cyan-500/40 rounded-lg p-4 space-y-2.5">
+          <div className="bg-[#FFFFFF] border border-[#175CD3]/35 rounded-lg p-5 space-y-3 shadow-xs">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="text-[11px] font-semibold uppercase tracking-wider text-cyan-300">
+              <span className="text-[14px] font-semibold uppercase tracking-wider text-[#175CD3]">
                 Main Investigation Question &amp; Direct Answer
               </span>
-              <span className="text-[11px] font-mono text-emerald-300">
+              <span className="text-[14px] font-mono font-semibold text-[#15803D]">
                 {qa.expectedQuestions.length} Expected Questions Included
               </span>
             </div>
-            <p className="text-sm sm:text-base font-semibold text-slate-50 leading-snug">
+            <p className="text-[19px] sm:text-[21px] font-semibold text-[#172B4D] leading-snug">
               {qa.main.question}
             </p>
-            <p className="text-xs sm:text-sm text-slate-200 leading-relaxed">
-              <strong className="text-emerald-300">Direct Answer: </strong>
+            <p className="text-[16px] sm:text-[17px] text-[#172B4D] leading-relaxed">
+              <strong className="text-[#15803D]">Direct Answer: </strong>
               <FormattedMathText text={qa.main.directAnswer} />
             </p>
-            <div className="bg-[#0B1220] border border-slate-800 rounded px-3 py-2 text-slate-100 overflow-x-auto">
+            <div className="bg-[#F5F7FA] border border-[#DCE3EB] rounded-md px-3.5 py-2.5 text-[#172B4D] overflow-x-auto">
               <MathFormula tex={qa.main.formulaLatex} />
             </div>
-            <div className="text-[11px] text-slate-300">
-              <strong className="text-cyan-300">Live Simulation Evidence: </strong>
+            <div className="text-[15px] text-[#52647A]">
+              <strong className="text-[#175CD3]">Live Simulation Evidence: </strong>
               {liveSummary}
             </div>
           </div>
 
           <div className="space-y-2.5">
-            <div className="text-xs font-semibold uppercase tracking-wider text-amber-300">
+            <div className="text-[15px] font-semibold uppercase tracking-wider text-[#B45309]">
               All Expected Questions &amp; Answers (Investigation {invId.replace('inv', '')})
             </div>
-            <div className="grid grid-cols-1 gap-2.5 max-h-[360px] overflow-y-auto pr-1">
+            <div className="grid grid-cols-1 gap-3 max-h-[380px] overflow-y-auto pr-1">
               {qa.expectedQuestions.map((q, idx) => (
                 <article
                   key={q.id}
-                  className="bg-[#0F1624] border border-slate-800 rounded-md p-3.5 space-y-2 text-xs leading-relaxed"
+                  className="bg-[#FFFFFF] border border-[#DCE3EB] rounded-lg p-4 space-y-2.5 text-[16px] leading-relaxed shadow-xs"
                 >
-                  <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono">
-                    <span className="text-cyan-400">
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-[14px] font-mono">
+                    <span className="font-semibold text-[#175CD3]">
                       Q{idx + 1} · {q.sourceType}
                     </span>
-                    <span className="text-slate-400">{q.assignedApplication}</span>
+                    <span className="text-[#52647A]">{q.assignedApplication}</span>
                   </div>
-                  <div className="text-xs sm:text-sm font-semibold text-slate-100 leading-snug">
+                  <div className="text-[17px] sm:text-[18px] font-semibold text-[#172B4D] leading-snug">
                     {q.question}
                   </div>
-                  <p className="text-slate-200">
-                    <strong className="text-emerald-300">Answer: </strong>
+                  <p className="text-[#172B4D]">
+                    <strong className="text-[#15803D]">Answer: </strong>
                     <FormattedMathText text={q.directAnswer} />
                   </p>
-                  <p className="text-slate-300">
-                    <strong className="text-cyan-300">Why &amp; How: </strong>
+                  <p className="text-[#52647A]">
+                    <strong className="text-[#175CD3]">Why &amp; How: </strong>
                     <FormattedMathText text={q.scientificReason} />
                   </p>
-                  <div className="bg-[#080D18] border border-slate-800 rounded px-2.5 py-1.5 overflow-x-auto text-slate-100">
+                  <div className="bg-[#F5F7FA] border border-[#DCE3EB] rounded-md px-3 py-2 overflow-x-auto text-[#172B4D]">
                     <MathFormula tex={q.formulaLatex} />
                   </div>
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-2 text-[11px] text-slate-300">
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-[15px] text-[#52647A]">
                     <div>
-                      <strong className="text-cyan-300">App Evidence: </strong>
+                      <strong className="text-[#175CD3]">App Evidence: </strong>
                       {q.evidenceDemonstrates}
                     </div>
                     <div>
-                      <strong className="text-amber-300">Limits: </strong>
+                      <strong className="text-[#B45309]">Limits: </strong>
                       {q.limitations}
                     </div>
                   </div>
@@ -327,32 +327,32 @@ export const PresentationMode: React.FC<PresentationModeProps> = ({
         body: (
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
             <div className="space-y-4">
-              <div className="bg-[#080D18] border border-cyan-500/40 rounded-lg p-4 space-y-1.5">
-                <div className="text-xs font-semibold uppercase tracking-wider text-cyan-300">
+              <div className="bg-[#FFFFFF] border border-[#175CD3]/35 rounded-lg p-5 space-y-2 shadow-xs">
+                <div className="text-[14px] font-semibold uppercase tracking-wider text-[#175CD3]">
                   Investigation Question
                 </div>
-                <p className="text-base font-medium text-slate-50 leading-snug">
+                <p className="text-[20px] font-semibold text-[#172B4D] leading-snug">
                   {spec.investigationQuestion}
                 </p>
               </div>
-              <div className="bg-[#0F1624] border border-slate-800 rounded-lg p-4 space-y-1.5">
-                <div className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+              <div className="bg-[#FFFFFF] border border-[#DCE3EB] rounded-lg p-5 space-y-2 shadow-xs">
+                <div className="text-[14px] font-semibold uppercase tracking-wider text-[#52647A]">
                   Real-World Engineering Problem ({spec.applicationTitle})
                 </div>
-                <p className="text-sm text-slate-300 leading-relaxed">{spec.problemStatement}</p>
+                <p className="text-[17px] text-[#172B4D] leading-relaxed">{spec.problemStatement}</p>
               </div>
             </div>
-            <div className="bg-[#0F1624] border border-slate-800 rounded-lg p-4 space-y-3">
-              <div className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+            <div className="bg-[#FFFFFF] border border-[#DCE3EB] rounded-lg p-5 space-y-3.5 shadow-xs">
+              <div className="text-[14px] font-semibold uppercase tracking-wider text-[#52647A]">
                 Mathematical Equations &amp; Hypothesis
               </div>
               {spec.equations.map((eq) => (
-                <div key={eq.label} className="bg-[#080D18] rounded p-3 space-y-1">
-                  <div className="text-xs font-semibold text-cyan-300">{eq.label}</div>
-                  <div className="text-xs font-mono text-slate-100">{eq.formula}</div>
+                <div key={eq.label} className="bg-[#F5F7FA] border border-[#DCE3EB] rounded-md p-3.5 space-y-1">
+                  <div className="text-[15px] font-semibold text-[#175CD3]">{eq.label}</div>
+                  <div className="text-[15px] font-mono text-[#172B4D]">{eq.formula}</div>
                 </div>
               ))}
-              <p className="text-xs text-amber-200/90 leading-relaxed pt-1">
+              <p className="text-[16px] text-[#B45309] leading-relaxed pt-1">
                 <strong>Hypothesis:</strong> {spec.hypothesis}
               </p>
             </div>
@@ -370,26 +370,26 @@ export const PresentationMode: React.FC<PresentationModeProps> = ({
           notes: spec.presenterNotes,
           body: (
             <div className="space-y-4">
-              <div className="flex flex-wrap items-center gap-4 bg-[#0F1624] border border-slate-800 rounded px-4 py-2 text-xs">
+              <div className="flex flex-wrap items-center gap-4 bg-[#FFFFFF] border border-[#DCE3EB] rounded-lg px-4 py-3 text-[16px] shadow-xs">
                 <div className="flex items-center gap-2">
-                  <span className="text-slate-300">Distribution:</span>
+                  <span className="font-medium text-[#172B4D]">Distribution:</span>
                   {(['gaussian', 'uniform'] as const).map((d) => (
                     <button
                       key={d}
                       type="button"
                       onClick={() => setDemoInv1Dist(d)}
-                      className={`px-2.5 py-1 rounded capitalize font-medium border ${
+                      className={`px-3 py-1.5 rounded-md capitalize font-semibold border transition-colors ${
                         demoInv1Dist === d
-                          ? 'bg-cyan-500/20 text-cyan-300 border-cyan-500/40'
-                          : 'bg-[#080D18] text-slate-400 border-slate-700'
+                          ? 'bg-[#175CD3] text-[#FFFFFF] border-[#175CD3]'
+                          : 'bg-[#F5F7FA] text-[#52647A] border-[#DCE3EB] hover:text-[#172B4D]'
                       }`}
                     >
                       {d}
                     </button>
                   ))}
                 </div>
-                <div className="flex items-center gap-2">
-                  <label htmlFor="pres-inv1-sigma" className="text-slate-300">
+                <div className="flex items-center gap-2.5">
+                  <label htmlFor="pres-inv1-sigma" className="font-medium text-[#172B4D]">
                     Noise sigma:
                   </label>
                   <input
@@ -400,9 +400,9 @@ export const PresentationMode: React.FC<PresentationModeProps> = ({
                     step={0.05}
                     value={demoInv1Sigma}
                     onChange={(e) => setDemoInv1Sigma(Number(e.target.value))}
-                    className="w-36"
+                    className="w-36 accent-[#175CD3]"
                   />
-                  <span className="font-mono text-cyan-300 tabular-nums">
+                  <span className="font-mono font-semibold text-[#175CD3] tabular-nums">
                     {demoInv1Sigma.toFixed(2)} mV
                   </span>
                 </div>
@@ -418,13 +418,13 @@ export const PresentationMode: React.FC<PresentationModeProps> = ({
                     {
                       id: 'g1',
                       label: 'Seed 101',
-                      color: '#06B6D4',
+                      color: '#175CD3',
                       points: evidence.g1.slice(0, 120).map((y, x) => ({ x, y })),
                     },
                     {
                       id: 'g2',
                       label: 'Seed 202',
-                      color: '#F59E0B',
+                      color: '#B45309',
                       points: evidence.g2.slice(0, 120).map((y, x) => ({ x, y })),
                     },
                   ]}
@@ -438,7 +438,7 @@ export const PresentationMode: React.FC<PresentationModeProps> = ({
                     {
                       id: 'ref',
                       label: 'Reference',
-                      color: '#10B981',
+                      color: '#15803D',
                       points: evidence.medG.time
                         .slice(0, 160)
                         .map((x, i) => ({ x, y: evidence.medG.reference[i] })),
@@ -446,7 +446,7 @@ export const PresentationMode: React.FC<PresentationModeProps> = ({
                     {
                       id: 'mg',
                       label: `Gaussian (RMSE ${evidence.medG.rmse.toFixed(3)})`,
-                      color: '#06B6D4',
+                      color: '#175CD3',
                       points: evidence.medG.time
                         .slice(0, 160)
                         .map((x, i) => ({ x, y: evidence.medG.measured[i] })),
@@ -454,7 +454,7 @@ export const PresentationMode: React.FC<PresentationModeProps> = ({
                     {
                       id: 'mu',
                       label: `Uniform (RMSE ${evidence.medU.rmse.toFixed(3)})`,
-                      color: '#F59E0B',
+                      color: '#B45309',
                       dashed: true,
                       points: evidence.medU.time
                         .slice(0, 160)
@@ -463,8 +463,8 @@ export const PresentationMode: React.FC<PresentationModeProps> = ({
                   ]}
                 />
               </div>
-              <div className="bg-[#080D18] border border-cyan-500/40 rounded-lg p-4 text-sm text-slate-100">
-                <strong className="text-cyan-300">Answer: </strong>
+              <div className="bg-[#EFF6FF] border border-[#175CD3]/30 rounded-lg p-4 text-[17px] text-[#172B4D] leading-relaxed">
+                <strong className="text-[#175CD3]">Answer: </strong>
                 Gaussian noise produces unbounded outlier tails while Uniform noise stays strictly within +/- sqrt(3)*sigma (+/- {(Math.sqrt(3) * demoInv1Sigma).toFixed(3)} mV here). Independent seeds draw distinct trajectories from the same ensemble distribution.
               </div>
             </div>
@@ -479,26 +479,26 @@ export const PresentationMode: React.FC<PresentationModeProps> = ({
           notes: spec.presenterNotes,
           body: (
             <div className="space-y-4">
-              <div className="flex flex-wrap items-center gap-4 bg-[#0F1624] border border-slate-800 rounded px-4 py-2 text-xs">
-                <div className="flex items-center gap-1.5">
-                  <span className="text-slate-300">Sample Size N:</span>
+              <div className="flex flex-wrap items-center gap-4 bg-[#FFFFFF] border border-[#DCE3EB] rounded-lg px-4 py-3 text-[16px] shadow-xs">
+                <div className="flex items-center gap-2">
+                  <span className="font-medium text-[#172B4D]">Sample Size N:</span>
                   {([100, 1000, 10000] as const).map((n) => (
                     <button
                       key={n}
                       type="button"
                       onClick={() => setDemoInv2N(n)}
-                      className={`px-2 py-1 rounded font-mono border ${
+                      className={`px-3 py-1 rounded-md font-mono font-semibold border transition-colors ${
                         demoInv2N === n
-                          ? 'bg-cyan-500/20 text-cyan-300 border-cyan-500/40'
-                          : 'bg-[#080D18] text-slate-400 border-slate-700'
+                          ? 'bg-[#175CD3] text-[#FFFFFF] border-[#175CD3]'
+                          : 'bg-[#F5F7FA] text-[#52647A] border-[#DCE3EB] hover:text-[#172B4D]'
                       }`}
                     >
                       {n.toLocaleString()}
                     </button>
                   ))}
                 </div>
-                <div className="flex items-center gap-1.5">
-                  <span className="text-slate-300">Fault Regime:</span>
+                <div className="flex items-center gap-2">
+                  <span className="font-medium text-[#172B4D]">Fault Regime:</span>
                   {(
                     [
                       { id: 'step_change', label: 'Step +4°C' },
@@ -509,10 +509,10 @@ export const PresentationMode: React.FC<PresentationModeProps> = ({
                       key={r.id}
                       type="button"
                       onClick={() => setDemoInv2Regime(r.id)}
-                      className={`px-2 py-1 rounded border ${
+                      className={`px-3 py-1 rounded-md font-semibold border transition-colors ${
                         demoInv2Regime === r.id
-                          ? 'bg-amber-500/20 text-amber-300 border-amber-500/40'
-                          : 'bg-[#080D18] text-slate-400 border-slate-700'
+                          ? 'bg-[#B45309] text-[#FFFFFF] border-[#B45309]'
+                          : 'bg-[#F5F7FA] text-[#52647A] border-[#DCE3EB] hover:text-[#172B4D]'
                       }`}
                     >
                       {r.label}
@@ -540,7 +540,7 @@ export const PresentationMode: React.FC<PresentationModeProps> = ({
                     {
                       id: 'st',
                       label: `Stable (s^2=${evidence.tempStable.stats.unbiasedVariance.toFixed(2)})`,
-                      color: '#06B6D4',
+                      color: '#175CD3',
                       points: evidence.tempStable.index
                         .slice(0, 300)
                         .map((x, i) => ({ x, y: evidence.tempStable.readings[i] })),
@@ -548,7 +548,7 @@ export const PresentationMode: React.FC<PresentationModeProps> = ({
                     {
                       id: 'sc',
                       label: `${demoInv2Regime === 'step_change' ? 'Step' : 'Unstable'} (s^2=${evidence.tempFault.stats.unbiasedVariance.toFixed(2)})`,
-                      color: '#F59E0B',
+                      color: '#B45309',
                       points: evidence.tempFault.index
                         .slice(0, 300)
                         .map((x, i) => ({ x, y: evidence.tempFault.readings[i] })),
@@ -556,8 +556,8 @@ export const PresentationMode: React.FC<PresentationModeProps> = ({
                   ]}
                 />
               </div>
-              <div className="bg-[#080D18] border border-cyan-500/40 rounded-lg p-4 text-sm text-slate-100">
-                <strong className="text-cyan-300">Answer: </strong>
+              <div className="bg-[#EFF6FF] border border-[#175CD3]/30 rounded-lg p-4 text-[17px] text-[#172B4D] leading-relaxed">
+                <strong className="text-[#175CD3]">Answer: </strong>
                 Increasing N from 100 to 10,000 drops standard error by 10x (from{' '}
                 {evidence.conv[0].theoreticalSE.toFixed(4)} to{' '}
                 {evidence.conv[2].theoreticalSE.toFixed(4)} °C) and aligns empirical histograms tightly to the true PDF.
@@ -574,8 +574,8 @@ export const PresentationMode: React.FC<PresentationModeProps> = ({
           notes: spec.presenterNotes,
           body: (
             <div className="space-y-4">
-              <div className="flex flex-wrap items-center gap-4 bg-[#0F1624] border border-slate-800 rounded px-4 py-2 text-xs">
-                <label htmlFor="pres-ar1" className="text-slate-300">
+              <div className="flex flex-wrap items-center gap-4 bg-[#FFFFFF] border border-[#DCE3EB] rounded-lg px-4 py-3 text-[16px] shadow-xs">
+                <label htmlFor="pres-ar1" className="font-medium text-[#172B4D]">
                   Interactive AR(1) a:
                 </label>
                 <input
@@ -586,9 +586,9 @@ export const PresentationMode: React.FC<PresentationModeProps> = ({
                   step={0.05}
                   value={demoParam}
                   onChange={(e) => setDemoParam(Number(e.target.value))}
-                  className="w-48"
+                  className="w-48 accent-[#175CD3]"
                 />
-                <span className="font-mono text-cyan-300">
+                <span className="font-mono font-semibold text-[#175CD3]">
                   {demoParam.toFixed(2)} (Lag-1 rho = {evidence.ar1Acf.lag1Correlation.toFixed(3)})
                 </span>
               </div>
@@ -610,8 +610,8 @@ export const PresentationMode: React.FC<PresentationModeProps> = ({
                   height={210}
                 />
               </div>
-              <div className="bg-[#080D18] border border-cyan-500/40 rounded-lg p-4 text-sm text-slate-100">
-                <strong className="text-cyan-300">Answer: </strong>
+              <div className="bg-[#EFF6FF] border border-[#175CD3]/30 rounded-lg p-4 text-[17px] text-[#172B4D] leading-relaxed">
+                <strong className="text-[#175CD3]">Answer: </strong>
                 Correlation parameter a governs geometric memory decay rho[k] = a^|k|. Larger |a| prolongs temporal dependence, whereas periodic machine motion yields recurring ACF lobes every 20 samples at 1800 RPM / 600 Hz.
               </div>
             </div>
@@ -626,8 +626,8 @@ export const PresentationMode: React.FC<PresentationModeProps> = ({
           notes: spec.presenterNotes,
           body: (
             <div className="space-y-4">
-              <div className="flex flex-wrap items-center gap-4 bg-[#0F1624] border border-slate-800 rounded px-4 py-2 text-xs">
-                <label htmlFor="pres-psd-a" className="text-slate-300">
+              <div className="flex flex-wrap items-center gap-4 bg-[#FFFFFF] border border-[#DCE3EB] rounded-lg px-4 py-3 text-[16px] shadow-xs">
+                <label htmlFor="pres-psd-a" className="font-medium text-[#172B4D]">
                   Interactive AR(1) a:
                 </label>
                 <input
@@ -638,9 +638,9 @@ export const PresentationMode: React.FC<PresentationModeProps> = ({
                   step={0.05}
                   value={demoParam}
                   onChange={(e) => setDemoParam(Number(e.target.value))}
-                  className="w-48"
+                  className="w-48 accent-[#175CD3]"
                 />
-                <span className="font-mono text-cyan-300">{demoParam.toFixed(2)}</span>
+                <span className="font-mono font-semibold text-[#175CD3]">{demoParam.toFixed(2)}</span>
               </div>
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
                 <LineSeriesPlot
@@ -652,13 +652,13 @@ export const PresentationMode: React.FC<PresentationModeProps> = ({
                     {
                       id: 'c',
                       label: 'AR(1) Welch',
-                      color: '#06B6D4',
+                      color: '#175CD3',
                       points: evidence.corrPsd.points.map((p) => ({ x: p.freq, y: p.psdDb })),
                     },
                     {
                       id: 't',
                       label: 'Wiener-Khinchin',
-                      color: '#10B981',
+                      color: '#15803D',
                       dashed: true,
                       points: evidence.corrPsd.points.map((p) => ({
                         x: p.freq,
@@ -668,7 +668,7 @@ export const PresentationMode: React.FC<PresentationModeProps> = ({
                     {
                       id: 'w',
                       label: 'White Welch',
-                      color: '#F59E0B',
+                      color: '#B45309',
                       points: evidence.whitePsd.points.map((p) => ({ x: p.freq, y: p.psdDb })),
                     },
                   ]}
@@ -682,7 +682,7 @@ export const PresentationMode: React.FC<PresentationModeProps> = ({
                     {
                       id: 'rx',
                       label: `Peak ${evidence.wirelessInt.welchPsd.peakFreq.toFixed(0)} Hz`,
-                      color: '#F59E0B',
+                      color: '#B45309',
                       points: evidence.wirelessInt.welchPsd.points.map((p) => ({
                         x: p.freq,
                         y: p.psdDb,
@@ -691,8 +691,8 @@ export const PresentationMode: React.FC<PresentationModeProps> = ({
                   ]}
                 />
               </div>
-              <div className="bg-[#080D18] border border-cyan-500/40 rounded-lg p-4 text-sm text-slate-100">
-                <strong className="text-cyan-300">Answer: </strong>
+              <div className="bg-[#EFF6FF] border border-[#175CD3]/30 rounded-lg p-4 text-[17px] text-[#172B4D] leading-relaxed">
+                <strong className="text-[#175CD3]">Answer: </strong>
                 Temporal correlation tilts spectral power according to the Wiener-Khinchin transform while conserving total variance. Welch averaging suppresses noise ripple so narrowband interferers stand out sharply.
               </div>
             </div>
@@ -707,26 +707,26 @@ export const PresentationMode: React.FC<PresentationModeProps> = ({
           notes: spec.presenterNotes,
           body: (
             <div className="space-y-4">
-              <div className="flex flex-wrap items-center gap-4 bg-[#0F1624] border border-slate-800 rounded px-4 py-2 text-xs">
-                <div className="flex items-center gap-1.5">
-                  <span className="text-slate-300">Modulation:</span>
+              <div className="flex flex-wrap items-center gap-4 bg-[#FFFFFF] border border-[#DCE3EB] rounded-lg px-4 py-3 text-[16px] shadow-xs">
+                <div className="flex items-center gap-2">
+                  <span className="font-medium text-[#172B4D]">Modulation:</span>
                   {(['bpsk', 'qpsk'] as const).map((m) => (
                     <button
                       key={m}
                       type="button"
                       onClick={() => setDemoMod(m)}
-                      className={`px-2.5 py-1 rounded uppercase font-medium border ${
+                      className={`px-3 py-1 rounded-md uppercase font-semibold border transition-colors ${
                         demoMod === m
-                          ? 'bg-cyan-500/20 text-cyan-300 border-cyan-500/40'
-                          : 'bg-[#080D18] text-slate-400 border-slate-700'
+                          ? 'bg-[#175CD3] text-[#FFFFFF] border-[#175CD3]'
+                          : 'bg-[#F5F7FA] text-[#52647A] border-[#DCE3EB] hover:text-[#172B4D]'
                       }`}
                     >
                       {m}
                     </button>
                   ))}
                 </div>
-                <div className="flex items-center gap-2">
-                  <label htmlFor="pres-snr" className="text-slate-300">
+                <div className="flex items-center gap-2.5">
+                  <label htmlFor="pres-snr" className="font-medium text-[#172B4D]">
                     Low-SNR Comparison (Eb/N0):
                   </label>
                   <input
@@ -737,9 +737,9 @@ export const PresentationMode: React.FC<PresentationModeProps> = ({
                     step={0.5}
                     value={demoSnr}
                     onChange={(e) => setDemoSnr(Number(e.target.value))}
-                    className="w-40"
+                    className="w-40 accent-[#B45309]"
                   />
-                  <span className="font-mono text-amber-300">
+                  <span className="font-mono font-semibold text-[#B45309]">
                     {demoSnr.toFixed(1)} dB (BER = {evidence.commLo.empiricalBer.toExponential(2)})
                   </span>
                 </div>
@@ -768,7 +768,7 @@ export const PresentationMode: React.FC<PresentationModeProps> = ({
                     {
                       id: 'th',
                       label: 'Q(sqrt(2*Eb/N0))',
-                      color: '#10B981',
+                      color: '#15803D',
                       dashed: true,
                       points: evidence.commLo.snrSweep.map((p) => ({
                         x: p.snrDb,
@@ -778,7 +778,7 @@ export const PresentationMode: React.FC<PresentationModeProps> = ({
                     {
                       id: 'em',
                       label: 'Simulated',
-                      color: '#06B6D4',
+                      color: '#175CD3',
                       points: evidence.commLo.snrSweep.map((p) => ({
                         x: p.snrDb,
                         y: Math.max(p.empiricalBer, 1e-6),
@@ -787,8 +787,8 @@ export const PresentationMode: React.FC<PresentationModeProps> = ({
                   ]}
                 />
               </div>
-              <div className="bg-[#080D18] border border-cyan-500/40 rounded-lg p-4 text-sm text-slate-100">
-                <strong className="text-cyan-300">Answer: </strong>
+              <div className="bg-[#EFF6FF] border border-[#175CD3]/30 rounded-lg p-4 text-[17px] text-[#172B4D] leading-relaxed">
+                <strong className="text-[#175CD3]">Answer: </strong>
                 Gaussian noise expands constellation variance as N0/2, causing bit errors when symbols cross the decision boundary. Increasing Eb/N0 drives BER down exponentially along Q(sqrt(2*Eb/N0)).
               </div>
             </div>
@@ -834,22 +834,22 @@ export const PresentationMode: React.FC<PresentationModeProps> = ({
           ],
           body: (
             <div className="space-y-4">
-              <p className="text-sm text-slate-300 leading-relaxed max-w-4xl">
+              <p className="text-[17px] text-[#52647A] leading-relaxed max-w-4xl">
                 This unified pathway connects all five investigators’ real-world applications—from generating audio and sensor noise (Inv 01), characterizing image and measurement statistics (Inv 02), extracting audio/speech/vibration/video periodicity (Inv 03), isolating spectral power and wireless interference (Inv 04), to transmitting audio, image, and video reliably over noisy digital channels (Inv 05).
               </p>
               <div className="grid grid-cols-1 md:grid-cols-5 gap-3">
                 {INVESTIGATORS.map((inv) => (
                   <div
                     key={inv.id}
-                    className="bg-[#0F1624] border border-slate-800 rounded-lg p-3.5 space-y-2"
+                    className="bg-[#FFFFFF] border border-[#DCE3EB] rounded-lg p-4 space-y-2 shadow-xs"
                   >
-                    <div className="text-xs font-mono text-cyan-400">
+                    <div className="text-[14px] font-mono font-semibold text-[#175CD3]">
                       Inv {inv.number} · {investigatorNames[inv.id]}
                     </div>
-                    <div className="text-xs font-semibold text-slate-100 leading-snug">
+                    <div className="text-[16px] font-semibold text-[#172B4D] leading-snug">
                       {inv.shortTitle}
                     </div>
-                    <ul className="space-y-1 text-[11px] text-slate-300 list-disc pl-3.5 leading-relaxed">
+                    <ul className="space-y-1.5 text-[14px] text-[#52647A] list-disc pl-4 leading-relaxed">
                       {inv.assignedApplications.map((app) => (
                         <li key={app}>{app}</li>
                       ))}
@@ -871,26 +871,26 @@ export const PresentationMode: React.FC<PresentationModeProps> = ({
           ],
           body: (
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 items-start">
-              <div className="space-y-3">
-                <div className="bg-[#080D18] border border-cyan-500/40 rounded-lg p-3.5 space-y-1">
-                  <div className="text-[11px] font-semibold uppercase tracking-wider text-cyan-300">
+              <div className="space-y-3.5">
+                <div className="bg-[#FFFFFF] border border-[#175CD3]/35 rounded-lg p-4 space-y-1.5 shadow-xs">
+                  <div className="text-[14px] font-semibold uppercase tracking-wider text-[#175CD3]">
                     Connected Investigation Question (Inv 01)
                   </div>
-                  <p className="text-sm font-medium text-slate-100">
+                  <p className="text-[18px] font-semibold text-[#172B4D] leading-snug">
                     {specById.inv01.investigationQuestion}
                   </p>
                 </div>
-                <div className="bg-[#0F1624] border border-slate-800 rounded-lg p-3.5 space-y-2 text-xs text-slate-300">
-                  <div className="font-semibold text-slate-100">Assigned Real-World Applications</div>
-                  <ul className="space-y-1.5 list-disc pl-4">
+                <div className="bg-[#FFFFFF] border border-[#DCE3EB] rounded-lg p-4 space-y-2 text-[16px] text-[#52647A] shadow-xs">
+                  <div className="font-semibold text-[#172B4D]">Assigned Real-World Applications</div>
+                  <ul className="space-y-2 list-disc pl-5">
                     <li>
-                      <strong className="text-cyan-200">Audio &amp; speech-like synthesis:</strong> Formant vocal pulses &amp; musical harmonics mixed with controlled noise.
+                      <strong className="text-[#175CD3]">Audio &amp; speech-like synthesis:</strong> Formant vocal pulses &amp; musical harmonics mixed with controlled noise.
                     </li>
                     <li>
-                      <strong className="text-cyan-200">Electronic &amp; sensor noise:</strong> Thermal Gaussian spikes vs. bounded Uniform quantization error.
+                      <strong className="text-[#175CD3]">Electronic &amp; sensor noise:</strong> Thermal Gaussian spikes vs. bounded Uniform quantization error.
                     </li>
                     <li>
-                      <strong className="text-cyan-200">Measurement disturbances:</strong> Offset bias + correlated environmental drift on synthetic sensor baselines.
+                      <strong className="text-[#175CD3]">Measurement disturbances:</strong> Offset bias + correlated environmental drift on synthetic sensor baselines.
                     </li>
                   </ul>
                 </div>
@@ -904,19 +904,19 @@ export const PresentationMode: React.FC<PresentationModeProps> = ({
                   {
                     id: 'u1-ref',
                     label: 'Reference',
-                    color: '#10B981',
+                    color: '#15803D',
                     points: evidence.medG.time.slice(0, 150).map((x, i) => ({ x, y: evidence.medG.reference[i] })),
                   },
                   {
                     id: 'u1-g',
                     label: `Gaussian (RMSE ${evidence.medG.rmse.toFixed(3)})`,
-                    color: '#06B6D4',
+                    color: '#175CD3',
                     points: evidence.medG.time.slice(0, 150).map((x, i) => ({ x, y: evidence.medG.measured[i] })),
                   },
                   {
                     id: 'u1-u',
                     label: `Uniform (RMSE ${evidence.medU.rmse.toFixed(3)})`,
-                    color: '#F59E0B',
+                    color: '#B45309',
                     dashed: true,
                     points: evidence.medU.time.slice(0, 150).map((x, i) => ({ x, y: evidence.medU.measured[i] })),
                   },
@@ -946,26 +946,26 @@ export const PresentationMode: React.FC<PresentationModeProps> = ({
           ],
           body: (
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 items-start">
-              <div className="space-y-3">
-                <div className="bg-[#080D18] border border-cyan-500/40 rounded-lg p-3.5 space-y-1">
-                  <div className="text-[11px] font-semibold uppercase tracking-wider text-cyan-300">
+              <div className="space-y-3.5">
+                <div className="bg-[#FFFFFF] border border-[#175CD3]/35 rounded-lg p-4 space-y-1.5 shadow-xs">
+                  <div className="text-[14px] font-semibold uppercase tracking-wider text-[#175CD3]">
                     Connected Investigation Question (Inv 02)
                   </div>
-                  <p className="text-sm font-medium text-slate-100">
+                  <p className="text-[18px] font-semibold text-[#172B4D] leading-snug">
                     {specById.inv02.investigationQuestion}
                   </p>
                 </div>
-                <div className="bg-[#0F1624] border border-slate-800 rounded-lg p-3.5 space-y-2 text-xs text-slate-300">
-                  <div className="font-semibold text-slate-100">Assigned Real-World Applications</div>
-                  <ul className="space-y-1.5 list-disc pl-4">
+                <div className="bg-[#FFFFFF] border border-[#DCE3EB] rounded-lg p-4 space-y-2 text-[16px] text-[#52647A] shadow-xs">
+                  <div className="font-semibold text-[#172B4D]">Assigned Real-World Applications</div>
+                  <ul className="space-y-2 list-disc pl-5">
                     <li>
-                      <strong className="text-cyan-200">Image &amp; camera sensor noise:</strong> Compare unbounded Gaussian sensor grain vs. bounded Uniform quantization across RGB frames.
+                      <strong className="text-[#175CD3]">Image &amp; camera sensor noise:</strong> Compare unbounded Gaussian sensor grain vs. bounded Uniform quantization across RGB frames.
                     </li>
                     <li>
-                      <strong className="text-cyan-200">Statistical analysis of noisy images:</strong> Pixel PDF histograms plus MSE, RMSE, PSNR, and SNR quality readouts.
+                      <strong className="text-[#175CD3]">Statistical analysis of noisy images:</strong> Pixel PDF histograms plus MSE, RMSE, PSNR, and SNR quality readouts.
                     </li>
                     <li>
-                      <strong className="text-cyan-200">Measurement noise characterization:</strong> Track 1/sqrt(N) averaging gains while flagging non-stationary drift.
+                      <strong className="text-[#175CD3]">Measurement noise characterization:</strong> Track 1/sqrt(N) averaging gains while flagging non-stationary drift.
                     </li>
                   </ul>
                 </div>
@@ -1003,26 +1003,26 @@ export const PresentationMode: React.FC<PresentationModeProps> = ({
           ],
           body: (
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 items-start">
-              <div className="space-y-3">
-                <div className="bg-[#080D18] border border-cyan-500/40 rounded-lg p-3.5 space-y-1">
-                  <div className="text-[11px] font-semibold uppercase tracking-wider text-cyan-300">
+              <div className="space-y-3.5">
+                <div className="bg-[#FFFFFF] border border-[#175CD3]/35 rounded-lg p-4 space-y-1.5 shadow-xs">
+                  <div className="text-[14px] font-semibold uppercase tracking-wider text-[#175CD3]">
                     Connected Investigation Question (Inv 03)
                   </div>
-                  <p className="text-sm font-medium text-slate-100">
+                  <p className="text-[18px] font-semibold text-[#172B4D] leading-snug">
                     {specById.inv03.investigationQuestion}
                   </p>
                 </div>
-                <div className="bg-[#0F1624] border border-slate-800 rounded-lg p-3.5 space-y-2 text-xs text-slate-300">
-                  <div className="font-semibold text-slate-100">Assigned Real-World Applications</div>
-                  <ul className="space-y-1.5 list-disc pl-4">
+                <div className="bg-[#FFFFFF] border border-[#DCE3EB] rounded-lg p-4 space-y-2 text-[16px] text-[#52647A] shadow-xs">
+                  <div className="font-semibold text-[#172B4D]">Assigned Real-World Applications</div>
+                  <ul className="space-y-2 list-disc pl-5">
                     <li>
-                      <strong className="text-cyan-200">Audio pitch &amp; speech analysis:</strong> Separate voiced harmonics (f₀ = fs/k_p) from white hiss or chirps.
+                      <strong className="text-[#175CD3]">Audio pitch &amp; speech analysis:</strong> Separate voiced harmonics (f₀ = fs/k_p) from white hiss or chirps.
                     </li>
                     <li>
-                      <strong className="text-cyan-200">Machine vibration detection:</strong> Extract shaft rotation cadence hidden beneath shop-floor noise.
+                      <strong className="text-[#175CD3]">Machine vibration detection:</strong> Extract shaft rotation cadence hidden beneath shop-floor noise.
                     </li>
                     <li>
-                      <strong className="text-cyan-200">Video temporal patterns:</strong> Uncover cyclic rotor/beacon motion (fps/k_p) vs. AR(1) lighting drift.
+                      <strong className="text-[#175CD3]">Video temporal patterns:</strong> Uncover cyclic rotor/beacon motion (fps/k_p) vs. AR(1) lighting drift.
                     </li>
                   </ul>
                 </div>
@@ -1059,26 +1059,26 @@ export const PresentationMode: React.FC<PresentationModeProps> = ({
           ],
           body: (
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 items-start">
-              <div className="space-y-3">
-                <div className="bg-[#080D18] border border-cyan-500/40 rounded-lg p-3.5 space-y-1">
-                  <div className="text-[11px] font-semibold uppercase tracking-wider text-cyan-300">
+              <div className="space-y-3.5">
+                <div className="bg-[#FFFFFF] border border-[#175CD3]/35 rounded-lg p-4 space-y-1.5 shadow-xs">
+                  <div className="text-[14px] font-semibold uppercase tracking-wider text-[#175CD3]">
                     Connected Investigation Question (Inv 04)
                   </div>
-                  <p className="text-sm font-medium text-slate-100">
+                  <p className="text-[18px] font-semibold text-[#172B4D] leading-snug">
                     {specById.inv04.investigationQuestion}
                   </p>
                 </div>
-                <div className="bg-[#0F1624] border border-slate-800 rounded-lg p-3.5 space-y-2 text-xs text-slate-300">
-                  <div className="font-semibold text-slate-100">Assigned Real-World Applications</div>
-                  <ul className="space-y-1.5 list-disc pl-4">
+                <div className="bg-[#FFFFFF] border border-[#DCE3EB] rounded-lg p-4 space-y-2 text-[16px] text-[#52647A] shadow-xs">
+                  <div className="font-semibold text-[#172B4D]">Assigned Real-World Applications</div>
+                  <ul className="space-y-2 list-disc pl-5">
                     <li>
-                      <strong className="text-cyan-200">Audio frequency &amp; unwanted tones:</strong> STFT spectrograms and Welch PSD isolate harmonic bands &amp; hums.
+                      <strong className="text-[#175CD3]">Audio frequency &amp; unwanted tones:</strong> STFT spectrograms and Welch PSD isolate harmonic bands &amp; hums.
                     </li>
                     <li>
-                      <strong className="text-cyan-200">Wireless interference analysis:</strong> Separate broadband colored noise floors from narrowband RF jammers.
+                      <strong className="text-[#175CD3]">Wireless interference analysis:</strong> Separate broadband colored noise floors from narrowband RF jammers.
                     </li>
                     <li>
-                      <strong className="text-cyan-200">Sensor frequency analysis:</strong> Parseval power audit across resonant structural modes and drift bands.
+                      <strong className="text-[#175CD3]">Sensor frequency analysis:</strong> Parseval power audit across resonant structural modes and drift bands.
                     </li>
                   </ul>
                 </div>
@@ -1092,7 +1092,7 @@ export const PresentationMode: React.FC<PresentationModeProps> = ({
                   {
                     id: 'u4-int',
                     label: `Interference Peak ${evidence.wirelessInt.welchPsd.peakFreq.toFixed(0)} Hz`,
-                    color: '#F59E0B',
+                    color: '#B45309',
                     points: evidence.wirelessInt.welchPsd.points.map((p) => ({ x: p.freq, y: p.psdDb })),
                   },
                 ]}
@@ -1121,26 +1121,26 @@ export const PresentationMode: React.FC<PresentationModeProps> = ({
           ],
           body: (
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 items-start">
-              <div className="space-y-3">
-                <div className="bg-[#080D18] border border-cyan-500/40 rounded-lg p-3.5 space-y-1">
-                  <div className="text-[11px] font-semibold uppercase tracking-wider text-cyan-300">
+              <div className="space-y-3.5">
+                <div className="bg-[#FFFFFF] border border-[#175CD3]/35 rounded-lg p-4 space-y-1.5 shadow-xs">
+                  <div className="text-[14px] font-semibold uppercase tracking-wider text-[#175CD3]">
                     Connected Investigation Question (Inv 05)
                   </div>
-                  <p className="text-sm font-medium text-slate-100">
+                  <p className="text-[18px] font-semibold text-[#172B4D] leading-snug">
                     {specById.inv05.investigationQuestion}
                   </p>
                 </div>
-                <div className="bg-[#0F1624] border border-slate-800 rounded-lg p-3.5 space-y-2 text-xs text-slate-300">
-                  <div className="font-semibold text-slate-100">Assigned Real-World Applications</div>
-                  <ul className="space-y-1.5 list-disc pl-4">
+                <div className="bg-[#FFFFFF] border border-[#DCE3EB] rounded-lg p-4 space-y-2 text-[16px] text-[#52647A] shadow-xs">
+                  <div className="font-semibold text-[#172B4D]">Assigned Real-World Applications</div>
+                  <ul className="space-y-2 list-disc pl-5">
                     <li>
-                      <strong className="text-cyan-200">Audio PCM transmission:</strong> 16-bit audio words over AWGN showing MSB clicks vs. clean playback.
+                      <strong className="text-[#175CD3]">Audio PCM transmission:</strong> 16-bit audio words over AWGN showing MSB clicks vs. clean playback.
                     </li>
                     <li>
-                      <strong className="text-cyan-200">Image &amp; video transmission:</strong> 24-bpp RGB payloads showing PSNR drop from MSB speckles.
+                      <strong className="text-[#175CD3]">Image &amp; video transmission:</strong> 24-bpp RGB payloads showing PSNR drop from MSB speckles.
                     </li>
                     <li>
-                      <strong className="text-cyan-200">Wireless digital communication:</strong> BPSK vs. Gray-QPSK constellations and BER waterfall curves.
+                      <strong className="text-[#175CD3]">Wireless digital communication:</strong> BPSK vs. Gray-QPSK constellations and BER waterfall curves.
                     </li>
                   </ul>
                 </div>
@@ -1213,16 +1213,16 @@ export const PresentationMode: React.FC<PresentationModeProps> = ({
                 ].map((stage) => (
                   <div
                     key={stage.step}
-                    className="bg-[#0F1624] border border-slate-800 rounded-lg p-4 space-y-2"
+                    className="bg-[#FFFFFF] border border-[#DCE3EB] rounded-lg p-4 space-y-2 shadow-xs"
                   >
-                    <div className="text-xs font-mono text-cyan-400">{stage.step}</div>
-                    <div className="text-sm font-semibold text-slate-100">{stage.role}</div>
-                    <p className="text-xs text-slate-300 leading-relaxed">{stage.bridge}</p>
+                    <div className="text-[14px] font-mono font-semibold text-[#175CD3]">{stage.step}</div>
+                    <div className="text-[17px] font-semibold text-[#172B4D]">{stage.role}</div>
+                    <p className="text-[15px] text-[#52647A] leading-relaxed">{stage.bridge}</p>
                   </div>
                 ))}
               </div>
-              <div className="bg-[#080D18] border border-cyan-500/40 rounded-lg p-4 text-xs sm:text-sm text-slate-200 leading-relaxed">
-                <strong className="text-cyan-300">End-to-End Example: </strong>
+              <div className="bg-[#EFF6FF] border border-[#175CD3]/30 rounded-lg p-4 text-[16px] text-[#172B4D] leading-relaxed">
+                <strong className="text-[#175CD3]">End-to-End Example: </strong>
                 A field acoustic sensor generates speech plus thermal disturbance (Inv 01), logs baseline SNR and distribution bounds (Inv 02), detects fundamental pitch or machine rumble in time-lag correlation (Inv 03), isolates 60 Hz hum or narrowband RF interference in Welch PSD (Inv 04), and modulates the clean bitstream via Gray-QPSK with sufficient Eb/N0 margin so audio, images, and video arrive without MSB distortion (Inv 05).
               </div>
             </div>
@@ -1239,30 +1239,30 @@ export const PresentationMode: React.FC<PresentationModeProps> = ({
           ],
           body: (
             <div className="space-y-4">
-              <div className="bg-[#080D18] border border-emerald-500/40 rounded-lg p-4 text-xs sm:text-sm text-slate-100 leading-relaxed">
+              <div className="bg-[#F0FDF4] border border-[#BBF7D0] rounded-lg p-4 text-[16px] sm:text-[17px] text-[#172B4D] leading-relaxed">
                 {UNIFIED_CONCLUSION_SPEC.summary}
               </div>
-              <div className="grid grid-cols-1 md:grid-cols-5 gap-2.5">
+              <div className="grid grid-cols-1 md:grid-cols-5 gap-3">
                 {UNIFIED_CONCLUSION_SPEC.pipelineSteps.map((step) => (
                   <div
                     key={step.investigatorId}
-                    className="bg-[#0F1624] border border-slate-800 rounded-lg p-3 space-y-2"
+                    className="bg-[#FFFFFF] border border-[#DCE3EB] rounded-lg p-3.5 space-y-2 shadow-xs"
                   >
-                    <div className="text-xs font-semibold text-cyan-300">{step.stage}</div>
-                    <p className="text-[11px] text-slate-300 leading-relaxed">{step.takeaway}</p>
-                    <div className="bg-[#080D18] border border-slate-800 rounded px-2 py-1 overflow-x-auto text-slate-100">
+                    <div className="text-[15px] font-semibold text-[#175CD3]">{step.stage}</div>
+                    <p className="text-[14px] text-[#52647A] leading-relaxed">{step.takeaway}</p>
+                    <div className="bg-[#F5F7FA] border border-[#DCE3EB] rounded-md px-2.5 py-1.5 overflow-x-auto text-[#172B4D]">
                       <MathFormula tex={step.formulaLatex} />
                     </div>
                   </div>
                 ))}
               </div>
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
                 {UNIFIED_CONCLUSION_SPEC.crossCuttingInsights.map((insight, idx) => (
                   <div
                     key={idx}
-                    className="bg-[#0F1624] border border-slate-800 rounded-lg p-3.5 text-xs text-slate-200 leading-relaxed"
+                    className="bg-[#FFFFFF] border border-[#DCE3EB] rounded-lg p-4 text-[15px] text-[#172B4D] leading-relaxed shadow-xs"
                   >
-                    <strong className="text-cyan-300">Unified Principle {idx + 1}: </strong>
+                    <strong className="text-[#175CD3]">Unified Principle {idx + 1}: </strong>
                     {insight}
                   </div>
                 ))}
@@ -1298,20 +1298,20 @@ export const PresentationMode: React.FC<PresentationModeProps> = ({
         ],
         body: (
           <div className="space-y-6 py-4">
-            <p className="text-lg text-slate-300 max-w-3xl leading-relaxed">
+            <p className="text-[20px] text-[#52647A] max-w-4xl leading-relaxed">
               Interactive Simulation and Real-World Applications of Random Signals—bridging stochastic theory, numerical DSP experiments, and engineering diagnostics.
             </p>
-            <div className="grid grid-cols-1 sm:grid-cols-5 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-5 gap-3.5">
               {INVESTIGATORS.map((inv) => (
                 <div
                   key={inv.id}
-                  className="bg-[#0F1624] border border-slate-800 rounded-lg p-3.5 space-y-1"
+                  className="bg-[#FFFFFF] border border-[#DCE3EB] rounded-xl p-4 space-y-1.5 shadow-xs"
                 >
-                  <div className="text-xs font-mono text-cyan-400">Inv {inv.number}</div>
-                  <div className="text-sm font-semibold text-slate-100">
+                  <div className="text-[14px] font-mono font-semibold text-[#175CD3]">Inv {inv.number}</div>
+                  <div className="text-[17px] font-semibold text-[#172B4D]">
                     {investigatorNames[inv.id]}
                   </div>
-                  <div className="text-xs text-slate-400">{inv.shortTitle}</div>
+                  <div className="text-[15px] text-[#52647A] leading-snug">{inv.shortTitle}</div>
                 </div>
               ))}
             </div>
@@ -1327,7 +1327,7 @@ export const PresentationMode: React.FC<PresentationModeProps> = ({
           'Explain how the five investigations form one continuous mathematical chain.',
         ],
         body: (
-          <div className="grid grid-cols-1 md:grid-cols-5 gap-3">
+          <div className="grid grid-cols-1 md:grid-cols-5 gap-3.5">
             {[
               {
                 s: '01',
@@ -1357,11 +1357,11 @@ export const PresentationMode: React.FC<PresentationModeProps> = ({
             ].map((item) => (
               <div
                 key={item.s}
-                className="bg-[#0F1624] border border-slate-800 rounded-lg p-4 space-y-2"
+                className="bg-[#FFFFFF] border border-[#DCE3EB] rounded-xl p-4 space-y-2 shadow-xs"
               >
-                <div className="text-xs font-mono text-cyan-400">Stage {item.s}</div>
-                <div className="text-sm font-semibold text-slate-100">{item.t}</div>
-                <p className="text-xs text-slate-400 leading-relaxed">{item.d}</p>
+                <div className="text-[14px] font-mono font-semibold text-[#175CD3]">Stage {item.s}</div>
+                <div className="text-[18px] font-semibold text-[#172B4D]">{item.t}</div>
+                <p className="text-[15px] text-[#52647A] leading-relaxed">{item.d}</p>
               </div>
             ))}
           </div>
@@ -1397,10 +1397,10 @@ export const PresentationMode: React.FC<PresentationModeProps> = ({
             ].map((m) => (
               <div
                 key={m.l}
-                className="bg-[#0F1624] border border-slate-800 rounded-lg p-4 space-y-1.5"
+                className="bg-[#FFFFFF] border border-[#DCE3EB] rounded-xl p-5 space-y-2 shadow-xs"
               >
-                <div className="text-xs font-semibold text-cyan-300">{m.l}</div>
-                <div className="text-xs font-mono text-slate-100">{m.eq}</div>
+                <div className="text-[16px] font-semibold text-[#175CD3]">{m.l}</div>
+                <div className="text-[15px] font-mono text-[#172B4D] break-words">{m.eq}</div>
               </div>
             ))}
           </div>
@@ -1427,7 +1427,7 @@ export const PresentationMode: React.FC<PresentationModeProps> = ({
             ].map((pt, i) => (
               <div
                 key={i}
-                className="bg-[#0F1624] border border-slate-800 rounded-lg p-4 text-sm text-slate-200 leading-relaxed"
+                className="bg-[#FFFFFF] border border-[#DCE3EB] rounded-xl p-5 text-[17px] text-[#172B4D] leading-relaxed shadow-xs"
               >
                 {pt}
               </div>
@@ -1445,11 +1445,11 @@ export const PresentationMode: React.FC<PresentationModeProps> = ({
         ],
         body: (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div className="bg-[#0F1624] border border-slate-800 rounded-lg p-5 space-y-2">
-              <div className="text-xs font-semibold uppercase tracking-wider text-amber-300">
+            <div className="bg-[#FFFFFF] border border-[#DCE3EB] rounded-xl p-5 space-y-2.5 shadow-xs">
+              <div className="text-[15px] font-semibold uppercase tracking-wider text-[#B45309]">
                 Key Model Assumptions &amp; Safeguards
               </div>
-              <ul className="space-y-1.5 text-xs text-slate-300 list-disc pl-4 leading-relaxed">
+              <ul className="space-y-2 text-[16px] text-[#52647A] list-disc pl-5 leading-relaxed">
                 <li>
                   Medical sensor model uses synthetic non-clinical waveforms strictly for measurement uncertainty analysis.
                 </li>
@@ -1461,11 +1461,11 @@ export const PresentationMode: React.FC<PresentationModeProps> = ({
                 </li>
               </ul>
             </div>
-            <div className="bg-[#080D18] border border-cyan-500/40 rounded-lg p-5 space-y-2">
-              <div className="text-xs font-semibold uppercase tracking-wider text-cyan-300">
+            <div className="bg-[#EFF6FF] border border-[#175CD3]/35 rounded-xl p-5 space-y-2.5">
+              <div className="text-[15px] font-semibold uppercase tracking-wider text-[#175CD3]">
                 Final Engineering Conclusion
               </div>
-              <p className="text-sm text-slate-100 leading-relaxed">
+              <p className="text-[17px] text-[#172B4D] leading-relaxed">
                 Every stochastic simulation in this laboratory confirms analytical probability theory within finite-sample bounds—and demonstrates how probability density, correlation, spectral shaping, and SNR directly govern real-world sensor and communication reliability.
               </p>
             </div>
@@ -1502,27 +1502,27 @@ export const PresentationMode: React.FC<PresentationModeProps> = ({
       role="dialog"
       aria-modal="true"
       aria-label="Laboratory Presentation Mode"
-      className="fixed inset-0 z-50 bg-[#070B14] text-slate-100 flex flex-col"
+      className="fixed inset-0 z-50 bg-[#F5F7FA] text-[#172B4D] flex flex-col"
     >
       {/* Top Bar */}
-      <div className="border-b border-slate-800 px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3 bg-[#0B111E]">
-        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs min-w-0">
-          <span className="font-semibold text-cyan-400 whitespace-nowrap">Presentation Mode</span>
-          <span aria-hidden="true" className="text-slate-600 hidden sm:inline">
+      <div className="border-b border-[#DCE3EB] px-4 sm:px-6 py-3.5 flex flex-wrap items-center justify-between gap-3 bg-[#FFFFFF]">
+        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[16px] min-w-0">
+          <span className="font-semibold text-[#175CD3] whitespace-nowrap">Presentation Mode</span>
+          <span aria-hidden="true" className="text-[#DCE3EB] hidden sm:inline">
             ·
           </span>
-          <span className="text-slate-300 truncate max-w-[260px] sm:max-w-none">
+          <span className="text-[#172B4D] font-medium truncate max-w-[260px] sm:max-w-none">
             {current.sectionLabel}
           </span>
-          <span aria-hidden="true" className="text-slate-600 hidden md:inline">
+          <span aria-hidden="true" className="text-[#DCE3EB] hidden md:inline">
             ·
           </span>
-          <span className="font-mono text-slate-400 hidden md:inline">
+          <span className="font-mono text-[15px] text-[#52647A] hidden md:inline">
             Presenter: {current.presenter}
           </span>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 shrink-0">
+        <div className="flex flex-wrap items-center gap-2.5 shrink-0">
           <label htmlFor="presentation-slide-jump" className="sr-only">
             Jump to Slide
           </label>
@@ -1530,7 +1530,7 @@ export const PresentationMode: React.FC<PresentationModeProps> = ({
             id="presentation-slide-jump"
             value={clampedIdx}
             onChange={(e) => setSlideIdx(Number(e.target.value))}
-            className="bg-[#080D18] border border-slate-700 rounded px-2 py-1.5 text-xs text-slate-200 max-w-[190px]"
+            className="bg-[#FFFFFF] border border-[#DCE3EB] rounded-lg px-3 py-1.5 text-[16px] text-[#172B4D] max-w-[230px]"
           >
             {slides.map((s, idx) => (
               <option key={s.id} value={idx}>
@@ -1542,18 +1542,18 @@ export const PresentationMode: React.FC<PresentationModeProps> = ({
           <button
             type="button"
             onClick={() => setShowNotes((v) => !v)}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-300 border border-slate-700 rounded hover:border-slate-500 whitespace-nowrap"
+            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-[16px] font-medium text-[#172B4D] bg-[#FFFFFF] border border-[#DCE3EB] rounded-lg hover:bg-[#F5F7FA] whitespace-nowrap"
           >
-            <FileText className="w-3.5 h-3.5" aria-hidden="true" />
+            <FileText className="w-4 h-4" aria-hidden="true" />
             {showNotes ? 'Hide Notes' : 'Show Notes'}
           </button>
           <button
             type="button"
             onClick={onClose}
             aria-label="Exit Presentation Mode"
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold bg-slate-800 text-slate-100 rounded hover:bg-slate-700 whitespace-nowrap"
+            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-[16px] font-semibold bg-[#F5F7FA] text-[#172B4D] border border-[#DCE3EB] rounded-lg hover:bg-[#DCE3EB]/50 whitespace-nowrap"
           >
-            <X className="w-3.5 h-3.5" aria-hidden="true" />
+            <X className="w-4 h-4" aria-hidden="true" />
             Exit
           </button>
         </div>
@@ -1561,15 +1561,15 @@ export const PresentationMode: React.FC<PresentationModeProps> = ({
 
       {/* Main Slide Body */}
       <div className="flex-1 overflow-y-auto px-4 sm:px-6 lg:px-12 py-6 max-w-6xl w-full mx-auto space-y-5">
-        <h2 className="text-xl sm:text-3xl font-semibold text-slate-50">{current.title}</h2>
+        <h2 className="text-[26px] sm:text-[32px] font-semibold text-[#172B4D] leading-tight">{current.title}</h2>
         <div>{current.body}</div>
 
         {showNotes && (
-          <div className="bg-[#0F1624] border border-slate-800 rounded-lg p-4 space-y-1.5">
-            <div className="text-xs font-semibold uppercase tracking-wider text-amber-300">
+          <div className="bg-[#FFFFFF] border border-[#DCE3EB] rounded-xl p-5 space-y-2 shadow-xs">
+            <div className="text-[15px] font-semibold uppercase tracking-wider text-[#B45309]">
               Presenter Speaking Notes ({current.presenter})
             </div>
-            <ul className="space-y-1 text-xs text-slate-300 list-disc pl-4">
+            <ul className="space-y-1.5 text-[16px] text-[#52647A] list-disc pl-5 leading-relaxed">
               {current.notes.map((n, idx) => (
                 <li key={idx}>{n}</li>
               ))}
@@ -1579,22 +1579,22 @@ export const PresentationMode: React.FC<PresentationModeProps> = ({
       </div>
 
       {/* Bottom Controls */}
-      <div className="border-t border-slate-800 px-4 sm:px-6 py-3 bg-[#0B111E] flex flex-wrap items-center justify-between gap-3">
+      <div className="border-t border-[#DCE3EB] px-4 sm:px-6 py-3.5 bg-[#FFFFFF] flex flex-wrap items-center justify-between gap-3">
         <button
           type="button"
           disabled={clampedIdx === 0}
           onClick={() => setSlideIdx((i) => Math.max(0, i - 1))}
-          className="inline-flex items-center gap-1.5 px-3.5 sm:px-4 py-2 text-xs font-semibold rounded border border-slate-700 text-slate-200 disabled:opacity-40 hover:border-slate-500 whitespace-nowrap"
+          className="inline-flex items-center gap-1.5 px-4 py-2 text-[16px] font-semibold rounded-lg border border-[#DCE3EB] bg-[#FFFFFF] text-[#172B4D] disabled:opacity-40 hover:bg-[#F5F7FA] whitespace-nowrap"
         >
           <ChevronLeft className="w-4 h-4" aria-hidden="true" />
           Previous Slide
         </button>
 
-        <div className="flex items-center gap-3 text-xs font-mono tabular-nums text-slate-400">
+        <div className="flex items-center gap-3 text-[15px] font-mono tabular-nums text-[#52647A]">
           <span>
             Slide {clampedIdx + 1} / {slides.length}
           </span>
-          <span className="hidden md:inline text-[11px] font-sans text-slate-500">
+          <span className="hidden md:inline text-[14px] font-sans text-[#52647A]">
             Keys: ← / → navigate · N notes · Esc exit
           </span>
         </div>
@@ -1603,7 +1603,7 @@ export const PresentationMode: React.FC<PresentationModeProps> = ({
           type="button"
           disabled={clampedIdx === slides.length - 1}
           onClick={() => setSlideIdx((i) => Math.min(slides.length - 1, i + 1))}
-          className="inline-flex items-center gap-1.5 px-3.5 sm:px-4 py-2 text-xs font-semibold rounded bg-cyan-400 text-slate-950 disabled:opacity-40 hover:bg-cyan-300 whitespace-nowrap"
+          className="inline-flex items-center gap-1.5 px-4 py-2 text-[16px] font-semibold rounded-lg bg-[#175CD3] text-[#FFFFFF] disabled:opacity-40 hover:bg-[#154BB0] whitespace-nowrap"
         >
           Next Slide
           <ChevronRight className="w-4 h-4" aria-hidden="true" />

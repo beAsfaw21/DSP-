@@ -12,49 +12,49 @@ export const TroubleshootingPanel: React.FC<TroubleshootingPanelProps> = ({ item
   return (
     <section
       aria-label="Problems and How to Solve Them"
-      className="bg-[#0F1624] border border-slate-800 rounded-lg overflow-hidden"
+      className="bg-[#FFFFFF] border border-[#DCE3EB] rounded-lg shadow-xs overflow-hidden"
     >
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
         aria-expanded={open}
-        className="w-full px-5 py-3.5 flex items-center justify-between text-left hover:bg-slate-900/50 transition-colors"
+        className="w-full px-6 py-4 flex items-center justify-between text-left hover:bg-[#F5F7FA] transition-colors"
       >
-        <span className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-slate-200">
-          <Wrench className="w-4 h-4 text-cyan-400" aria-hidden="true" />
+        <span className="inline-flex items-center gap-2.5 text-[18px] font-semibold text-[#172B4D]">
+          <Wrench className="w-5 h-5 text-[#175CD3] shrink-0" aria-hidden="true" />
           Common Issues, Unreliable Conditions &amp; Fixes ({items.length})
         </span>
         {open ? (
-          <ChevronUp className="w-4 h-4 text-slate-400" aria-hidden="true" />
+          <ChevronUp className="w-5 h-5 text-[#52647A] shrink-0" aria-hidden="true" />
         ) : (
-          <ChevronDown className="w-4 h-4 text-slate-400" aria-hidden="true" />
+          <ChevronDown className="w-5 h-5 text-[#52647A] shrink-0" aria-hidden="true" />
         )}
       </button>
 
       {open && (
-        <div className="px-5 pb-5 pt-3 border-t border-slate-800 grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div className="px-6 pb-6 pt-4 border-t border-[#DCE3EB] grid grid-cols-1 md:grid-cols-2 gap-4">
           {items.map((item) => (
             <article
               key={item.problem}
-              className="bg-[#080D18] border border-slate-800 rounded-lg p-4 space-y-2.5 text-xs leading-relaxed"
+              className="bg-[#F5F7FA] border border-[#DCE3EB] rounded-lg p-5 space-y-3 text-[16px] leading-[1.6]"
             >
-              <h3 className="text-sm font-semibold text-amber-300">{item.problem}</h3>
-              <dl className="space-y-1.5 text-slate-300">
+              <h3 className="text-[19px] font-semibold text-[#B45309]">{item.problem}</h3>
+              <dl className="space-y-2 text-[#172B4D]">
                 <div>
-                  <dt className="text-slate-100 font-semibold inline">How to spot it: </dt>
-                  <dd className="inline">{item.detectionSignature}</dd>
+                  <dt className="text-[#172B4D] font-semibold inline">How to spot it: </dt>
+                  <dd className="inline text-[#52647A]">{item.detectionSignature}</dd>
                 </div>
                 <div>
-                  <dt className="text-slate-100 font-semibold inline">Why it happens: </dt>
-                  <dd className="inline">{item.rootCause}</dd>
+                  <dt className="text-[#172B4D] font-semibold inline">Why it happens: </dt>
+                  <dd className="inline text-[#52647A]">{item.rootCause}</dd>
                 </div>
                 <div>
-                  <dt className="text-emerald-300 font-semibold inline">What to try: </dt>
-                  <dd className="inline text-slate-200">{item.correctiveAction}</dd>
+                  <dt className="text-[#15803D] font-semibold inline">What to try: </dt>
+                  <dd className="inline text-[#172B4D]">{item.correctiveAction}</dd>
                 </div>
-                <div className="pt-1.5 border-t border-slate-800/80">
-                  <dt className="text-cyan-300 font-semibold inline">Another option: </dt>
-                  <dd className="inline">
+                <div className="pt-2 border-t border-[#DCE3EB]">
+                  <dt className="text-[#175CD3] font-semibold inline">Another option: </dt>
+                  <dd className="inline text-[#52647A]">
                     {item.alternativeMethod} — {item.alternativeTradeOff}
                   </dd>
                 </div>

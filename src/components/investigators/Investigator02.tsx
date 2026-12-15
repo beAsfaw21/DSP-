@@ -678,19 +678,19 @@ export const Investigator02: React.FC<Props> = ({
   ];
 
   const theoreticalControls = (
-    <div className="space-y-4 text-xs">
-      <div className="space-y-1.5">
-        <label className="block text-slate-300 font-medium">Distribution</label>
-        <div className="grid grid-cols-2 gap-1.5 bg-[#080D18] p-1 rounded-md border border-slate-800">
+    <div className="space-y-5 text-[16px]">
+      <div className="space-y-2">
+        <label className="block text-[16px] text-[#172B4D] font-semibold">Distribution</label>
+        <div className="grid grid-cols-2 gap-1.5 bg-[#F5F7FA] p-1.5 rounded-lg border border-[#DCE3EB]">
           {(['gaussian', 'uniform'] as const).map((d) => (
             <button
               key={d}
               type="button"
               onClick={() => thCtrl.updateDraft({ thDist: d })}
-              className={`py-1.5 rounded text-xs font-medium capitalize transition-colors ${
+              className={`py-2 rounded-md text-[16px] font-semibold capitalize transition-colors ${
                 thDraft.thDist === d
-                  ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/40'
-                  : 'text-slate-400 hover:text-slate-200'
+                  ? 'bg-[#175CD3] text-[#FFFFFF] shadow-xs'
+                  : 'text-[#52647A] hover:text-[#172B4D] hover:bg-[#FFFFFF]'
               }`}
             >
               {d}
@@ -699,18 +699,18 @@ export const Investigator02: React.FC<Props> = ({
         </div>
       </div>
 
-      <div className="space-y-1.5">
-        <label className="block text-slate-300 font-medium">Sample Size Preset (N)</label>
-        <div className="grid grid-cols-3 gap-1.5">
+      <div className="space-y-2">
+        <label className="block text-[16px] text-[#172B4D] font-semibold">Sample Size Preset (N)</label>
+        <div className="grid grid-cols-3 gap-2">
           {[100, 1000, 10000].map((nVal) => (
             <button
               key={nVal}
               type="button"
               onClick={() => thCtrl.updateDraft({ thN: nVal })}
-              className={`py-1.5 rounded font-mono text-xs border transition-colors ${
+              className={`py-2 rounded-lg font-mono text-[15px] font-semibold border transition-colors ${
                 thDraft.thN === nVal
-                  ? 'bg-cyan-500/20 text-cyan-300 border-cyan-500/50'
-                  : 'bg-[#080D18] text-slate-400 border-slate-800 hover:text-slate-200'
+                  ? 'bg-[#175CD3] text-[#FFFFFF] border-[#175CD3] shadow-xs'
+                  : 'bg-[#FFFFFF] text-[#172B4D] border-[#DCE3EB] hover:border-[#175CD3] hover:text-[#175CD3]'
               }`}
             >
               {nVal.toLocaleString()}
@@ -719,12 +719,14 @@ export const Investigator02: React.FC<Props> = ({
         </div>
       </div>
 
-      <div className="space-y-1">
-        <div className="flex justify-between">
-          <label htmlFor="inv2-mean" className="text-slate-300">
+      <div className="space-y-1.5">
+        <div className="flex justify-between items-baseline">
+          <label htmlFor="inv2-mean" className="text-[16px] font-medium text-[#172B4D]">
             Population Mean (mu)
           </label>
-          <span className="font-mono tabular-nums text-cyan-300">{thDraft.thMean.toFixed(1)}</span>
+          <span className="font-mono tabular-nums text-[16px] font-semibold text-[#175CD3]">
+            {thDraft.thMean.toFixed(1)}
+          </span>
         </div>
         <input
           id="inv2-mean"
@@ -738,12 +740,12 @@ export const Investigator02: React.FC<Props> = ({
         />
       </div>
 
-      <div className="space-y-1">
-        <div className="flex justify-between">
-          <label htmlFor="inv2-var" className="text-slate-300">
+      <div className="space-y-1.5">
+        <div className="flex justify-between items-baseline">
+          <label htmlFor="inv2-var" className="text-[16px] font-medium text-[#172B4D]">
             Population Variance (sigma^2)
           </label>
-          <span className="font-mono tabular-nums text-cyan-300">
+          <span className="font-mono tabular-nums text-[16px] font-semibold text-[#175CD3]">
             {thDraft.thVariance.toFixed(2)}
           </span>
         </div>
@@ -759,14 +761,14 @@ export const Investigator02: React.FC<Props> = ({
         />
       </div>
 
-      <div className="pt-2 border-t border-slate-800 space-y-1.5">
-        <div className="text-[11px] font-semibold text-slate-300">
+      <div className="pt-3 border-t border-[#DCE3EB] space-y-2">
+        <div className="text-[15px] font-semibold text-[#172B4D]">
           Multi-Decade Convergence (Seed {thExec.thSeed})
         </div>
         {theoretical.convergence.map((pt) => (
-          <div key={pt.n} className="flex justify-between text-[11px] font-mono tabular-nums">
-            <span className="text-slate-400">N={pt.n}:</span>
-            <span className="text-slate-200">
+          <div key={pt.n} className="flex justify-between text-[15px] font-mono tabular-nums">
+            <span className="text-[#52647A]">N={pt.n}:</span>
+            <span className="font-semibold text-[#172B4D]">
               |err_mu|={pt.meanAbsError.toFixed(3)} · s^2={pt.unbiasedVariance.toFixed(3)}
             </span>
           </div>
@@ -788,7 +790,7 @@ export const Investigator02: React.FC<Props> = ({
   );
 
   const theoreticalPlots = (
-    <div className="space-y-4">
+    <div className="space-y-5">
       <HistogramPdfPlot
         title={`Normalized Histogram vs Theoretical PDF (N = ${thExec.thN.toLocaleString()})`}
         xLabel="Random Variable Value x"
@@ -806,7 +808,7 @@ export const Investigator02: React.FC<Props> = ({
           {
             id: 'se',
             label: 'Theoretical SE (sigma / sqrt(N))',
-            color: '#F59E0B',
+            color: '#B45309',
             points: theoretical.convergence.map((c) => ({
               x: Math.log10(c.n),
               y: c.theoreticalSE,
@@ -815,7 +817,7 @@ export const Investigator02: React.FC<Props> = ({
           {
             id: 'obsErr',
             label: 'Observed |x_bar - mu|',
-            color: '#06B6D4',
+            color: '#175CD3',
             points: theoretical.convergence.map((c) => ({
               x: Math.log10(c.n),
               y: c.meanAbsError,
@@ -827,10 +829,10 @@ export const Investigator02: React.FC<Props> = ({
   );
 
   const tempApplicationControls = (
-    <div className="space-y-4 text-xs">
-      <div className="space-y-1.5">
-        <span className="block text-slate-300 font-medium">Interactive Thermal Scenarios</span>
-        <div className="grid grid-cols-2 gap-1.5">
+    <div className="space-y-5 text-[16px]">
+      <div className="space-y-2">
+        <span className="block text-[16px] text-[#172B4D] font-semibold">Interactive Thermal Scenarios</span>
+        <div className="grid grid-cols-2 gap-2">
           {[
             {
               id: 'stable-vs-drift',
@@ -857,7 +859,7 @@ export const Investigator02: React.FC<Props> = ({
               key={preset.id}
               type="button"
               onClick={() => tempCtrl.updateDraft(preset.patch)}
-              className="py-1.5 px-2 rounded text-xs font-medium bg-[#080D18] border border-slate-700/80 text-slate-200 hover:border-cyan-500/50 hover:text-cyan-200 transition-colors text-left"
+              className="py-2 px-3 rounded-lg text-[15px] font-medium bg-[#FFFFFF] border border-[#DCE3EB] text-[#172B4D] hover:border-[#175CD3] hover:text-[#175CD3] hover:bg-[#EFF6FF] transition-colors text-left shadow-xs"
             >
               {preset.label}
             </button>
@@ -865,16 +867,16 @@ export const Investigator02: React.FC<Props> = ({
         </div>
       </div>
 
-      <div className="space-y-1.5">
-        <label className="block text-slate-300 font-medium">Comparison Focus</label>
-        <div className="grid grid-cols-2 gap-1.5 bg-[#080D18] p-1 rounded-md border border-slate-800">
+      <div className="space-y-2">
+        <label className="block text-[16px] text-[#172B4D] font-semibold">Comparison Focus</label>
+        <div className="grid grid-cols-2 gap-1.5 bg-[#F5F7FA] p-1.5 rounded-lg border border-[#DCE3EB]">
           <button
             type="button"
             onClick={() => tempCtrl.updateDraft({ compareMode: 'regime' })}
-            className={`py-1.5 rounded text-xs font-medium transition-colors ${
+            className={`py-2 px-2 rounded-md text-[15px] font-semibold transition-colors ${
               tempDraft.compareMode === 'regime'
-                ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/40'
-                : 'text-slate-400 hover:text-slate-200'
+                ? 'bg-[#175CD3] text-[#FFFFFF] shadow-xs'
+                : 'text-[#52647A] hover:text-[#172B4D] hover:bg-[#FFFFFF]'
             }`}
           >
             Operating Regimes
@@ -882,10 +884,10 @@ export const Investigator02: React.FC<Props> = ({
           <button
             type="button"
             onClick={() => tempCtrl.updateDraft({ compareMode: 'window' })}
-            className={`py-1.5 rounded text-xs font-medium transition-colors ${
+            className={`py-2 px-2 rounded-md text-[15px] font-semibold transition-colors ${
               tempDraft.compareMode === 'window'
-                ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/40'
-                : 'text-slate-400 hover:text-slate-200'
+                ? 'bg-[#175CD3] text-[#FFFFFF] shadow-xs'
+                : 'text-[#52647A] hover:text-[#172B4D] hover:bg-[#FFFFFF]'
             }`}
           >
             Short vs Long N
@@ -893,15 +895,15 @@ export const Investigator02: React.FC<Props> = ({
         </div>
       </div>
 
-      <div className="space-y-1">
-        <label htmlFor="temp-regime-a" className="block text-slate-300">
+      <div className="space-y-1.5">
+        <label htmlFor="temp-regime-a" className="block text-[16px] font-medium text-[#172B4D]">
           Condition A Regime
         </label>
         <select
           id="temp-regime-a"
           value={tempDraft.regimeA}
           onChange={(e) => tempCtrl.updateDraft({ regimeA: e.target.value as TempRegime })}
-          className="w-full bg-[#080D18] border border-slate-700 rounded px-2.5 py-1.5 text-slate-100"
+          className="w-full bg-[#FFFFFF] border border-[#DCE3EB] rounded-lg px-3 py-2 text-[17px] text-[#172B4D]"
         >
           {(Object.keys(REGIME_LABELS) as TempRegime[]).map((r) => (
             <option key={r} value={r}>
@@ -912,15 +914,15 @@ export const Investigator02: React.FC<Props> = ({
       </div>
 
       {tempDraft.compareMode === 'regime' && (
-        <div className="space-y-1">
-          <label htmlFor="temp-regime-b" className="block text-slate-300">
+        <div className="space-y-1.5">
+          <label htmlFor="temp-regime-b" className="block text-[16px] font-medium text-[#172B4D]">
             Condition B Regime
           </label>
           <select
             id="temp-regime-b"
             value={tempDraft.regimeB}
             onChange={(e) => tempCtrl.updateDraft({ regimeB: e.target.value as TempRegime })}
-            className="w-full bg-[#080D18] border border-slate-700 rounded px-2.5 py-1.5 text-slate-100"
+            className="w-full bg-[#FFFFFF] border border-[#DCE3EB] rounded-lg px-3 py-2 text-[17px] text-[#172B4D]"
           >
             {(Object.keys(REGIME_LABELS) as TempRegime[]).map((r) => (
               <option key={r} value={r}>
@@ -933,21 +935,21 @@ export const Investigator02: React.FC<Props> = ({
 
       {(tempDraft.regimeA === 'unstable' ||
         (tempDraft.compareMode === 'regime' && tempDraft.regimeB === 'unstable')) && (
-        <div className="bg-[#080D18] border border-amber-500/30 rounded p-2.5 text-[11px] text-amber-200/90 leading-relaxed">
-          <strong className="text-amber-300">Simulated Unstable Regime: </strong>
+        <div className="bg-[#FFFBEB] border border-[#FCD34D] rounded-lg p-3.5 text-[15px] text-[#172B4D] leading-relaxed">
+          <strong className="text-[#B45309]">Simulated Unstable Regime: </strong>
           Models control-loop hunting plus overheating ramp:
-          <span className="block font-mono text-[10px] text-slate-300 mt-1">
+          <span className="block font-mono text-[14px] text-[#52647A] mt-1">
             T_true[k] = T_nom + 2.5*sin(7*pi*p) + 3.2*p^2
           </span>
         </div>
       )}
 
-      <div className="space-y-1">
-        <div className="flex justify-between">
-          <label htmlFor="temp-noise" className="text-slate-300">
+      <div className="space-y-1.5">
+        <div className="flex justify-between items-baseline">
+          <label htmlFor="temp-noise" className="text-[16px] font-medium text-[#172B4D]">
             Measurement Noise (sigma)
           </label>
-          <span className="font-mono tabular-nums text-cyan-300">
+          <span className="font-mono tabular-nums text-[16px] font-semibold text-[#175CD3]">
             {tempDraft.noiseStd.toFixed(2)} °C
           </span>
         </div>
@@ -963,12 +965,12 @@ export const Investigator02: React.FC<Props> = ({
         />
       </div>
 
-      <div className="space-y-1">
-        <div className="flex justify-between">
-          <label htmlFor="temp-offset" className="text-slate-300">
+      <div className="space-y-1.5">
+        <div className="flex justify-between items-baseline">
+          <label htmlFor="temp-offset" className="text-[16px] font-medium text-[#172B4D]">
             Sensor Calibration Offset
           </label>
-          <span className="font-mono tabular-nums text-cyan-300">
+          <span className="font-mono tabular-nums text-[16px] font-semibold text-[#175CD3]">
             {tempDraft.sensorOffset.toFixed(2)} °C
           </span>
         </div>
@@ -984,12 +986,14 @@ export const Investigator02: React.FC<Props> = ({
         />
       </div>
 
-      <div className="space-y-1">
-        <div className="flex justify-between">
-          <label htmlFor="temp-longn" className="text-slate-300">
+      <div className="space-y-1.5">
+        <div className="flex justify-between items-baseline">
+          <label htmlFor="temp-longn" className="text-[16px] font-medium text-[#172B4D]">
             Observation Window N
           </label>
-          <span className="font-mono tabular-nums text-cyan-300">{tempDraft.longWindowN}</span>
+          <span className="font-mono tabular-nums text-[16px] font-semibold text-[#175CD3]">
+            {tempDraft.longWindowN}
+          </span>
         </div>
         <input
           id="temp-longn"
@@ -1004,12 +1008,12 @@ export const Investigator02: React.FC<Props> = ({
       </div>
 
       {tempDraft.compareMode === 'window' && (
-        <div className="space-y-1">
-          <div className="flex justify-between">
-            <label htmlFor="temp-shortn" className="text-slate-300">
+        <div className="space-y-1.5">
+          <div className="flex justify-between items-baseline">
+            <label htmlFor="temp-shortn" className="text-[16px] font-medium text-[#172B4D]">
               Short Window N_A
             </label>
-            <span className="font-mono tabular-nums text-amber-300">
+            <span className="font-mono tabular-nums text-[16px] font-semibold text-[#B45309]">
               {tempDraft.shortWindowN}
             </span>
           </div>
@@ -1054,13 +1058,13 @@ export const Investigator02: React.FC<Props> = ({
           {
             id: 'condA',
             label: tempData.labelA,
-            color: '#06B6D4',
+            color: '#175CD3',
             points: tempData.condA.index.map((x, i) => ({ x, y: tempData.condA.readings[i] })),
           },
           {
             id: 'condB',
             label: tempData.labelB,
-            color: '#F59E0B',
+            color: '#B45309',
             points: tempData.condB.index.map((x, i) => ({ x, y: tempData.condB.readings[i] })),
           },
         ]}
@@ -1075,6 +1079,8 @@ export const Investigator02: React.FC<Props> = ({
           pdfCurve={tempData.condA.histogram.pdfCurve}
           sampleMean={tempData.condA.stats.sampleMean}
           theoreticalMean={tempData.condA.theoreticalMean}
+          barColor="#175CD3"
+          curveColor="#B45309"
         />
         <HistogramPdfPlot
           title={`${tempData.labelB} Distribution`}
@@ -1083,17 +1089,17 @@ export const Investigator02: React.FC<Props> = ({
           pdfCurve={tempData.condB.histogram.pdfCurve}
           sampleMean={tempData.condB.stats.sampleMean}
           theoreticalMean={tempData.condB.theoreticalMean}
-          barColor="#F59E0B"
-          curveColor="#06B6D4"
+          barColor="#B45309"
+          curveColor="#175CD3"
         />
       </div>
     </div>
   );
 
   const imageApplicationControls = (
-    <div className="space-y-4 text-xs">
+    <div className="space-y-4 text-[16px]">
       <div className="space-y-1.5">
-        <label htmlFor="image-source-select" className="block text-slate-300 font-medium">
+        <label htmlFor="image-source-select" className="block text-[16px] text-[#172B4D] font-medium">
           2D Image Source
         </label>
         <select
@@ -1102,7 +1108,7 @@ export const Investigator02: React.FC<Props> = ({
           onChange={(e) =>
             imgCtrl.updateDraft({ imgSourceMode: e.target.value as ImageSourceMode })
           }
-          className="w-full bg-[#080D18] border border-slate-700 rounded px-2.5 py-1.5 text-slate-100"
+          className="w-full bg-[#FFFFFF] border border-[#DCE3EB] rounded-md px-3 py-2 text-[17px] text-[#172B4D]"
         >
           <option value="calibration_chart">Built-in Calibration Chart (256×256)</option>
           <option value="step_wedge">Built-in Luminance Step Wedge (256×256)</option>
@@ -1125,36 +1131,36 @@ export const Investigator02: React.FC<Props> = ({
       />
 
       {/* Image processing metadata box */}
-      <div className="bg-[#080D18] border border-slate-800 rounded-md p-2.5 space-y-1 text-[11px] text-slate-300">
+      <div className="bg-[#F5F7FA] border border-[#DCE3EB] rounded-lg p-3.5 space-y-1.5 text-[15px] text-[#172B4D]">
         <div className="flex justify-between">
-          <span className="text-slate-400">Draft Canvas Size:</span>
-          <span className="font-mono tabular-nums text-cyan-300">
+          <span className="text-[#52647A]">Draft Canvas Size:</span>
+          <span className="font-mono tabular-nums font-semibold text-[#175CD3]">
             {draftImageSource.width} × {draftImageSource.height} px
           </span>
         </div>
         <div className="flex justify-between">
-          <span className="text-slate-400">Executed RGB Channels:</span>
-          <span className="font-mono tabular-nums text-slate-200">
+          <span className="text-[#52647A]">Executed RGB Channels:</span>
+          <span className="font-mono tabular-nums font-medium text-[#172B4D]">
             {imgBundle.condA.totalChannels.toLocaleString()}
           </span>
         </div>
         {imgDraft.imgSourceMode === 'uploaded' && uploadedMeta && (
           <div className="flex justify-between">
-            <span className="text-slate-400">Uploaded Original:</span>
-            <span className="font-mono tabular-nums text-slate-200">
+            <span className="text-[#52647A]">Uploaded Original:</span>
+            <span className="font-mono tabular-nums font-medium text-[#172B4D]">
               {uploadedMeta.originalWidth} × {uploadedMeta.originalHeight} px
               {uploadedMeta.resized ? ' (resized)' : ''}
             </span>
           </div>
         )}
-        <div className="text-[10px] text-slate-400 pt-1 border-t border-slate-800/80">
+        <div className="text-[14px] text-[#52647A] pt-1.5 border-t border-[#DCE3EB]">
           2D spatial noise per RGB channel [0..255]; alpha preserved, source buffer immutable.
         </div>
       </div>
 
       <div className="space-y-1.5">
-        <label className="block text-slate-300 font-medium">Scenario Comparison Mode</label>
-        <div className="grid grid-cols-3 gap-1 bg-[#080D18] p-1 rounded-md border border-slate-800">
+        <label className="block text-[16px] text-[#172B4D] font-medium">Scenario Comparison Mode</label>
+        <div className="grid grid-cols-3 gap-1 bg-[#F5F7FA] p-1 rounded-lg border border-[#DCE3EB]">
           {(
             [
               { id: 'dist', label: 'Gauss vs Unif' },
@@ -1166,10 +1172,10 @@ export const Investigator02: React.FC<Props> = ({
               key={mode.id}
               type="button"
               onClick={() => imgCtrl.updateDraft({ imgCompareMode: mode.id })}
-              className={`py-1.5 px-1.5 rounded text-[11px] font-medium transition-colors whitespace-nowrap ${
+              className={`py-2 px-1.5 rounded-md text-[14px] font-semibold transition-colors whitespace-nowrap ${
                 imgDraft.imgCompareMode === mode.id
-                  ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/40'
-                  : 'text-slate-400 hover:text-slate-200'
+                  ? 'bg-[#175CD3] text-[#FFFFFF] shadow-xs'
+                  : 'text-[#52647A] hover:text-[#172B4D] hover:bg-[#FFFFFF]'
               }`}
             >
               {mode.label}
@@ -1178,8 +1184,8 @@ export const Investigator02: React.FC<Props> = ({
         </div>
       </div>
 
-      <div className="space-y-1">
-        <label htmlFor="img-dist-a" className="block text-slate-300">
+      <div className="space-y-1.5">
+        <label htmlFor="img-dist-a" className="block text-[16px] font-medium text-[#172B4D]">
           Condition A Spatial Noise Model
         </label>
         <select
@@ -1188,21 +1194,21 @@ export const Investigator02: React.FC<Props> = ({
           onChange={(e) =>
             imgCtrl.updateDraft({ imgDistA: e.target.value as NoiseDistribution })
           }
-          className="w-full bg-[#080D18] border border-slate-700 rounded px-2.5 py-1.5 text-slate-100"
+          className="w-full bg-[#FFFFFF] border border-[#DCE3EB] rounded-md px-3 py-2 text-[17px] text-[#172B4D]"
         >
           <option value="gaussian">Gaussian 2D Spatial Noise</option>
           <option value="uniform">Uniform 2D Spatial Noise</option>
         </select>
       </div>
 
-      <div className="space-y-1">
-        <div className="flex justify-between">
-          <label htmlFor="img-std-a" className="text-slate-300">
+      <div className="space-y-1.5">
+        <div className="flex justify-between items-baseline">
+          <label htmlFor="img-std-a" className="text-[16px] font-medium text-[#172B4D]">
             {imgDraft.imgCompareMode === 'intensity'
               ? 'Condition A Intensity (sigma_A)'
               : 'Noise Intensity (sigma)'}
           </label>
-          <span className="font-mono tabular-nums text-cyan-300">
+          <span className="font-mono tabular-nums text-[16px] font-semibold text-[#175CD3]">
             {imgDraft.imgNoiseStdA} lv
           </span>
         </div>
@@ -1219,12 +1225,12 @@ export const Investigator02: React.FC<Props> = ({
       </div>
 
       {imgDraft.imgCompareMode === 'intensity' && (
-        <div className="space-y-1">
-          <div className="flex justify-between">
-            <label htmlFor="img-std-b" className="text-slate-300">
+        <div className="space-y-1.5">
+          <div className="flex justify-between items-baseline">
+            <label htmlFor="img-std-b" className="text-[16px] font-medium text-[#172B4D]">
               Condition B Intensity (sigma_B)
             </label>
-            <span className="font-mono tabular-nums text-amber-300">
+            <span className="font-mono tabular-nums text-[16px] font-semibold text-[#B45309]">
               {imgDraft.imgNoiseStdB} lv
             </span>
           </div>
@@ -1241,12 +1247,12 @@ export const Investigator02: React.FC<Props> = ({
         </div>
       )}
 
-      <div className="space-y-1">
-        <div className="flex justify-between">
-          <label htmlFor="img-mean" className="text-slate-300">
+      <div className="space-y-1.5">
+        <div className="flex justify-between items-baseline">
+          <label htmlFor="img-mean" className="text-[16px] font-medium text-[#172B4D]">
             Additive Brightness Bias (mu)
           </label>
-          <span className="font-mono tabular-nums text-cyan-300">
+          <span className="font-mono tabular-nums text-[16px] font-semibold text-[#175CD3]">
             {imgDraft.imgNoiseMean} lv
           </span>
         </div>
@@ -1263,8 +1269,8 @@ export const Investigator02: React.FC<Props> = ({
       </div>
 
       <div className="grid grid-cols-2 gap-2.5 pt-1">
-        <div className="space-y-1">
-          <label htmlFor="img-seeda" className="block text-slate-300">
+        <div className="space-y-1.5">
+          <label htmlFor="img-seeda" className="block text-[16px] font-medium text-[#172B4D]">
             Seed A
           </label>
           <input
@@ -1272,11 +1278,11 @@ export const Investigator02: React.FC<Props> = ({
             type="number"
             value={imgDraft.imgSeedA}
             onChange={(e) => imgCtrl.updateDraft({ imgSeedA: Number(e.target.value) || 1 })}
-            className="w-full bg-[#080D18] border border-slate-700 rounded px-2.5 py-1.5 font-mono text-slate-100"
+            className="w-full bg-[#FFFFFF] border border-[#DCE3EB] rounded-md px-3 py-2 font-mono text-[17px] text-[#172B4D]"
           />
         </div>
-        <div className="space-y-1">
-          <label htmlFor="img-seedb" className="block text-slate-300">
+        <div className="space-y-1.5">
+          <label htmlFor="img-seedb" className="block text-[16px] font-medium text-[#172B4D]">
             Seed B
           </label>
           <input
@@ -1284,7 +1290,7 @@ export const Investigator02: React.FC<Props> = ({
             type="number"
             value={imgDraft.imgSeedB}
             onChange={(e) => imgCtrl.updateDraft({ imgSeedB: Number(e.target.value) || 2 })}
-            className="w-full bg-[#080D18] border border-slate-700 rounded px-2.5 py-1.5 font-mono text-slate-100"
+            className="w-full bg-[#FFFFFF] border border-[#DCE3EB] rounded-md px-3 py-2 font-mono text-[17px] text-[#172B4D]"
           />
         </div>
       </div>
@@ -1303,15 +1309,15 @@ export const Investigator02: React.FC<Props> = ({
         runLabel="Run Image Lab"
       />
 
-      <div className="grid grid-cols-2 gap-1.5">
+      <div className="grid grid-cols-2 gap-2">
         <button
           type="button"
           onClick={() =>
             void handleExportPng(imgBundle.condA.noisyRgba, 'inv02_condition_a_noisy.png')
           }
-          className="inline-flex items-center justify-center gap-1 px-2 py-1.5 text-[11px] font-medium text-cyan-200 bg-[#080D18] border border-slate-700 rounded hover:border-cyan-500/50 whitespace-nowrap"
+          className="inline-flex items-center justify-center gap-1.5 px-3 py-2 text-[15px] font-semibold text-[#175CD3] bg-[#FFFFFF] border border-[#DCE3EB] rounded-md hover:bg-[#EFF6FF] hover:border-[#175CD3] whitespace-nowrap transition-colors"
         >
-          <Download className="w-3 h-3" aria-hidden="true" />
+          <Download className="w-4 h-4" aria-hidden="true" />
           Download PNG A
         </button>
         <button
@@ -1319,9 +1325,9 @@ export const Investigator02: React.FC<Props> = ({
           onClick={() =>
             void handleExportPng(imgBundle.condB.noisyRgba, 'inv02_condition_b_noisy.png')
           }
-          className="inline-flex items-center justify-center gap-1 px-2 py-1.5 text-[11px] font-medium text-amber-200 bg-[#080D18] border border-slate-700 rounded hover:border-amber-500/50 whitespace-nowrap"
+          className="inline-flex items-center justify-center gap-1.5 px-3 py-2 text-[15px] font-semibold text-[#B45309] bg-[#FFFFFF] border border-[#DCE3EB] rounded-md hover:bg-[#FFFBEB] hover:border-[#B45309] whitespace-nowrap transition-colors"
         >
-          <Download className="w-3 h-3" aria-hidden="true" />
+          <Download className="w-4 h-4" aria-hidden="true" />
           Download PNG B
         </button>
       </div>
@@ -1329,7 +1335,7 @@ export const Investigator02: React.FC<Props> = ({
       {imgWorkerError && (
         <div
           role="alert"
-          className="bg-rose-950/40 border border-rose-500/40 rounded px-3 py-2 text-xs text-rose-200"
+          className="bg-[#FEF2F2] border border-[#FECACA] rounded-md px-3.5 py-2.5 text-[15px] text-[#B42318]"
         >
           {imgWorkerError}
         </div>
@@ -1399,30 +1405,30 @@ export const Investigator02: React.FC<Props> = ({
         height={imgBundle.height}
       />
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-        <div className="bg-[#080D18] border border-slate-800 rounded-lg p-3 space-y-1">
-          <div className="font-semibold text-cyan-300">{imgBundle.labelA} Quality &amp; Noise</div>
-          <div className="font-mono tabular-nums text-[11px] text-slate-300">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 text-[16px]">
+        <div className="bg-[#F5F7FA] border border-[#DCE3EB] rounded-lg p-4 space-y-1.5">
+          <div className="font-semibold text-[17px] text-[#175CD3]">{imgBundle.labelA} Quality &amp; Noise</div>
+          <div className="font-mono tabular-nums text-[15px] text-[#172B4D]">
             MSE={imgBundle.condA.quality.mse.toFixed(2)} · RMSE=
             {imgBundle.condA.quality.rmse.toFixed(2)} · PSNR=
             {formatPsnrDb(imgBundle.condA.quality.psnrDb)} dB · SNR=
             {formatImageSnrDb(imgBundle.condA.quality.snrDb)} dB
           </div>
-          <div className="font-mono tabular-nums text-[11px] text-slate-400">
+          <div className="font-mono tabular-nums text-[14px] text-[#52647A]">
             Noise mean={imgBundle.condA.measuredNoiseStats.sampleMean.toFixed(2)} · var=
             {imgBundle.condA.measuredNoiseStats.unbiasedVariance.toFixed(2)} · clipped=
             {imgBundle.condA.clippedChannelCount.toLocaleString()} ch
           </div>
         </div>
-        <div className="bg-[#080D18] border border-slate-800 rounded-lg p-3 space-y-1">
-          <div className="font-semibold text-amber-300">{imgBundle.labelB} Quality &amp; Noise</div>
-          <div className="font-mono tabular-nums text-[11px] text-slate-300">
+        <div className="bg-[#F5F7FA] border border-[#DCE3EB] rounded-lg p-4 space-y-1.5">
+          <div className="font-semibold text-[17px] text-[#B45309]">{imgBundle.labelB} Quality &amp; Noise</div>
+          <div className="font-mono tabular-nums text-[15px] text-[#172B4D]">
             MSE={imgBundle.condB.quality.mse.toFixed(2)} · RMSE=
             {imgBundle.condB.quality.rmse.toFixed(2)} · PSNR=
             {formatPsnrDb(imgBundle.condB.quality.psnrDb)} dB · SNR=
             {formatImageSnrDb(imgBundle.condB.quality.snrDb)} dB
           </div>
-          <div className="font-mono tabular-nums text-[11px] text-slate-400">
+          <div className="font-mono tabular-nums text-[14px] text-[#52647A]">
             Noise mean={imgBundle.condB.measuredNoiseStats.sampleMean.toFixed(2)} · var=
             {imgBundle.condB.measuredNoiseStats.unbiasedVariance.toFixed(2)} · clipped=
             {imgBundle.condB.clippedChannelCount.toLocaleString()} ch
@@ -1431,36 +1437,36 @@ export const Investigator02: React.FC<Props> = ({
       </div>
 
       {imageDenoisePreview && (
-        <div className="bg-[#080D18] border border-slate-800 rounded-lg p-3.5 text-xs space-y-1.5">
+        <div className="bg-[#F5F7FA] border border-[#DCE3EB] rounded-lg p-4 text-[16px] space-y-2">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="font-semibold text-emerald-300">
+            <span className="font-semibold text-[17px] text-[#15803D]">
               Spatial 3×3 Box-Averaging Trade-Off Estimate ({imgBundle.labelB})
             </span>
-            <span className="font-mono tabular-nums text-[11px] text-slate-200">
+            <span className="font-mono tabular-nums text-[15px] font-medium text-[#172B4D]">
               Noisy PSNR: {formatPsnrDb(imageDenoisePreview.noisyPsnrDb)} dB → 3×3 Mean:{' '}
               {formatPsnrDb(imageDenoisePreview.smoothedPsnrDb)} dB (
               {imageDenoisePreview.psnrGainDb >= 0 ? '+' : ''}
               {imageDenoisePreview.psnrGainDb.toFixed(2)} dB)
             </span>
           </div>
-          <p className="text-[11px] text-slate-400 leading-relaxed">
+          <p className="text-[15px] text-[#52647A] leading-relaxed">
             Averaging 9 nearby pixels suppresses independent random grain on smooth patches, but can slightly blur fine edges on detailed test patterns when initial noise is very low.
           </p>
         </div>
       )}
 
-      <div className="bg-[#080D18] border border-slate-800 rounded-lg p-3.5 text-xs space-y-1.5">
-        <div className="font-semibold text-cyan-300">
+      <div className="bg-[#F5F7FA] border border-[#DCE3EB] rounded-lg p-4 text-[16px] space-y-2">
+        <div className="font-semibold text-[17px] text-[#175CD3]">
           Why Statistical Properties Control Perceived Image Quality
         </div>
-        <p className="text-[11px] text-slate-300 leading-relaxed">
-          <strong className="text-slate-100">Distribution Tails &amp; Variance: </strong>
+        <p className="text-[15px] text-[#172B4D] leading-relaxed">
+          <strong className="font-semibold text-[#172B4D]">Distribution Tails &amp; Variance: </strong>
           {imgExec.imgCompareMode === 'dist'
             ? `At equal target std dev (σ = ${imgBundle.stdA} levels), Gaussian noise creates rare extreme pixels past ±√3·σ (±${(Math.sqrt(3) * imgBundle.stdA).toFixed(1)}) that clip against 0 and 255 (${imgBundle.condA.clippedChannelCount.toLocaleString()} vs ${imgBundle.condB.clippedChannelCount.toLocaleString()} clipped channels), whereas Uniform noise stays tightly bounded inside the flat box.`
             : `Realized MSE rises quadratically with noise variance plus any brightness bias (μ² + σ²): Condition A measured MSE = ${imgBundle.condA.quality.mse.toFixed(1)} (PSNR ${formatPsnrDb(imgBundle.condA.quality.psnrDb)} dB, SNR ${formatImageSnrDb(imgBundle.condA.quality.snrDb)} dB) vs. Condition B MSE = ${imgBundle.condB.quality.mse.toFixed(1)} (PSNR ${formatPsnrDb(imgBundle.condB.quality.psnrDb)} dB).`}
         </p>
-        <p className="text-[11px] text-slate-400 leading-relaxed">
-          <strong className="text-slate-200">Bias &amp; Clamping: </strong>
+        <p className="text-[15px] text-[#52647A] leading-relaxed">
+          <strong className="font-semibold text-[#172B4D]">Bias &amp; Clamping: </strong>
           {imgExec.imgNoiseMean !== 0
             ? `Your +/− brightness shift (μ = ${imgExec.imgNoiseMean} lv) pushes the luminance histogram toward the wall, reducing measured variance below σ² and degrading PSNR across every pixel.`
             : `With zero mean bias (μ = 0 lv), luminance stays centered around the original average (${imgBundle.condA.originalLumaStats.sampleMean.toFixed(1)}), so MSE reflects pure random sensor grain.`}
@@ -1474,8 +1480,8 @@ export const Investigator02: React.FC<Props> = ({
         pdfCurve={imgBundle.condA.originalLumaHistogram.pdfCurve}
         sampleMean={imgBundle.condA.originalLumaStats.sampleMean}
         theoreticalMean={imgBundle.condA.originalLumaStats.sampleMean}
-        barColor="#10B981"
-        curveColor="#94A3B8"
+        barColor="#15803D"
+        curveColor="#52647A"
         height={210}
         testId="inv2-image-orig-luma-hist"
       />
@@ -1488,6 +1494,8 @@ export const Investigator02: React.FC<Props> = ({
           pdfCurve={imgBundle.condA.lumaHistogram.pdfCurve}
           sampleMean={imgBundle.condA.noisyLumaStats.sampleMean}
           theoreticalMean={imgBundle.condA.originalLumaStats.sampleMean + imgExec.imgNoiseMean}
+          barColor="#175CD3"
+          curveColor="#B45309"
           testId="inv2-image-luma-hist-a"
         />
         <HistogramPdfPlot
@@ -1497,8 +1505,8 @@ export const Investigator02: React.FC<Props> = ({
           pdfCurve={imgBundle.condB.lumaHistogram.pdfCurve}
           sampleMean={imgBundle.condB.noisyLumaStats.sampleMean}
           theoreticalMean={imgBundle.condB.originalLumaStats.sampleMean + imgExec.imgNoiseMean}
-          barColor="#F59E0B"
-          curveColor="#06B6D4"
+          barColor="#B45309"
+          curveColor="#175CD3"
           testId="inv2-image-luma-hist-b"
         />
       </div>
@@ -1511,6 +1519,8 @@ export const Investigator02: React.FC<Props> = ({
           pdfCurve={imgBundle.condA.noiseHistogram.pdfCurve}
           sampleMean={imgBundle.condA.measuredNoiseStats.sampleMean}
           theoreticalMean={imgExec.imgNoiseMean}
+          barColor="#175CD3"
+          curveColor="#B45309"
           testId="inv2-image-noise-hist-a"
         />
         <HistogramPdfPlot
@@ -1520,8 +1530,8 @@ export const Investigator02: React.FC<Props> = ({
           pdfCurve={imgBundle.condB.noiseHistogram.pdfCurve}
           sampleMean={imgBundle.condB.measuredNoiseStats.sampleMean}
           theoreticalMean={imgExec.imgNoiseMean}
-          barColor="#F59E0B"
-          curveColor="#06B6D4"
+          barColor="#B45309"
+          curveColor="#175CD3"
           testId="inv2-image-noise-hist-b"
         />
       </div>
@@ -1532,7 +1542,7 @@ export const Investigator02: React.FC<Props> = ({
     <div
       role="tablist"
       aria-label="Investigator 02 Real-World Engineering Applications"
-      className="flex flex-wrap items-center gap-2 bg-[#080D18] border border-slate-800 rounded-lg p-1.5"
+      className="flex flex-wrap items-center gap-2 bg-[#F5F7FA] border border-[#DCE3EB] rounded-lg p-1.5"
       onKeyDown={(e) => {
         const order: ApplicationMode[] = ['image', 'temperature'];
         const curIdx = order.indexOf(appMode);
@@ -1551,10 +1561,10 @@ export const Investigator02: React.FC<Props> = ({
         role="tab"
         aria-selected={appMode === 'image'}
         onClick={() => setAppMode('image')}
-        className={`px-3.5 py-2 rounded-md text-xs font-semibold transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-cyan-400 ${
+        className={`px-4 py-2 rounded-md text-[16px] font-semibold transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-[#175CD3] ${
           appMode === 'image'
-            ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/40'
-            : 'text-slate-400 hover:text-slate-200'
+            ? 'bg-[#175CD3] text-[#FFFFFF] shadow-xs'
+            : 'text-[#52647A] hover:text-[#172B4D] hover:bg-[#FFFFFF]'
         }`}
       >
         1. Add Noise to a Photograph
@@ -1565,15 +1575,15 @@ export const Investigator02: React.FC<Props> = ({
         role="tab"
         aria-selected={appMode === 'temperature'}
         onClick={() => setAppMode('temperature')}
-        className={`px-3.5 py-2 rounded-md text-xs font-semibold transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-cyan-400 ${
+        className={`px-4 py-2 rounded-md text-[16px] font-semibold transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-[#175CD3] ${
           appMode === 'temperature'
-            ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/40'
-            : 'text-slate-400 hover:text-slate-200'
+            ? 'bg-[#175CD3] text-[#FFFFFF] shadow-xs'
+            : 'text-[#52647A] hover:text-[#172B4D] hover:bg-[#FFFFFF]'
         }`}
       >
         2. Industrial Temperature Monitoring
       </button>
-      <span className="ml-auto text-[11px] text-slate-400 px-2 hidden sm:inline">
+      <span className="ml-auto text-[15px] text-[#52647A] px-2 hidden sm:inline">
         {appMode === 'image'
           ? 'Camera sensor noise, Gaussian vs. Uniform histograms, MSE, RMSE & PSNR'
           : 'Noise characterization in measurement systems & finite-window estimation'}
