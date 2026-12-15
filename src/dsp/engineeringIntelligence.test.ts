@@ -122,4 +122,67 @@ describe('Stage 7 engineeringIntelligence evaluators', () => {
     assert.ok(alerts.some((a) => a.id === 'inv5-low-snr' && a.severity === 'warning'));
     assert.ok(alerts.some((a) => a.id === 'inv5-zero-error-bound' && a.severity === 'info'));
   });
+
+  it('flags weak audio source (Inv 1), video drift/short-lag (Inv 3), sensor aliasing/SINR (Inv 4), and audio PCM caution (Inv 5)', () => {
+    const inv1Audio = evaluateInv1Alerts({
+      mode: 'audio',
+      thLength: 400,
+      thVariance: 1,
+      audioNoiseStd: 0.1,
+      audioNoiseMean: 0,
+      audioSignalAmp: 0.12,
+      audioSnrADb: 1.5,
+      audioSnrBDb: 1.5,
+    });
+    assert.ok(inv1Audio.some((a) => a.id === 'inv1-audio-weak-source'));
+
+    const inv3Video = evaluateInv3Alerts({
+      mode: 'video',
+      corrA: 0.7,
+      thN: 400,
+      maxLag: 40,
+      normMode: 'biased',
+      videoFeatureMode: 'ar1_drift',
+      videoPeriodicReliable: false,
+      videoNumFrames: 48,
+      videoMaxLag: 12,
+      videoNoiseStd: 22,
+    });
+    assert.ok(inv3Video.some((a) => a.id === 'inv3-video-short-lag'));
+    assert.ok(inv3Video.some((a) => a.id === 'inv3-video-noise-masked'));
+    assert.ok(inv3Video.some((a) => a.id === 'inv3-video-ar1-drift'));
+
+    const inv4Sensor = evaluateInv4Alerts({
+      mode: 'sensor',
+      thFs: 1000,
+      thNperseg: 256,
+      sensorFs: 200,
+      sensorNperseg: 128,
+      sensorWindow: 'rectangular',
+      sensorK: 2,
+      sensorSignalFreqHz: 25,
+      sensorIntEnabled: true,
+      sensorIntFreqHz: 110,
+      sensorSinrDb: 0.5,
+    });
+    assert.ok(inv4Sensor.some((a) => a.id === 'inv4-sensor-nyquist' && a.severity === 'invalid'));
+    assert.ok(inv4Sensor.some((a) => a.id === 'inv4-sensor-rect-leakage'));
+    assert.ok(inv4Sensor.some((a) => a.id === 'inv4-sensor-low-k'));
+    assert.ok(inv4Sensor.some((a) => a.id === 'inv4-sensor-low-sinr'));
+
+    const inv5Audio = evaluateInv5Alerts({
+      mode: 'audio',
+      snrA: 9.0,
+      snrB: 2.0,
+      modA: 'qpsk',
+      modB: 'qpsk',
+      audioSnrADb: 32.0,
+      audioSnrBDb: 9.5,
+      audioCorruptedSamplesB: 1200,
+      audioTotalSamples: 12000,
+    });
+    assert.ok(inv5Audio.some((a) => a.id === 'inv5-low-snr' && a.observedEvidence.includes('1200 corrupted samples')));
+    assert.ok(inv5Audio.some((a) => a.id === 'inv5-uncoded-audio-pcm-caution'));
+  });
 });
+

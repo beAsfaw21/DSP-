@@ -1449,6 +1449,24 @@ export const Investigator02: React.FC<Props> = ({
         </div>
       )}
 
+      <div className="bg-[#080D18] border border-slate-800 rounded-lg p-3.5 text-xs space-y-1.5">
+        <div className="font-semibold text-cyan-300">
+          Why Statistical Properties Control Perceived Image Quality
+        </div>
+        <p className="text-[11px] text-slate-300 leading-relaxed">
+          <strong className="text-slate-100">Distribution Tails &amp; Variance: </strong>
+          {imgExec.imgCompareMode === 'dist'
+            ? `At equal target std dev (σ = ${imgBundle.stdA} levels), Gaussian noise creates rare extreme pixels past ±√3·σ (±${(Math.sqrt(3) * imgBundle.stdA).toFixed(1)}) that clip against 0 and 255 (${imgBundle.condA.clippedChannelCount.toLocaleString()} vs ${imgBundle.condB.clippedChannelCount.toLocaleString()} clipped channels), whereas Uniform noise stays tightly bounded inside the flat box.`
+            : `Realized MSE rises quadratically with noise variance plus any brightness bias (μ² + σ²): Condition A measured MSE = ${imgBundle.condA.quality.mse.toFixed(1)} (PSNR ${formatPsnrDb(imgBundle.condA.quality.psnrDb)} dB, SNR ${formatImageSnrDb(imgBundle.condA.quality.snrDb)} dB) vs. Condition B MSE = ${imgBundle.condB.quality.mse.toFixed(1)} (PSNR ${formatPsnrDb(imgBundle.condB.quality.psnrDb)} dB).`}
+        </p>
+        <p className="text-[11px] text-slate-400 leading-relaxed">
+          <strong className="text-slate-200">Bias &amp; Clamping: </strong>
+          {imgExec.imgNoiseMean !== 0
+            ? `Your +/− brightness shift (μ = ${imgExec.imgNoiseMean} lv) pushes the luminance histogram toward the wall, reducing measured variance below σ² and degrading PSNR across every pixel.`
+            : `With zero mean bias (μ = 0 lv), luminance stays centered around the original average (${imgBundle.condA.originalLumaStats.sampleMean.toFixed(1)}), so MSE reflects pure random sensor grain.`}
+        </p>
+      </div>
+
       <HistogramPdfPlot
         title={`Original Image Luminance Histogram (${imgBundle.width}×${imgBundle.height} px)`}
         xLabel="Luminance Y [0..255]"
@@ -1542,12 +1560,12 @@ export const Investigator02: React.FC<Props> = ({
             : 'text-slate-400 hover:text-slate-200'
         }`}
       >
-        2. Image Noise Laboratory
+        2. Camera Sensor &amp; Image Noise Lab
       </button>
       <span className="ml-auto text-[11px] text-slate-400 px-2 hidden sm:inline">
         {appMode === 'temperature'
-          ? '1D time-series process monitoring & finite-window estimation'
-          : '2D spatial RGB pixel noise, luminance histograms, MSE & PSNR'}
+          ? 'Noise characterization in measurement systems & finite-window estimation'
+          : 'Camera sensor noise, luminance/noise PDFs, MSE, RMSE, PSNR & SNR'}
       </span>
     </div>
   );

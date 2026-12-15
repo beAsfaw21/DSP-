@@ -11,6 +11,7 @@ import {
   computeImageDifferenceRgba,
   computeImageQualityMetrics,
   computeSpectrogram,
+  computeVideoTemporalAutocorrelation,
   decimateWaveformPoints,
   encodeWavBytes,
   estimatePitchFromAcf,
@@ -23,6 +24,7 @@ import {
   generateSyntheticVideoFrames,
   ImageBufferData,
   MEDIA_LIMITS,
+  transmitAudioOverAwgn,
   transmitBytesOverAwgn,
   transmitImageOverAwgn,
   transmitVideoFramesOverAwgn,
@@ -31,9 +33,11 @@ import {
   runAudioAutocorrelationAsync,
   runAudioFrequencyAnalysisAsync,
   runAudioNoiseAsync,
+  runAudioTransmissionAsync,
   runImageNoiseAsync,
   runImageTransmissionAsync,
   runSpectrogramAsync,
+  runVideoAutocorrelationAsync,
   runVideoTransmissionAsync,
 } from './multimediaClient';
 import { computeAutocorrelation } from './autocorrelation';
@@ -742,6 +746,86 @@ test('stage6 image & video transmission: difference image, SER/PSNR bounds, work
   assert.ok(freshImg !== null);
   assert.equal(committedSnr, 9.0);
 });
+
+test('synthetic audio options: respects custom fundamentalHz and amplitude scaling', () => {
+  const fs = 16000;
+  const full = generateSyntheticAudio('harmonic', fs, 0.75, 42, {
+    fundamentalHz: 330,
+    amplitude: 1.0,
+  });
+  const half = generateSyntheticAudio('harmonic', fs, 0.75, 42, {
+    fundamentalHz: 330,
+    amplitude: 0.4,
+  });
+
+  const acfFull = computeAudioAutocorrelation(full.samples, fs, {
+    maxLag: 240,
+    normalization: 'biased',
+  });
+  assert.equal(acfFull.pitch.reliable, true);
+  assert.ok(
+    acfFull.pitch.estimatedFreqHz !== null && Math.abs(acfFull.pitch.estimatedFreqHz - 330) < 6,
+    `Expected pitch near 330 Hz, got ${acfFull.pitch.estimatedFreqHz}`,
+  );
+  assert.ok(
+    Math.abs(acfFull.signalRms * 0.4 - computeAudioAutocorrelation(half.samples, fs, { maxLag: 120, normalization: 'biased' }).signalRms) < 0.01,
+  );
+});
+
+test('video temporal ACF: detects periodic scene rotation vs AR(1) temporal drift', async () => {
+  const frames = generateSyntheticVideoFrames(60, 12, 48, 36, 3);
+  const periodicRes = await runVideoAutocorrelationAsync(frames, 12, {
+    maxLag: 40,
+    normalization: 'biased',
+    featureMode: 'roi_luma',
+    noiseStd: 0,
+    seed: 303,
+  });
+
+  assert.equal(periodicRes.numFrames, 60);
+  assert.equal(periodicRes.periodicReliable, true);
+  assert.ok(
+    periodicRes.detectedPeriodFrames !== null && Math.abs(periodicRes.detectedPeriodFrames - 20) <= 2,
+    `Expected period near 20 frames (60/3), got ${periodicRes.detectedPeriodFrames}`,
+  );
+
+  const driftRes = computeVideoTemporalAutocorrelation(frames, 12, {
+    maxLag: 40,
+    normalization: 'biased',
+    featureMode: 'ar1_drift',
+    noiseStd: 10,
+    correlationA: 0.85,
+    seed: 303,
+  });
+  assert.equal(driftRes.periodicReliable, false);
+  assert.ok(driftRes.acf.lag1Correlation > 0.45, `Expected positive AR(1) lag-1 ACF, got ${driftRes.acf.lag1Correlation}`);
+});
+
+test('audio PCM AWGN transmission: preserves immutability and improves SNR/PSNR with higher Eb/N0', async () => {
+  const audio = generateSyntheticAudio('speech_formant', 8000, 1.0, 77);
+  const snapshot = audio.samples.slice();
+
+  const lowSnr = transmitAudioOverAwgn(audio, {
+    modulation: 'qpsk',
+    snrDb: 2.0,
+    seed: 515,
+    maxSamples: 8000,
+  });
+  const highSnr = await runAudioTransmissionAsync(audio, {
+    modulation: 'qpsk',
+    snrDb: 9.5,
+    seed: 515,
+    maxSamples: 8000,
+  });
+
+  assert.deepEqual(audio.samples, snapshot);
+  assert.equal(lowSnr.analyzedSamples, 8000);
+  assert.ok(lowSnr.corruptedSamples > highSnr.corruptedSamples);
+  assert.ok(highSnr.snrDb > lowSnr.snrDb || highSnr.snrDb === Infinity);
+  assert.ok(highSnr.psnrDb > lowSnr.psnrDb || highSnr.psnrDb === Infinity);
+  assert.ok(lowSnr.comm.empiricalBer > highSnr.comm.empiricalBer);
+});
+
 
 
 

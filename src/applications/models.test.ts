@@ -4,6 +4,7 @@ import {
   simulateDigitalCommunication,
   simulateMachineVibration,
   simulateMedicalSensor,
+  simulateSensorFrequencyAnalysis,
   simulateTemperatureMonitoring,
   simulateWirelessInterference,
 } from './models';
@@ -188,4 +189,54 @@ test('stage5 wireless interference analyzer models desired BPSK signal, SNR/SINR
   assert.ok(interfered.bandPower > baseline.bandPower);
   assert.ok(interfered.topPeaks.length >= 2);
 });
+
+test('sensor frequency-domain analyzer identifies target & interference peaks and preserves Parseval power', () => {
+  const clean = simulateSensorFrequencyAnalysis({
+    sensorSignalFreqHz: 24,
+    sensorHarmonicAmp: 0.3,
+    noiseProfile: 'white',
+    noiseStd: 0.12,
+    correlationA: 0.65,
+    interferenceEnabled: false,
+    interferenceFreqHz: 60,
+    interferenceAmp: 0.65,
+    fs: 500,
+    nperseg: 256,
+    numSamples: 2048,
+    windowType: 'hann',
+    overlapRatio: 0.5,
+    bandMinHz: 45,
+    bandMaxHz: 75,
+    seed: 44,
+  });
+
+  const withHum = simulateSensorFrequencyAnalysis({
+    sensorSignalFreqHz: 24,
+    sensorHarmonicAmp: 0.3,
+    noiseProfile: 'white',
+    noiseStd: 0.12,
+    correlationA: 0.65,
+    interferenceEnabled: true,
+    interferenceFreqHz: 60,
+    interferenceAmp: 0.85,
+    fs: 500,
+    nperseg: 256,
+    numSamples: 2048,
+    windowType: 'hann',
+    overlapRatio: 0.5,
+    bandMinHz: 45,
+    bandMaxHz: 75,
+    seed: 44,
+  });
+
+  assert.ok(Math.abs(clean.welchPsd.peakFreq - 24) < 5, `Expected sensor fundamental ~24 Hz, got ${clean.welchPsd.peakFreq}`);
+  assert.ok(Math.abs(withHum.welchPsd.peakFreq - 60) < 5, `Expected interference ~60 Hz, got ${withHum.welchPsd.peakFreq}`);
+  assert.ok(withHum.sinrDb < clean.sinrDb - 3);
+  assert.ok(withHum.bandPower > clean.bandPower * 5);
+  const relErr =
+    Math.abs(withHum.welchPsd.totalIntegratedPower - withHum.stats.unbiasedVariance) /
+    Math.max(withHum.stats.unbiasedVariance, 1e-6);
+  assert.ok(relErr < 0.15, `Parseval relative error=${relErr}`);
+});
+
 

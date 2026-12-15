@@ -110,6 +110,11 @@ export function formatSnrDb(snrDb: number): string {
   return snrDb.toFixed(2);
 }
 
+export interface SyntheticAudioOptions {
+  fundamentalHz?: number;
+  amplitude?: number;
+}
+
 /**
  * Generates deterministic synthetic mono audio signals for experimentation without uploads.
  */
@@ -118,40 +123,51 @@ export function generateSyntheticAudio(
   sampleRate = 16000,
   durationSec = 2.0,
   seed = 101,
+  options?: SyntheticAudioOptions,
 ): AudioBufferData {
   const clampedFs = Math.min(MEDIA_LIMITS.audio.maxSampleRate, Math.max(4000, Math.round(sampleRate)));
   const clampedDur = Math.min(MEDIA_LIMITS.audio.maxDurationSec, Math.max(0.25, durationSec));
   const length = Math.min(MEDIA_LIMITS.audio.maxSamples, Math.round(clampedFs * clampedDur));
   const samples = new Float32Array(length);
   const rng = new SeededRNG(seed);
+  const nyquist = clampedFs * 0.45;
+  const amp = Math.max(0, Math.min(1.0, options?.amplitude ?? 1.0));
+  const defaultF0 = preset === 'speech_formant' ? 140 : preset === 'chirp' ? 180 : 220;
+  const baseF0 = Math.max(50, Math.min(nyquist * 0.6, options?.fundamentalHz ?? defaultF0));
 
   for (let i = 0; i < length; i++) {
     const t = i / clampedFs;
+    let val = 0;
     if (preset === 'harmonic') {
-      // Musical A3-like harmonic stack (220 Hz + 440 Hz + 660 Hz)
-      samples[i] =
-        0.52 * Math.sin(2 * Math.PI * 220 * t) +
-        0.26 * Math.sin(2 * Math.PI * 440 * t + 0.3) +
-        0.12 * Math.sin(2 * Math.PI * 660 * t + 0.8);
+      // Musical harmonic stack (f0 + 2*f0 + 3*f0)
+      val =
+        0.52 * Math.sin(2 * Math.PI * baseF0 * t) +
+        0.26 * Math.sin(2 * Math.PI * Math.min(nyquist, baseF0 * 2) * t + 0.3) +
+        0.12 * Math.sin(2 * Math.PI * Math.min(nyquist, baseF0 * 3) * t + 0.8);
     } else if (preset === 'speech_formant') {
-      // Glottal pulse train modulated by vocal formant resonances (~140 Hz pitch + 560/1400 Hz formants)
+      // Glottal pulse train modulated by vocal formant resonances
       const env = 0.5 + 0.5 * Math.sin(2 * Math.PI * 2.2 * t);
-      const glottal = Math.sin(2 * Math.PI * 140 * t) + 0.6 * Math.sin(2 * Math.PI * 280 * t);
+      const glottal =
+        Math.sin(2 * Math.PI * baseF0 * t) +
+        0.6 * Math.sin(2 * Math.PI * Math.min(nyquist, baseF0 * 2) * t);
+      const formantScale = baseF0 / 140;
       const formant =
-        0.45 * Math.sin(2 * Math.PI * 560 * t) + 0.25 * Math.sin(2 * Math.PI * 1400 * t);
-      samples[i] = Math.max(-0.95, Math.min(0.95, 0.48 * env * (0.55 * glottal + 0.45 * formant)));
+        0.45 * Math.sin(2 * Math.PI * Math.min(nyquist, 560 * formantScale) * t) +
+        0.25 * Math.sin(2 * Math.PI * Math.min(nyquist, 1400 * formantScale) * t);
+      val = Math.max(-0.95, Math.min(0.95, 0.48 * env * (0.55 * glottal + 0.45 * formant)));
     } else if (preset === 'chirp') {
-      // Linear frequency sweep from 180 Hz to 1800 Hz
-      const f0 = 180;
-      const f1 = 1800;
+      // Linear frequency sweep from f0 up to min(nyquist, max(f0 * 4, 1800))
+      const f0 = baseF0;
+      const f1 = Math.min(nyquist, Math.max(f0 * 4, 1800));
       const k = (f1 - f0) / clampedDur;
       const phase = 2 * Math.PI * (f0 * t + 0.5 * k * t * t);
-      samples[i] = 0.72 * Math.sin(phase);
+      val = 0.72 * Math.sin(phase);
     } else {
       // Nonperiodic colored transient burst + broadband stochastic texture
       const burst = Math.exp(-Math.pow((t - clampedDur * 0.45) / (clampedDur * 0.14), 2));
-      samples[i] = Math.max(-0.95, Math.min(0.95, (0.25 + 0.55 * burst) * rng.gaussian(0, 0.55)));
+      val = Math.max(-0.95, Math.min(0.95, (0.25 + 0.55 * burst) * rng.gaussian(0, 0.55)));
     }
+    samples[i] = Math.max(-0.98, Math.min(0.98, val * amp));
   }
 
   return {
@@ -325,7 +341,7 @@ export function applyAudioNoise(
 export function decimateWaveformPoints(
   samples: ArrayLike<number>,
   sampleRate: number,
-  maxPoints = MEDIA_LIMITS.waveformMaxPlottedPoints,
+  maxPoints: number = MEDIA_LIMITS.waveformMaxPlottedPoints,
 ): { x: number; y: number }[] {
   const n = samples.length;
   if (n === 0) return [];
@@ -1475,15 +1491,18 @@ export function generateSyntheticVideoFrames(
   fps = 12,
   width: number = MEDIA_LIMITS.video.transmissionWidth,
   height: number = MEDIA_LIMITS.video.transmissionHeight,
+  cycles = 1,
 ): VideoFrameData[] {
   const count = Math.min(MEDIA_LIMITS.video.maxFrames, Math.max(2, Math.round(numFrames)));
   const w = Math.min(MEDIA_LIMITS.video.maxWidth, Math.max(16, Math.round(width)));
   const h = Math.min(MEDIA_LIMITS.video.maxHeight, Math.max(16, Math.round(height)));
+  const safeCycles = Math.max(0.5, cycles);
   const frames: VideoFrameData[] = [];
 
   for (let f = 0; f < count; f++) {
     const rgba = new Uint8ClampedArray(w * h * 4);
-    const phase = (f / count) * 2 * Math.PI;
+    const cycleFrac = (f / count) * safeCycles;
+    const phase = cycleFrac * 2 * Math.PI;
     const cx = 0.5 + 0.28 * Math.cos(phase);
     const cy = 0.5 + 0.25 * Math.sin(phase);
 
@@ -1494,7 +1513,7 @@ export function generateSyntheticVideoFrames(
         const ny = y / h;
         const d = Math.hypot(nx - cx, ny - cy);
         const disk = d < 0.17 ? 1 : 0;
-        const sweepBand = Math.abs(nx - ((f / count) % 1)) < 0.06 ? 65 : 0;
+        const sweepBand = Math.abs(nx - (cycleFrac % 1)) < 0.06 ? 65 : 0;
 
         rgba[idx] = Math.min(255, Math.round(30 + 135 * nx + disk * 180));
         rgba[idx + 1] = Math.min(255, Math.round(45 + 115 * ny + sweepBand + disk * 95));
@@ -1610,3 +1629,243 @@ export function transmitVideoFramesOverAwgn(
     sampleConstellation,
   };
 }
+
+// ============================================================================
+// 4. VIDEO TEMPORAL AUTOCORRELATION (INVESTIGATOR 03)
+// ============================================================================
+export type VideoTemporalFeatureMode = 'roi_luma' | 'mean_luma' | 'frame_motion' | 'ar1_drift';
+
+export interface VideoTemporalAcfParams {
+  maxLag: number;
+  normalization: AcfNormalization;
+  featureMode?: VideoTemporalFeatureMode;
+  noiseStd?: number;
+  correlationA?: number;
+  seed?: number;
+}
+
+export interface VideoTemporalAcfResult {
+  numFrames: number;
+  fps: number;
+  frameIndices: number[];
+  temporalTrace: number[];
+  traceStats: StatisticalSummary;
+  acf: AutocorrelationResult;
+  symmetric: SymmetricAutocorrelationResult;
+  detectedPeriodFrames: number | null;
+  detectedPeriodSec: number | null;
+  detectedFreqHz: number | null;
+  peakNormalizedAcf: number | null;
+  periodicReliable: boolean;
+  reason: string;
+}
+
+/**
+ * Extracts a per-frame luminance / motion temporal trace from a video frame sequence
+ * and runs autocorrelation to detect periodic motion, random noise, or AR(1) temporal drift.
+ */
+export function computeVideoTemporalAutocorrelation(
+  frames: readonly VideoFrameData[],
+  fps: number,
+  params: VideoTemporalAcfParams,
+): VideoTemporalAcfResult {
+  const numFrames = frames.length;
+  const safeFps = Math.max(1, fps);
+  const featureMode = params.featureMode ?? 'roi_luma';
+  const noiseStd = Math.max(0, params.noiseStd ?? 0);
+  const clampedA = Math.max(-0.95, Math.min(0.95, params.correlationA ?? 0.78));
+  const rng = new SeededRNG(params.seed ?? 303);
+
+  const frameIndices = new Array<number>(numFrames);
+  const rawTrace = new Array<number>(numFrames);
+
+  for (let f = 0; f < numFrames; f++) {
+    frameIndices[f] = f;
+    const fr = frames[f];
+    const w = fr.width;
+    const h = fr.height;
+
+    if (featureMode === 'ar1_drift') {
+      // Pure AR(1) temporal correlation trace centered near mid-luma for comparison
+      const innovStd = Math.sqrt(Math.max(0.01, (noiseStd || 12) ** 2 * (1 - clampedA * clampedA)));
+      const prev = f > 0 ? rawTrace[f - 1] - 128 : rng.gaussian(0, noiseStd || 12);
+      rawTrace[f] = 128 + clampedA * prev + rng.gaussian(0, innovStd);
+      continue;
+    }
+
+    let sum = 0;
+    let count = 0;
+    const xEnd = featureMode === 'roi_luma' ? Math.max(1, Math.floor(w * 0.45)) : w;
+    const yStart = featureMode === 'roi_luma' ? Math.floor(h * 0.2) : 0;
+    const yEnd = featureMode === 'roi_luma' ? Math.max(yStart + 1, Math.floor(h * 0.8)) : h;
+
+    if (featureMode === 'frame_motion') {
+      const prevFr = f > 0 ? frames[f - 1] : fr;
+      for (let y = 0; y < h; y++) {
+        for (let x = 0; x < w; x++) {
+          const o = (y * w + x) * 4;
+          const lCur = 0.299 * fr.rgba[o] + 0.587 * fr.rgba[o + 1] + 0.114 * fr.rgba[o + 2];
+          const lPrev = 0.299 * prevFr.rgba[o] + 0.587 * prevFr.rgba[o + 1] + 0.114 * prevFr.rgba[o + 2];
+          sum += Math.abs(lCur - lPrev);
+          count++;
+        }
+      }
+      rawTrace[f] = (count > 0 ? sum / count : 0) + (noiseStd > 0 ? rng.gaussian(0, noiseStd) : 0);
+    } else {
+      for (let y = yStart; y < yEnd; y++) {
+        for (let x = 0; x < xEnd; x++) {
+          const o = (y * w + x) * 4;
+          sum += 0.299 * fr.rgba[o] + 0.587 * fr.rgba[o + 1] + 0.114 * fr.rgba[o + 2];
+          count++;
+        }
+      }
+      rawTrace[f] = (count > 0 ? sum / count : 0) + (noiseStd > 0 ? rng.gaussian(0, noiseStd) : 0);
+    }
+  }
+
+  const traceStats = computeStatistics(rawTrace);
+  const maxLag = Math.max(2, Math.min(Math.round(params.maxLag), Math.max(2, numFrames - 2)));
+  const acf = computeAutocorrelation(
+    rawTrace,
+    maxLag,
+    params.normalization,
+    featureMode === 'ar1_drift' ? clampedA : 0,
+  );
+  const symmetric = toSymmetricAutocorrelation(acf);
+
+  // Detect repeating lag peak across frame indices (>= 3 frames)
+  const minLag = 3;
+  const bound = acf.confidenceBound95;
+  const minStrength = Math.max(0.25, bound * 1.5);
+  let bestLag: number | null = null;
+  let bestVal = -Infinity;
+  const candidates: { lag: number; val: number }[] = [];
+  for (let k = minLag; k < acf.lags.length - 1; k++) {
+    const cur = acf.normalized[k];
+    if (cur > acf.normalized[k - 1] && cur >= acf.normalized[k + 1] && cur >= minStrength) {
+      candidates.push({ lag: k, val: cur });
+      if (cur > bestVal) {
+        bestVal = cur;
+        bestLag = k;
+      }
+    }
+  }
+
+  const firstStrong =
+    bestLag !== null
+      ? candidates.find((c) => c.val >= Math.max(minStrength, 0.85 * bestVal)) ?? {
+          lag: bestLag,
+          val: bestVal,
+        }
+      : null;
+
+  const detectedPeriodFrames = firstStrong ? firstStrong.lag : null;
+  const detectedPeriodSec = detectedPeriodFrames !== null ? detectedPeriodFrames / safeFps : null;
+  const detectedFreqHz = detectedPeriodSec !== null ? 1 / detectedPeriodSec : null;
+  const periodicReliable = detectedPeriodFrames !== null;
+
+  return {
+    numFrames,
+    fps: safeFps,
+    frameIndices,
+    temporalTrace: rawTrace,
+    traceStats,
+    acf,
+    symmetric,
+    detectedPeriodFrames,
+    detectedPeriodSec,
+    detectedFreqHz,
+    peakNormalizedAcf: firstStrong ? firstStrong.val : null,
+    periodicReliable,
+    reason: periodicReliable
+      ? `Detected repeating visual cycle every ${detectedPeriodFrames} frames (${detectedPeriodSec!.toFixed(2)} s · ${detectedFreqHz!.toFixed(2)} Hz, ρ = ${firstStrong!.val.toFixed(3)}).`
+      : featureMode === 'ar1_drift'
+        ? `Monotonic AR(1) temporal drift decays exponentially (ρ[1] = ${acf.lag1Correlation.toFixed(3)}) without a periodic cycle.`
+        : 'No reliable repeating frame cycle stood above the random noise threshold.',
+  };
+}
+
+// ============================================================================
+// 5. DIGITAL AUDIO TRANSMISSION OVER SIMULATED AWGN (INVESTIGATOR 05)
+// ============================================================================
+export interface AudioTransmissionResult {
+  sampleRate: number;
+  durationSec: number;
+  analyzedSamples: number;
+  txSamples: Float32Array;
+  rxSamples: Float32Array;
+  mse: number;
+  rmse: number;
+  snrDb: number;
+  psnrDb: number;
+  corruptedSamples: number;
+  comm: ByteTransmissionResult;
+  txWaveformPts: { x: number; y: number }[];
+  rxWaveformPts: { x: number; y: number }[];
+}
+
+/**
+ * Quantizes mono audio [-1, 1] into 16-bit offset-binary PCM bytes (MSB-first),
+ * modulates & transmits over BPSK/QPSK AWGN, and reconstructs the received audio waveform.
+ */
+export function transmitAudioOverAwgn(
+  source: AudioBufferData,
+  params: MediaTransmissionParams & { maxSamples?: number },
+): AudioTransmissionResult {
+  const limit = Math.max(
+    1,
+    Math.min(source.samples.length, params.maxSamples ?? 24000, MEDIA_LIMITS.audio.maxSamples),
+  );
+  const txSamples = source.samples.slice(0, limit);
+  const pcmBytes = new Uint8ClampedArray(limit * 2);
+
+  for (let i = 0; i < limit; i++) {
+    const clamped = Math.max(-1, Math.min(1, txSamples[i]));
+    const offsetInt = Math.max(0, Math.min(65535, Math.round((clamped + 1) * 32767.5)));
+    pcmBytes[i * 2] = (offsetInt >> 8) & 0xff; // High byte (MSB affects large pops)
+    pcmBytes[i * 2 + 1] = offsetInt & 0xff; // Low byte (LSB affects faint hiss)
+  }
+
+  const comm = transmitBytesOverAwgn(pcmBytes, params);
+  const rxSamples = new Float32Array(limit);
+
+  let errSqSum = 0;
+  let sigSqSum = 0;
+  let corruptedSamples = 0;
+
+  for (let i = 0; i < limit; i++) {
+    const offsetInt = (comm.rxBytes[i * 2] << 8) | comm.rxBytes[i * 2 + 1];
+    const rxVal = Math.max(-1, Math.min(1, offsetInt / 32767.5 - 1));
+    rxSamples[i] = rxVal;
+    const diff = rxVal - txSamples[i];
+    errSqSum += diff * diff;
+    sigSqSum += txSamples[i] * txSamples[i];
+    if (comm.rxBytes[i * 2] !== pcmBytes[i * 2] || comm.rxBytes[i * 2 + 1] !== pcmBytes[i * 2 + 1]) {
+      corruptedSamples++;
+    }
+  }
+
+  const mse = errSqSum / limit;
+  const rmse = Math.sqrt(mse);
+  const sigPower = sigSqSum / limit;
+  const psnrDb = mse <= 1e-12 ? Infinity : 10 * Math.log10((2.0 * 2.0) / mse);
+  const snrDb =
+    sigPower <= 1e-12 ? -Infinity : mse <= 1e-12 ? Infinity : 10 * Math.log10(sigPower / mse);
+
+  return {
+    sampleRate: source.sampleRate,
+    durationSec: limit / source.sampleRate,
+    analyzedSamples: limit,
+    txSamples,
+    rxSamples,
+    mse,
+    rmse,
+    snrDb,
+    psnrDb,
+    corruptedSamples,
+    comm,
+    txWaveformPts: decimateWaveformPoints(txSamples, source.sampleRate, 1200),
+    rxWaveformPts: decimateWaveformPoints(rxSamples, source.sampleRate, 1200),
+  };
+}
+

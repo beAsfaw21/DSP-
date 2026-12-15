@@ -77,6 +77,8 @@ interface Inv1MedParams {
 interface Inv1AudioParams {
   audioSourceMode: AudioSourceMode;
   audioDurationSec: number;
+  audioFundamentalHz: number;
+  audioSignalAmp: number;
   audioComparisonMode: AudioComparisonMode;
   audioNoiseChoice: AudioNoiseChoice;
   audioArCoef: number;
@@ -130,6 +132,8 @@ const DEFAULT_INV1_MED: Inv1MedParams = {
 const DEFAULT_INV1_AUDIO: Inv1AudioParams = {
   audioSourceMode: 'harmonic',
   audioDurationSec: DEFAULT_AUDIO_DURATION_SEC,
+  audioFundamentalHz: 220,
+  audioSignalAmp: 1.0,
   audioComparisonMode: 'dist',
   audioNoiseChoice: 'gaussian',
   audioArCoef: 0.78,
@@ -197,6 +201,10 @@ export const Investigator01: React.FC<Props> = ({
         DEFAULT_AUDIO_SAMPLE_RATE,
         params.audioDurationSec,
         params.seedA,
+        {
+          fundamentalHz: params.audioFundamentalHz,
+          amplitude: params.audioSignalAmp,
+        },
       );
     },
     [uploadedAudio],
@@ -226,6 +234,10 @@ export const Investigator01: React.FC<Props> = ({
       DEFAULT_AUDIO_SAMPLE_RATE,
       DEFAULT_AUDIO_DURATION_SEC,
       DEFAULT_INV1_AUDIO.seedA,
+      {
+        fundamentalHz: DEFAULT_INV1_AUDIO.audioFundamentalHz,
+        amplitude: DEFAULT_INV1_AUDIO.audioSignalAmp,
+      },
     );
     const condA = applyAudioNoise(initialSource, {
       distribution: 'gaussian',
@@ -1267,9 +1279,9 @@ export const Investigator01: React.FC<Props> = ({
           }}
           className="w-full bg-[#080D18] border border-slate-700 rounded px-2.5 py-1.5 text-slate-100"
         >
-          <option value="harmonic">Built-in Harmonic Stack (220/440/660 Hz)</option>
-          <option value="speech_formant">Built-in Speech-like Formant Signal</option>
-          <option value="chirp">Built-in Linear Chirp (180–1800 Hz)</option>
+          <option value="harmonic">Built-in Harmonic Stack (Tunable f₀)</option>
+          <option value="speech_formant">Built-in Speech-like Formant Vowel</option>
+          <option value="chirp">Built-in Linear Chirp (Sweep)</option>
           <option value="nonperiodic_noise">Built-in Nonperiodic Noise Burst</option>
           {uploadedAudio && (
             <option value="uploaded">Uploaded: {uploadedAudio.label}</option>
@@ -1278,31 +1290,81 @@ export const Investigator01: React.FC<Props> = ({
       </div>
 
       {audioDraft.audioSourceMode !== 'uploaded' && (
-        <div className="space-y-1">
-          <div className="flex justify-between">
-            <label htmlFor="audio-duration" className="text-slate-300">
-              Synthetic Clip Duration (16 kHz)
-            </label>
-            <span className="font-mono tabular-nums text-cyan-300">
-              {audioDraft.audioDurationSec.toFixed(1)} s
-            </span>
+        <div className="space-y-3">
+          <div className="space-y-1">
+            <div className="flex justify-between">
+              <label htmlFor="audio-duration" className="text-slate-300">
+                Synthetic Clip Duration (16 kHz)
+              </label>
+              <span className="font-mono tabular-nums text-cyan-300">
+                {audioDraft.audioDurationSec.toFixed(1)} s
+              </span>
+            </div>
+            <input
+              id="audio-duration"
+              type="range"
+              min={0.5}
+              max={4.0}
+              step={0.5}
+              value={audioDraft.audioDurationSec}
+              onChange={(e) => {
+                const dur = Number(e.target.value);
+                audioCtrl.updateDraft({
+                  audioDurationSec: dur,
+                  audioSampleCount: Math.round(DEFAULT_AUDIO_SAMPLE_RATE * dur),
+                });
+              }}
+              className="w-full"
+            />
           </div>
-          <input
-            id="audio-duration"
-            type="range"
-            min={0.5}
-            max={4.0}
-            step={0.5}
-            value={audioDraft.audioDurationSec}
-            onChange={(e) => {
-              const dur = Number(e.target.value);
-              audioCtrl.updateDraft({
-                audioDurationSec: dur,
-                audioSampleCount: Math.round(DEFAULT_AUDIO_SAMPLE_RATE * dur),
-              });
-            }}
-            className="w-full"
-          />
+
+          {audioDraft.audioSourceMode !== 'nonperiodic_noise' && (
+            <div className="space-y-1">
+              <div className="flex justify-between">
+                <label htmlFor="audio-freq-hz" className="text-slate-300">
+                  {audioDraft.audioSourceMode === 'chirp'
+                    ? 'Chirp Start Frequency (f_start)'
+                    : 'Base / Pitch Frequency (f₀)'}
+                </label>
+                <span className="font-mono tabular-nums text-cyan-300">
+                  {audioDraft.audioFundamentalHz} Hz
+                </span>
+              </div>
+              <input
+                id="audio-freq-hz"
+                type="range"
+                min={80}
+                max={600}
+                step={10}
+                value={audioDraft.audioFundamentalHz}
+                onChange={(e) =>
+                  audioCtrl.updateDraft({ audioFundamentalHz: Number(e.target.value) })
+                }
+                className="w-full"
+              />
+            </div>
+          )}
+
+          <div className="space-y-1">
+            <div className="flex justify-between">
+              <label htmlFor="audio-sig-amp" className="text-slate-300">
+                Clean Signal Amplitude (A_sig)
+              </label>
+              <span className="font-mono tabular-nums text-cyan-300">
+                {audioDraft.audioSignalAmp.toFixed(2)} FS
+              </span>
+            </div>
+            <input
+              id="audio-sig-amp"
+              type="range"
+              min={0.1}
+              max={1.0}
+              step={0.05}
+              value={audioDraft.audioSignalAmp}
+              onChange={(e) => audioCtrl.updateDraft({ audioSignalAmp: Number(e.target.value) })}
+              className="w-full"
+            />
+          </div>
         </div>
       )}
 
@@ -1681,7 +1743,7 @@ export const Investigator01: React.FC<Props> = ({
             : 'text-slate-400 hover:text-slate-200'
         }`}
       >
-        1. Medical Sensor Measurement
+        1. Electronic &amp; Sensor Disturbances
       </button>
       <button
         id="inv1-tab-audio"
@@ -1695,12 +1757,12 @@ export const Investigator01: React.FC<Props> = ({
             : 'text-slate-400 hover:text-slate-200'
         }`}
       >
-        2. Audio Signal Generation &amp; Analysis
+        2. Audio &amp; Speech Signal Lab
       </button>
       <span className="ml-auto text-[11px] text-slate-400 px-2 hidden sm:inline">
         {appMode === 'medical'
-          ? 'Synthetic biomedical voltage telemetry & stochastic sensor noise'
-          : '1D temporal audio synthesis/upload, playback, SNR & STFT spectrogram'}
+          ? 'Electronic noise & measurement disturbances (synthetic sensor model)'
+          : 'Audio & speech-like synthesis, noise injection, playback & spectrogram'}
       </span>
     </div>
   );
@@ -1739,6 +1801,8 @@ export const Investigator01: React.FC<Props> = ({
         audioNoiseMean: audioExec.audioNoiseMean,
         audioNoiseChoice: audioExec.audioNoiseChoice,
         audioArCoef: audioExec.audioArCoef,
+        audioFundamentalHz: audioExec.audioFundamentalHz,
+        audioSignalAmp: audioExec.audioSignalAmp,
         audioSnrADb: audioBundle.condA.snrDb,
         audioSnrBDb: audioBundle.condB.snrDb,
       }),

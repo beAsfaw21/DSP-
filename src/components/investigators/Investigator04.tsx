@@ -1,5 +1,10 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { InterferenceMode, simulateWirelessInterference } from '../../applications/models';
+import {
+  InterferenceMode,
+  SensorNoiseProfile,
+  simulateSensorFrequencyAnalysis,
+  simulateWirelessInterference,
+} from '../../applications/models';
 import { InvestigatorSpec } from '../../data/investigators';
 import {
   compareSpectralMethods,
@@ -50,7 +55,7 @@ interface Props {
   onOpenPresentation: () => void;
 }
 
-type ApplicationMode = 'wireless' | 'audio';
+type ApplicationMode = 'wireless' | 'audio' | 'sensor';
 type AudioSourceMode = SyntheticAudioPreset | 'uploaded';
 type AudioNoiseModel = 'clean' | 'gaussian' | 'uniform' | 'ar1';
 type ConditionSide = 'A' | 'B';
@@ -127,6 +132,23 @@ interface AudioFrequencyBundle {
   freqB: AudioFrequencyAnalysisResult;
 }
 
+interface Inv4SensorParams {
+  signalFreqHz: number;
+  harmonicAmp: number;
+  noiseProfile: SensorNoiseProfile;
+  noiseStd: number;
+  arCoef: number;
+  interferenceEnabled: boolean;
+  interferenceFreqHz: number;
+  interferenceAmp: number;
+  fs: number;
+  nperseg: number;
+  windowType: WindowType;
+  overlapRatio: number;
+  showAmplitude: boolean;
+  seed: number;
+}
+
 const DEFAULT_AUDIO_SAMPLE_RATE = 16000;
 const DEFAULT_AUDIO_DURATION_SEC = 1.5;
 
@@ -186,6 +208,23 @@ const DEFAULT_INV4_AUDIO: Inv4AudioParams = {
   overlapB: 0.5,
   fftSizeB: 512,
   seedB: 402,
+};
+
+const DEFAULT_INV4_SENSOR: Inv4SensorParams = {
+  signalFreqHz: 24,
+  harmonicAmp: 0.35,
+  noiseProfile: 'correlated',
+  noiseStd: 0.45,
+  arCoef: 0.78,
+  interferenceEnabled: true,
+  interferenceFreqHz: 60,
+  interferenceAmp: 1.1,
+  fs: 500,
+  nperseg: 256,
+  windowType: 'hann',
+  overlapRatio: 0.5,
+  showAmplitude: false,
+  seed: 440,
 };
 
 function formatConditionSummary(
@@ -286,15 +325,19 @@ export const Investigator04: React.FC<Props> = ({
   const thCtrl = useExperimentState<Inv4TheoryParams>(DEFAULT_INV4_THEORY, false);
   const rxCtrl = useExperimentState<Inv4RxParams>(DEFAULT_INV4_RX, false);
   const audioCtrl = useExperimentState<Inv4AudioParams>(DEFAULT_INV4_AUDIO, false);
+  const sensorCtrl = useExperimentState<Inv4SensorParams>(DEFAULT_INV4_SENSOR, false);
 
   const thDraft = thCtrl.draft;
   const thExec = thCtrl.executed;
   const rxDraft = rxCtrl.draft;
   const rxExec = rxCtrl.executed;
   const audioDraft = audioCtrl.draft;
+  const sensorDraft = sensorCtrl.draft;
+  const sensorExec = sensorCtrl.executed;
 
   const pendingThRunRef = useRef(false);
   const pendingRxRunRef = useRef(false);
+  const pendingSensorRunRef = useRef(false);
   useEffect(() => {
     if (pendingThRunRef.current) {
       pendingThRunRef.current = false;
@@ -307,11 +350,20 @@ export const Investigator04: React.FC<Props> = ({
       rxCtrl.runExperiment();
     }
   }, [rxCtrl, rxDraft]);
+  useEffect(() => {
+    if (pendingSensorRunRef.current) {
+      pendingSensorRunRef.current = false;
+      sensorCtrl.runExperiment();
+    }
+  }, [sensorCtrl, sensorDraft]);
 
-  // Wireless cursor & band-power inspection state (operates strictly on executed wirelessData)
+  // Wireless & Sensor cursor / band-power inspection state
   const [rxBandMinHz, setRxBandMinHz] = useState(150);
   const [rxBandMaxHz, setRxBandMaxHz] = useState(550);
   const [rxCursorHz, setRxCursorHz] = useState(220);
+  const [sensorBandMinHz, setSensorBandMinHz] = useState(10);
+  const [sensorBandMaxHz, setSensorBandMaxHz] = useState(90);
+  const [sensorCursorHz, setSensorCursorHz] = useState(60);
 
   // Audio upload, waveform view, band-power & frequency cursor state
   const [uploadedAudio, setUploadedAudio] = useState<AudioBufferData | null>(null);
@@ -747,9 +799,13 @@ export const Investigator04: React.FC<Props> = ({
   const handleReset = () => {
     thCtrl.restoreDefaults();
     rxCtrl.restoreDefaults();
+    sensorCtrl.restoreDefaults();
     setRxBandMinHz(150);
     setRxBandMaxHz(550);
     setRxCursorHz(220);
+    setSensorBandMinHz(10);
+    setSensorBandMaxHz(90);
+    setSensorCursorHz(60);
     handleRestoreAudioDefaults();
   };
 
@@ -855,6 +911,61 @@ export const Investigator04: React.FC<Props> = ({
       ),
     [audioBundle],
   );
+
+  const sensorNyquist = sensorExec.fs / 2;
+  const effSensorBandMin = Math.max(0, Math.min(sensorBandMinHz, sensorNyquist));
+  const effSensorBandMax = Math.max(effSensorBandMin, Math.min(sensorBandMaxHz, sensorNyquist));
+
+  const sensorData = useMemo(() => {
+    const condA = simulateSensorFrequencyAnalysis({
+      sensorSignalFreqHz: sensorExec.signalFreqHz,
+      sensorHarmonicAmp: sensorExec.harmonicAmp,
+      noiseProfile: 'white',
+      noiseStd: sensorExec.noiseStd,
+      correlationA: 0,
+      interferenceEnabled: false,
+      interferenceFreqHz: sensorExec.interferenceFreqHz,
+      interferenceAmp: 0,
+      fs: sensorExec.fs,
+      nperseg: sensorExec.nperseg,
+      numSamples: 2048,
+      windowType: sensorExec.windowType,
+      overlapRatio: sensorExec.overlapRatio,
+      bandMinHz: effSensorBandMin,
+      bandMaxHz: effSensorBandMax,
+      seed: sensorExec.seed,
+    });
+    const condB = simulateSensorFrequencyAnalysis({
+      sensorSignalFreqHz: sensorExec.signalFreqHz,
+      sensorHarmonicAmp: sensorExec.harmonicAmp,
+      noiseProfile: sensorExec.noiseProfile,
+      noiseStd: sensorExec.noiseStd,
+      correlationA: sensorExec.arCoef,
+      interferenceEnabled: sensorExec.interferenceEnabled,
+      interferenceFreqHz: sensorExec.interferenceFreqHz,
+      interferenceAmp: sensorExec.interferenceAmp,
+      fs: sensorExec.fs,
+      nperseg: sensorExec.nperseg,
+      numSamples: 2048,
+      windowType: sensorExec.windowType,
+      overlapRatio: sensorExec.overlapRatio,
+      bandMinHz: effSensorBandMin,
+      bandMaxHz: effSensorBandMax,
+      seed: sensorExec.seed + 1,
+    });
+    const spectralComparison = compareSpectralMethods(
+      condB.noisySensor,
+      sensorExec.fs,
+      sensorExec.nperseg,
+      sensorExec.overlapRatio,
+      sensorExec.windowType,
+    );
+    return { condA, condB, spectralComparison };
+  }, [sensorExec, effSensorBandMin, effSensorBandMax]);
+
+  const effSensorCursorHz = Math.max(0, Math.min(sensorCursorHz, sensorNyquist));
+  const sensorCursorA = interpolatePsdAtFreq(sensorData.condA.welchPsd.points, effSensorCursorHz);
+  const sensorCursorB = interpolatePsdAtFreq(sensorData.condB.welchPsd.points, effSensorCursorHz);
 
   // Live band power & frequency cursor inspection on executed Wireless data
   const rxNyquist = rxExec.rxFs / 2;
@@ -1054,6 +1165,44 @@ export const Investigator04: React.FC<Props> = ({
     );
   };
 
+  const handleExportSensorJson = () => {
+    downloadBlob(
+      'inv04_sensor_frequency_analysis.json',
+      new Blob(
+        [
+          JSON.stringify(
+            {
+              investigation: 'Investigator 04 — Sensor Signal Frequency Analysis',
+              runNumber: sensorCtrl.runNumber,
+              parameters: sensorExec,
+              bandInspectionHz: [effSensorBandMin, effSensorBandMax],
+              results: {
+                condA: {
+                  integratedPower: sensorData.condA.welchPsd.totalIntegratedPower,
+                  bandPower: sensorData.condA.bandPower,
+                  peakFreqHz: sensorData.condA.welchPsd.peakFreq,
+                  peakPsdDb: sensorData.condA.welchPsd.peakPsdDb,
+                  snrDb: sensorData.condA.snrDb,
+                },
+                condB: {
+                  integratedPower: sensorData.condB.welchPsd.totalIntegratedPower,
+                  bandPower: sensorData.condB.bandPower,
+                  peakFreqHz: sensorData.condB.welchPsd.peakFreq,
+                  peakPsdDb: sensorData.condB.welchPsd.peakPsdDb,
+                  snrDb: sensorData.condB.snrDb,
+                  sinrDb: sensorData.condB.sinrDb,
+                },
+              },
+            },
+            null,
+            2,
+          ),
+        ],
+        { type: 'application/json' },
+      ),
+    );
+  };
+
   // Numerical comparison rows strictly matched to active application tab
   const wirelessNumericalRows: NumericalRow[] = [
     {
@@ -1173,6 +1322,46 @@ export const Investigator04: React.FC<Props> = ({
       conditionA: formatSnrDb(audioBundle.noiseA.snrDb),
       conditionB: formatSnrDb(audioBundle.noiseB.snrDb),
       unit: 'dB',
+    },
+  ];
+
+  const sensorNumericalRows: NumericalRow[] = [
+    {
+      metric: 'Welch Resolution (df = fs / nperseg)',
+      theoretical: `${sensorExec.windowType} (${Math.round(sensorExec.overlapRatio * 100)}% ovlp)`,
+      conditionA: `${sensorData.condA.welchPsd.df.toFixed(2)} (K=${sensorData.condA.welchPsd.numSegments})`,
+      conditionB: `${sensorData.condB.welchPsd.df.toFixed(2)} (K=${sensorData.condB.welchPsd.numSegments})`,
+      unit: 'Hz',
+    },
+    {
+      metric: 'Total Integrated PSD (Parseval Check)',
+      theoretical: `Var_B = ${sensorData.condB.stats.unbiasedVariance.toFixed(4)}`,
+      conditionA: sensorData.condA.welchPsd.totalIntegratedPower.toFixed(4),
+      conditionB: sensorData.condB.welchPsd.totalIntegratedPower.toFixed(4),
+      unit: 'V^2',
+    },
+    {
+      metric: `Selected Band Power (${effSensorBandMin.toFixed(0)}–${effSensorBandMax.toFixed(0)} Hz)`,
+      theoretical: '∫ S_xx(f) df',
+      conditionA: sensorData.condA.bandPower.toFixed(4),
+      conditionB: `${sensorData.condB.bandPower.toFixed(4)} (${sensorData.condB.bandPowerSharePct.toFixed(1)}%)`,
+      unit: 'V^2',
+    },
+    {
+      metric: 'Dominant Spectral Peak Frequency',
+      theoretical: sensorExec.interferenceEnabled
+        ? `Hum ${sensorExec.interferenceFreqHz} Hz / Sig ${sensorExec.signalFreqHz} Hz`
+        : `${sensorExec.signalFreqHz} Hz`,
+      conditionA: `${sensorData.condA.welchPsd.peakFreq.toFixed(1)} (${sensorData.condA.welchPsd.peakPsdDb.toFixed(1)} dB/Hz)`,
+      conditionB: `${sensorData.condB.welchPsd.peakFreq.toFixed(1)} (${sensorData.condB.welchPsd.peakPsdDb.toFixed(1)} dB/Hz)`,
+      unit: 'Hz',
+    },
+    {
+      metric: 'Sensor Signal Power vs Noise + Unwanted',
+      theoretical: '10 log10(Ps / (Pn + Pi))',
+      conditionA: `${formatSnrDb(sensorData.condA.sinrDb)} (White baseline)`,
+      conditionB: `${formatSnrDb(sensorData.condB.sinrDb)} (${sensorExec.noiseProfile})`,
+      unit: 'dB SINR',
     },
   ];
 
@@ -2676,6 +2865,429 @@ export const Investigator04: React.FC<Props> = ({
     </div>
   );
 
+  // Tab 3: Sensor Signal Frequency Analysis Controls & Plots
+  const sensorControls = (
+    <div className="space-y-4 text-xs">
+      <div className="space-y-1.5">
+        <span className="block text-slate-300 font-medium">Sensor Diagnostic Scenarios</span>
+        <div className="grid grid-cols-1 gap-1 bg-[#080D18] p-1.5 rounded-md border border-slate-800">
+          {[
+            {
+              id: 'mains-hum',
+              label: 'A. 24 Hz Vibration + 60 Hz Mains Hum',
+              patch: { signalFreqHz: 24, harmonicAmp: 0.35, noiseProfile: 'white' as SensorNoiseProfile, noiseStd: 0.35, interferenceEnabled: true, interferenceFreqHz: 60, interferenceAmp: 1.1, windowType: 'hann' as WindowType, nperseg: 256 },
+            },
+            {
+              id: 'colored-drift',
+              label: 'B. AR(1) Low-Frequency Drift + Hum',
+              patch: { signalFreqHz: 24, harmonicAmp: 0.35, noiseProfile: 'correlated' as SensorNoiseProfile, noiseStd: 0.45, arCoef: 0.8, interferenceEnabled: true, interferenceFreqHz: 60, interferenceAmp: 1.0, windowType: 'hann' as WindowType, nperseg: 256 },
+            },
+            {
+              id: 'rect-masking',
+              label: 'C. Rectangular Leakage Masking 47.5 Hz',
+              patch: { signalFreqHz: 47.5, harmonicAmp: 0.25, noiseProfile: 'white' as SensorNoiseProfile, noiseStd: 0.25, interferenceEnabled: true, interferenceFreqHz: 60, interferenceAmp: 1.8, windowType: 'rectangular' as WindowType, nperseg: 128 },
+            },
+          ].map((preset) => (
+            <button
+              key={preset.id}
+              type="button"
+              onClick={() => sensorCtrl.updateDraft(preset.patch)}
+              className="text-left px-2.5 py-1.5 rounded text-[11px] font-medium bg-[#0F1624] border border-slate-700/80 text-slate-200 hover:border-cyan-500/50 hover:text-cyan-200 transition-colors"
+            >
+              {preset.label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div className="space-y-1">
+        <div className="flex justify-between">
+          <label htmlFor="sens-sig-freq" className="text-slate-300">
+            Physical Sensor Oscillation
+          </label>
+          <span className="font-mono tabular-nums text-emerald-300">
+            {sensorDraft.signalFreqHz.toFixed(1)} Hz (+2f harmonic)
+          </span>
+        </div>
+        <input
+          id="sens-sig-freq"
+          type="range"
+          min={6}
+          max={110}
+          step={1.5}
+          value={sensorDraft.signalFreqHz}
+          onChange={(e) => sensorCtrl.updateDraft({ signalFreqHz: Number(e.target.value) })}
+          className="w-full"
+        />
+      </div>
+
+      <div className="space-y-1">
+        <label htmlFor="sens-noise-prof" className="block text-slate-300">
+          Condition B Sensor Noise Profile
+        </label>
+        <select
+          id="sens-noise-prof"
+          value={sensorDraft.noiseProfile}
+          onChange={(e) => sensorCtrl.updateDraft({ noiseProfile: e.target.value as SensorNoiseProfile })}
+          className="w-full bg-[#080D18] border border-slate-700 rounded px-2.5 py-1.5 text-slate-100"
+        >
+          <option value="white">White Gaussian Sensor Noise</option>
+          <option value="uniform">Uniform ADC Quantization Noise</option>
+          <option value="correlated">Correlated AR(1) Thermal / Low-Freq Tilt</option>
+        </select>
+      </div>
+
+      <div className="space-y-1">
+        <div className="flex justify-between">
+          <label htmlFor="sens-noise-std" className="text-slate-300">
+            Sensor Noise Std (σ)
+          </label>
+          <span className="font-mono tabular-nums text-cyan-300">{sensorDraft.noiseStd.toFixed(2)} V</span>
+        </div>
+        <input
+          id="sens-noise-std"
+          type="range"
+          min={0.05}
+          max={1.2}
+          step={0.05}
+          value={sensorDraft.noiseStd}
+          onChange={(e) => sensorCtrl.updateDraft({ noiseStd: Number(e.target.value) })}
+          className="w-full"
+        />
+      </div>
+
+      {sensorDraft.noiseProfile === 'correlated' && (
+        <div className="space-y-1">
+          <div className="flex justify-between">
+            <label htmlFor="sens-ar" className="text-slate-300">
+              AR(1) Memory Coefficient (a)
+            </label>
+            <span className="font-mono tabular-nums text-amber-300">{sensorDraft.arCoef.toFixed(2)}</span>
+          </div>
+          <input
+            id="sens-ar"
+            type="range"
+            min={-0.85}
+            max={0.9}
+            step={0.05}
+            value={sensorDraft.arCoef}
+            onChange={(e) => sensorCtrl.updateDraft({ arCoef: Number(e.target.value) })}
+            className="w-full"
+          />
+        </div>
+      )}
+
+      <div className="bg-[#080D18] border border-slate-800 rounded-md p-2.5 space-y-2">
+        <label className="flex items-center gap-2 text-slate-100 font-medium cursor-pointer">
+          <input
+            type="checkbox"
+            checked={sensorDraft.interferenceEnabled}
+            onChange={(e) => sensorCtrl.updateDraft({ interferenceEnabled: e.target.checked })}
+            className="rounded border-slate-600 bg-slate-900"
+          />
+          <span>Inject Unwanted Frequency Component (Hum / Pickup)</span>
+        </label>
+        {sensorDraft.interferenceEnabled && (
+          <div className="grid grid-cols-2 gap-2 pt-1">
+            <div className="space-y-1">
+              <div className="flex justify-between">
+                <label htmlFor="sens-int-hz" className="text-slate-300">
+                  Unwanted Hz
+                </label>
+                <span className="font-mono text-amber-300">{sensorDraft.interferenceFreqHz} Hz</span>
+              </div>
+              <input
+                id="sens-int-hz"
+                type="range"
+                min={15}
+                max={240}
+                step={5}
+                value={sensorDraft.interferenceFreqHz}
+                onChange={(e) => sensorCtrl.updateDraft({ interferenceFreqHz: Number(e.target.value) })}
+                className="w-full"
+              />
+            </div>
+            <div className="space-y-1">
+              <div className="flex justify-between">
+                <label htmlFor="sens-int-amp" className="text-slate-300">
+                  Strength
+                </label>
+                <span className="font-mono text-amber-300">{sensorDraft.interferenceAmp.toFixed(2)} V</span>
+              </div>
+              <input
+                id="sens-int-amp"
+                type="range"
+                min={0.1}
+                max={2.4}
+                step={0.1}
+                value={sensorDraft.interferenceAmp}
+                onChange={(e) => sensorCtrl.updateDraft({ interferenceAmp: Number(e.target.value) })}
+                className="w-full"
+              />
+            </div>
+          </div>
+        )}
+      </div>
+
+      <div className="grid grid-cols-2 gap-2">
+        <div className="space-y-1">
+          <label htmlFor="sens-win" className="block text-slate-300">
+            Window
+          </label>
+          <select
+            id="sens-win"
+            value={sensorDraft.windowType}
+            onChange={(e) => sensorCtrl.updateDraft({ windowType: e.target.value as WindowType })}
+            className="w-full bg-[#080D18] border border-slate-700 rounded px-2 py-1.5 text-slate-100"
+          >
+            <option value="hann">Hann</option>
+            <option value="rectangular">Rect</option>
+          </select>
+        </div>
+        <div className="space-y-1">
+          <label htmlFor="sens-nperseg" className="block text-slate-300">
+            Welch N_seg
+          </label>
+          <select
+            id="sens-nperseg"
+            value={sensorDraft.nperseg}
+            onChange={(e) => sensorCtrl.updateDraft({ nperseg: Number(e.target.value) })}
+            className="w-full bg-[#080D18] border border-slate-700 rounded px-2 py-1.5 font-mono text-slate-100"
+          >
+            <option value={128}>128</option>
+            <option value={256}>256</option>
+            <option value={512}>512</option>
+          </select>
+        </div>
+      </div>
+
+      <label className="flex items-center gap-2 text-slate-200 cursor-pointer pt-1">
+        <input
+          type="checkbox"
+          checked={sensorDraft.showAmplitude}
+          onChange={(e) => sensorCtrl.updateDraft({ showAmplitude: e.target.checked })}
+          className="rounded border-slate-600 bg-slate-900"
+        />
+        <span>Show Amplitude Spectrum |X(f)| (V)</span>
+      </label>
+
+      <ExperimentControlBar
+        status={sensorCtrl.status}
+        runNumber={sensorCtrl.runNumber}
+        isDirty={sensorCtrl.isDirty}
+        autoRun={sensorCtrl.autoRun}
+        onToggleAutoRun={sensorCtrl.setAutoRun}
+        onRun={sensorCtrl.runExperiment}
+        onCancel={sensorCtrl.cancelOrRevert}
+        onRestoreDefaults={sensorCtrl.restoreDefaults}
+        onExportJson={handleExportSensorJson}
+      />
+    </div>
+  );
+
+  const sensorPlots = (
+    <div className="space-y-4">
+      <LineSeriesPlot
+        title="Time-Domain Sensor Output Snippet (White Baseline vs Unwanted Component + Noise)"
+        xLabel="Time (s)"
+        yLabel="Sensor Voltage (V)"
+        height={210}
+        series={[
+          {
+            id: 'sensClean',
+            label: `Clean Physical Oscillation (${sensorExec.signalFreqHz} Hz)`,
+            color: '#10B981',
+            dashed: true,
+            points: sensorData.condA.time.slice(0, 220).map((x, i) => ({
+              x,
+              y: sensorData.condA.cleanSensor[i],
+            })),
+          },
+          {
+            id: 'sensA',
+            label: 'Cond A: White Sensor Baseline',
+            color: '#06B6D4',
+            points: sensorData.condA.time.slice(0, 220).map((x, i) => ({
+              x,
+              y: sensorData.condA.noisySensor[i],
+            })),
+          },
+          {
+            id: 'sensB',
+            label: `Cond B: ${sensorExec.noiseProfile} + ${sensorExec.interferenceEnabled ? `${sensorExec.interferenceFreqHz} Hz hum` : 'no hum'}`,
+            color: '#F59E0B',
+            points: sensorData.condB.time.slice(0, 220).map((x, i) => ({
+              x,
+              y: sensorData.condB.noisySensor[i],
+            })),
+          },
+        ]}
+        testId="inv4-sensor-waveform"
+      />
+
+      <LineSeriesPlot
+        title={`Sensor Signal Welch PSD (fs = ${sensorExec.fs} Hz, nperseg = ${sensorData.condB.welchPsd.nperseg}, ${sensorData.condB.welchPsd.windowType}, K = ${sensorData.condB.welchPsd.numSegments})`}
+        xLabel="Frequency (Hz)"
+        yLabel="PSD (dB/Hz)"
+        series={[
+          {
+            id: 'sensPsdA',
+            label: 'Cond A: Clean White Baseline',
+            color: '#06B6D4',
+            points: sensorData.condA.welchPsd.points.map((p) => ({ x: p.freq, y: p.psdDb })),
+          },
+          {
+            id: 'sensPsdB',
+            label: `Cond B: ${sensorExec.noiseProfile}${sensorExec.interferenceEnabled ? ` + ${sensorExec.interferenceFreqHz} Hz hum` : ''}`,
+            color: '#F59E0B',
+            points: sensorData.condB.welchPsd.points.map((p) => ({ x: p.freq, y: p.psdDb })),
+          },
+        ]}
+        testId="inv4-sensor-psd"
+      />
+
+      {sensorExec.showAmplitude && (
+        <LineSeriesPlot
+          title="Sensor Single-Sided Amplitude Spectrum |X(f)| (V)"
+          xLabel="Frequency (Hz)"
+          yLabel="Amplitude |X(f)| (V)"
+          height={210}
+          series={[
+            {
+              id: 'sensAmpA',
+              label: 'Cond A |X(f)|',
+              color: '#06B6D4',
+              points: sensorData.condA.amplitudeSpectrum.map((p) => ({ x: p.freq, y: p.amplitude })),
+            },
+            {
+              id: 'sensAmpB',
+              label: 'Cond B |X(f)|',
+              color: '#F59E0B',
+              points: sensorData.condB.amplitudeSpectrum.map((p) => ({ x: p.freq, y: p.amplitude })),
+            },
+          ]}
+          testId="inv4-sensor-amplitude"
+        />
+      )}
+
+      <div
+        data-testid="inv4-sensor-inspector"
+        className="bg-[#080D18] border border-slate-800 rounded-lg p-3.5 space-y-3 text-xs"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h4 className="text-xs font-semibold text-slate-100">
+              Sensor Spectral Peak &amp; Frequency-Band Power Inspector
+            </h4>
+            <p className="text-[11px] text-slate-400">
+              Click any detected sensor or interference peak, scrub frequencies, and integrate power over [f_min, f_max].
+            </p>
+          </div>
+          <span className="px-2 py-0.5 rounded font-mono text-[11px] border border-emerald-500/40 bg-emerald-500/10 text-emerald-300">
+            SINR: Cond A {formatSnrDb(sensorData.condA.sinrDb)} dB vs Cond B {formatSnrDb(sensorData.condB.sinrDb)} dB
+          </span>
+        </div>
+
+        {sensorData.condB.topPeaks.length > 0 && (
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="text-[11px] text-slate-400 mr-1">Cond B Peaks:</span>
+            {sensorData.condB.topPeaks.map((pk) => (
+              <button
+                key={pk.bin}
+                type="button"
+                onClick={() => setSensorCursorHz(Math.round(pk.freq))}
+                className={`px-2 py-0.5 rounded text-[11px] font-mono tabular-nums border transition-colors ${
+                  Math.abs(effSensorCursorHz - pk.freq) <= sensorData.condB.welchPsd.df
+                    ? 'bg-amber-500/20 text-amber-200 border-amber-500/50'
+                    : 'bg-[#0F1624] text-slate-300 border-slate-700 hover:border-cyan-500/50'
+                }`}
+              >
+                {pk.freq.toFixed(1)} Hz ({pk.psdDb.toFixed(1)} dB/Hz)
+              </button>
+            ))}
+          </div>
+        )}
+
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-3 pt-2 border-t border-slate-800/80">
+          <div className="space-y-1">
+            <div className="flex justify-between">
+              <label htmlFor="sens-cursor-freq" className="text-slate-300">
+                Frequency Cursor
+              </label>
+              <span className="font-mono tabular-nums text-cyan-300">{effSensorCursorHz.toFixed(0)} Hz</span>
+            </div>
+            <input
+              id="sens-cursor-freq"
+              type="range"
+              min={0}
+              max={sensorNyquist}
+              step={Math.max(1, Math.round(sensorData.condB.welchPsd.df))}
+              value={effSensorCursorHz}
+              onChange={(e) => setSensorCursorHz(Number(e.target.value))}
+              className="w-full"
+            />
+            <div className="text-[11px] font-mono tabular-nums text-slate-300">
+              A: {sensorCursorA.psdDb.toFixed(1)} dB/Hz · B: {sensorCursorB.psdDb.toFixed(1)} dB/Hz
+            </div>
+          </div>
+
+          <div className="space-y-1">
+            <label htmlFor="sens-band-min" className="block text-slate-300">
+              Band Min (Hz)
+            </label>
+            <input
+              id="sens-band-min"
+              type="number"
+              min={0}
+              max={sensorNyquist}
+              step={5}
+              value={sensorBandMinHz}
+              onChange={(e) => setSensorBandMinHz(Math.max(0, Number(e.target.value) || 0))}
+              className="w-full bg-[#0F1624] border border-slate-700 rounded px-2 py-1 font-mono text-slate-100"
+            />
+          </div>
+
+          <div className="space-y-1">
+            <label htmlFor="sens-band-max" className="block text-slate-300">
+              Band Max (Hz)
+            </label>
+            <input
+              id="sens-band-max"
+              type="number"
+              min={0}
+              max={sensorNyquist}
+              step={5}
+              value={sensorBandMaxHz}
+              onChange={(e) => setSensorBandMaxHz(Math.min(sensorNyquist, Number(e.target.value) || sensorNyquist))}
+              className="w-full bg-[#0F1624] border border-slate-700 rounded px-2 py-1 font-mono text-slate-100"
+            />
+          </div>
+        </div>
+
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 font-mono tabular-nums text-[11px]">
+          <div className="bg-[#0F1624] rounded p-2">
+            <div className="text-[10px] text-slate-400">Cond A Band Power</div>
+            <div className="text-cyan-300 font-semibold">{sensorData.condA.bandPower.toFixed(4)} V^2</div>
+          </div>
+          <div className="bg-[#0F1624] rounded p-2">
+            <div className="text-[10px] text-slate-400">Cond B Band Power</div>
+            <div className="text-amber-300 font-semibold">{sensorData.condB.bandPower.toFixed(4)} V^2</div>
+          </div>
+          <div className="bg-[#0F1624] rounded p-2">
+            <div className="text-[10px] text-slate-400">Physical Signal Power</div>
+            <div className="text-emerald-300 font-semibold">{sensorData.condB.signalPower.toFixed(4)} V^2</div>
+          </div>
+          <div className="bg-[#0F1624] rounded p-2">
+            <div className="text-[10px] text-slate-400">Noise / Unwanted Power</div>
+            <div className="text-slate-100 font-semibold">
+              {sensorData.condB.noisePower.toFixed(3)} / {sensorData.condB.interferencePower.toFixed(3)}
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+
   // Accessible Application Switcher (Section 2)
   const switcherHeader = (
     <div
@@ -2683,9 +3295,14 @@ export const Investigator04: React.FC<Props> = ({
       aria-label="Investigator 04 Real-World Engineering Applications"
       className="flex flex-wrap items-center gap-2 bg-[#080D18] border border-slate-800 rounded-lg p-1.5"
       onKeyDown={(e) => {
-        if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+        const order: ApplicationMode[] = ['wireless', 'audio', 'sensor'];
+        const curIdx = order.indexOf(appMode);
+        if (e.key === 'ArrowRight') {
           e.preventDefault();
-          setAppMode((prev) => (prev === 'wireless' ? 'audio' : 'wireless'));
+          setAppMode(order[(curIdx + 1) % order.length]);
+        } else if (e.key === 'ArrowLeft') {
+          e.preventDefault();
+          setAppMode(order[(curIdx - 1 + order.length) % order.length]);
         }
       }}
     >
@@ -2717,12 +3334,29 @@ export const Investigator04: React.FC<Props> = ({
             : 'text-slate-400 hover:text-slate-200'
         }`}
       >
-        2. Audio Frequency Analysis Laboratory
+        2. Audio Frequency &amp; Spectrograms
+      </button>
+      <button
+        id="inv4-tab-sensor"
+        type="button"
+        role="tab"
+        aria-selected={appMode === 'sensor'}
+        aria-controls="inv4-panel-sensor"
+        onClick={() => setAppMode('sensor')}
+        className={`px-3.5 py-2 rounded-md text-xs font-semibold transition-colors whitespace-nowrap focus-visible:outline-2 focus-visible:outline-cyan-400 ${
+          appMode === 'sensor'
+            ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/40'
+            : 'text-slate-400 hover:text-slate-200'
+        }`}
+      >
+        3. Sensor Signal Frequency Analysis
       </button>
       <span className="ml-auto text-[11px] text-slate-400 px-2 hidden sm:inline">
         {appMode === 'wireless'
           ? 'Desired signal, colored noise floor & narrowband interference PSD'
-          : 'Welch PSD, amplitude spectrum, STFT spectrogram, windowing & audio playback'}
+          : appMode === 'sensor'
+            ? 'Sensor oscillation, broadband/AR(1) noise floor & unwanted mains hum PSD'
+            : 'Welch PSD, amplitude spectrum, STFT spectrogram, windowing & audio playback'}
       </span>
     </div>
   );
@@ -2736,13 +3370,21 @@ export const Investigator04: React.FC<Props> = ({
             onRevert={rxCtrl.cancelOrRevert}
           />
         )
-      : audioCtrl.isDirty && (
-          <PendingResultsBanner
-            runNumber={audioCtrl.runNumber}
-            onRun={() => void executeAudioFreqSimulation(audioDraft)}
-            onRevert={handleCancelOrRevertAudio}
-          />
-        );
+      : appMode === 'sensor'
+        ? sensorCtrl.isDirty && (
+            <PendingResultsBanner
+              runNumber={sensorCtrl.runNumber}
+              onRun={sensorCtrl.runExperiment}
+              onRevert={sensorCtrl.cancelOrRevert}
+            />
+          )
+        : audioCtrl.isDirty && (
+            <PendingResultsBanner
+              runNumber={audioCtrl.runNumber}
+              onRun={() => void executeAudioFreqSimulation(audioDraft)}
+              onRevert={handleCancelOrRevertAudio}
+            />
+          );
 
   const stage7Alerts = useMemo(
     () =>
@@ -2767,8 +3409,16 @@ export const Investigator04: React.FC<Props> = ({
         audioFs: audioBundle.freqA.welchPsd.fs,
         audioIntEnabledB: audioExec.intEnabledB,
         audioIntFreqB: audioExec.intFreqB,
+        sensorFs: sensorExec.fs,
+        sensorNperseg: sensorExec.nperseg,
+        sensorWindow: sensorExec.windowType,
+        sensorK: sensorData.condB.welchPsd.numSegments,
+        sensorIntEnabled: sensorExec.interferenceEnabled,
+        sensorIntFreqHz: sensorExec.interferenceFreqHz,
+        sensorSignalFreqHz: sensorExec.signalFreqHz,
+        sensorSinrDb: sensorData.condB.sinrDb,
       }),
-    [appMode, thExec, rxExec, wirelessData, audioExec, audioBundle],
+    [appMode, thExec, rxExec, wirelessData, audioExec, audioBundle, sensorExec, sensorData],
   );
 
   const handleApplyAdjustment = useCallback(
@@ -2781,13 +3431,16 @@ export const Investigator04: React.FC<Props> = ({
       if (appMode === 'wireless') {
         pendingRxRunRef.current = true;
         rxCtrl.updateDraft(adj.patch as Partial<Inv4RxParams>);
+      } else if (appMode === 'sensor') {
+        pendingSensorRunRef.current = true;
+        sensorCtrl.updateDraft(adj.patch as Partial<Inv4SensorParams>);
       } else {
         const next = { ...audioDraft, ...(adj.patch as Partial<Inv4AudioParams>), presetId: 'custom' };
         audioCtrl.updateDraft(next);
         void executeAudioFreqSimulation(next);
       }
     },
-    [appMode, thCtrl, rxCtrl, audioDraft, audioCtrl, executeAudioFreqSimulation],
+    [appMode, thCtrl, rxCtrl, sensorCtrl, audioDraft, audioCtrl, executeAudioFreqSimulation],
   );
 
   const handleApplyChallengePatch = useCallback(
@@ -2795,13 +3448,16 @@ export const Investigator04: React.FC<Props> = ({
       if (appMode === 'wireless') {
         pendingRxRunRef.current = true;
         rxCtrl.updateDraft(patch as Partial<Inv4RxParams>);
+      } else if (appMode === 'sensor') {
+        pendingSensorRunRef.current = true;
+        sensorCtrl.updateDraft(patch as Partial<Inv4SensorParams>);
       } else {
         const next = { ...audioDraft, ...(patch as Partial<Inv4AudioParams>), presetId: 'custom' };
         audioCtrl.updateDraft(next);
         void executeAudioFreqSimulation(next);
       }
     },
-    [appMode, rxCtrl, audioDraft, audioCtrl, executeAudioFreqSimulation],
+    [appMode, rxCtrl, sensorCtrl, audioDraft, audioCtrl, executeAudioFreqSimulation],
   );
 
   const liveEquationBindings: LiveEquationBinding[] = useMemo(() => {
@@ -2815,17 +3471,21 @@ export const Investigator04: React.FC<Props> = ({
         liveSummary:
           appMode === 'wireless'
             ? `Wireless Cond B: K = ${wirelessData.condB.welchPsd.numSegments} ${wirelessData.condB.welchPsd.windowType} blocks, step Δf = ${wirelessData.condB.welchPsd.df.toFixed(2)} Hz, Peak = ${wirelessData.condB.welchPsd.peakFreq.toFixed(1)} Hz (${wirelessData.condB.welchPsd.peakPsdDb.toFixed(1)} dB/Hz).`
-            : `Audio Cond A: K = ${audioBundle.freqA.welchPsd.numSegments} blocks (Δf = ${audioBundle.freqA.welchPsd.df.toFixed(1)} Hz) | Cond B: K = ${audioBundle.freqB.welchPsd.numSegments} blocks (Δf = ${audioBundle.freqB.welchPsd.df.toFixed(1)} Hz).`,
+            : appMode === 'sensor'
+              ? `Sensor Cond B: K = ${sensorData.condB.welchPsd.numSegments} ${sensorData.condB.welchPsd.windowType} blocks, step Δf = ${sensorData.condB.welchPsd.df.toFixed(2)} Hz, Peak = ${sensorData.condB.welchPsd.peakFreq.toFixed(1)} Hz.`
+              : `Audio Cond A: K = ${audioBundle.freqA.welchPsd.numSegments} blocks (Δf = ${audioBundle.freqA.welchPsd.df.toFixed(1)} Hz) | Cond B: K = ${audioBundle.freqB.welchPsd.numSegments} blocks (Δf = ${audioBundle.freqB.welchPsd.df.toFixed(1)} Hz).`,
       },
       {
         equationId: 'amp-vs-psd',
         liveSummary:
           appMode === 'wireless'
             ? `Cond B Amplitude Peak |X| = ${wirelessData.condB.amplitudeSpectrum.reduce((m, p) => Math.max(m, p.amplitude), 0).toFixed(3)} V vs Welch PSD Peak = ${wirelessData.condB.welchPsd.peakPsdDb.toFixed(1)} dB/Hz.`
-            : `Audio Cond B Amplitude Peak |X| = ${audioBundle.freqB.amplitudeSpectrum.peakAmplitude.toFixed(4)} FS vs Welch PSD Peak = ${audioBundle.freqB.welchPsd.peakPsdDb.toFixed(1)} dB/Hz.`,
+            : appMode === 'sensor'
+              ? `Sensor Cond B Amplitude Peak |X| = ${sensorData.condB.amplitudeSpectrum.reduce((m, p) => Math.max(m, p.amplitude), 0).toFixed(3)} V vs Welch PSD Peak = ${sensorData.condB.welchPsd.peakPsdDb.toFixed(1)} dB/Hz.`
+              : `Audio Cond B Amplitude Peak |X| = ${audioBundle.freqB.amplitudeSpectrum.peakAmplitude.toFixed(4)} FS vs Welch PSD Peak = ${audioBundle.freqB.welchPsd.peakPsdDb.toFixed(1)} dB/Hz.`,
       },
     ];
-  }, [thExec, theoretical, appMode, wirelessData, audioBundle]);
+  }, [thExec, theoretical, appMode, wirelessData, audioBundle, sensorData]);
 
   const comparativeDecision: ComparativeDecision = useMemo(() => {
     if (appMode === 'wireless') {
@@ -2839,6 +3499,16 @@ export const Investigator04: React.FC<Props> = ({
         sensitivityToChange: 'Doubling segment length N_seg halves Δf but cuts K in half; a strong jammer pulls SINR down rapidly.',
       };
     }
+    if (appMode === 'sensor') {
+      const aWins = sensorData.condA.sinrDb >= sensorData.condB.sinrDb;
+      return {
+        objective: 'Isolate physical sensor oscillation from random noise color and unwanted periodic hum',
+        winnerLabel: `${aWins ? 'Condition A (White Baseline)' : 'Condition B (Active Sensor)'} had higher SINR (${formatSnrDb(Math.max(sensorData.condA.sinrDb, sensorData.condB.sinrDb))} dB vs ${formatSnrDb(Math.min(sensorData.condA.sinrDb, sensorData.condB.sinrDb))} dB); Welch PSD resolved peak ${sensorData.condB.welchPsd.peakFreq.toFixed(1)} Hz.`,
+        supportingMetrics: `Cond A power = ${sensorData.condA.welchPsd.totalIntegratedPower.toFixed(4)} V² | Cond B power = ${sensorData.condB.welchPsd.totalIntegratedPower.toFixed(4)} V² (Δf = ${sensorData.condB.welchPsd.df.toFixed(2)} Hz)`,
+        limitations: 'Welch PSD assumes steady sensor frequencies over the window and requires anti-aliasing below fs/2 = 250 Hz.',
+        sensitivityToChange: 'Positive AR(1) correlation concentrates sensor noise below 50 Hz, while Rectangular windowing leaks strong 60 Hz hum across nearby bins.',
+      };
+    }
     return {
       objective: 'Keep frequency peaks sharp (small Δf) without smearing energy across neighbor bins',
       winnerLabel: `${audioBundle.labelA} measured at Δf = ${audioBundle.freqA.welchPsd.df.toFixed(1)} Hz (${audioBundle.freqA.welchPsd.windowType}) vs ${audioBundle.labelB} at Δf = ${audioBundle.freqB.welchPsd.df.toFixed(1)} Hz (${audioBundle.freqB.welchPsd.windowType}).`,
@@ -2846,7 +3516,7 @@ export const Investigator04: React.FC<Props> = ({
       limitations: 'Welch PSD averages the whole clip in time, so moving chirps or changing speech need the Spectrogram view.',
       sensitivityToChange: 'Switching from Hann to Rectangular narrows the peak slightly but jumps side leakage up by more than 18 dB.',
     };
-  }, [appMode, wirelessData, audioBundle]);
+  }, [appMode, wirelessData, audioBundle, sensorData]);
 
   const resultsEvidence: ResultsEvidenceData = useMemo(() => {
     if (appMode === 'wireless') {
@@ -2906,6 +3576,59 @@ export const Investigator04: React.FC<Props> = ({
       };
     }
 
+    if (appMode === 'sensor') {
+      const df = sensorData.condB.welchPsd.df;
+      const kSeg = sensorData.condB.welchPsd.numSegments;
+      return {
+        items: [
+          {
+            metric: 'Sensor Signal SINR vs Unwanted Hum & Noise',
+            measuredValue: `Cond A: ${formatSnrDb(sensorData.condA.sinrDb)} dB · Cond B: ${formatSnrDb(sensorData.condB.sinrDb)} dB`,
+            whatItMeasures:
+              'Ratio of target physical sensor oscillation power to combined noise floor and unwanted tonal pickup power.',
+            whatChangedAndWhy:
+              sensorExec.interferenceEnabled
+                ? `Unwanted tone at ${sensorExec.interferenceFreqHz} Hz injected ${sensorData.condB.interferencePower.toFixed(3)} V² alongside ${sensorExec.noiseProfile} noise (${sensorData.condB.noisePower.toFixed(3)} V²).`
+                : `No narrowband interference injected; spectrum tracks ${sensorExec.signalFreqHz} Hz harmonics above ${sensorExec.noiseProfile} floor.`,
+            engineeringMeaning:
+              'Separates broadband thermal/ADC noise from deterministic 50/60 Hz mains or vibration pickups so the right filter is chosen.',
+          },
+          {
+            metric: 'Welch Resolution & Parseval Band Power',
+            measuredValue: `Δf = ${df.toFixed(2)} Hz (K=${kSeg}) · Band [${effSensorBandMin}–${effSensorBandMax} Hz] = ${sensorData.condB.bandPower.toFixed(3)} V² (${sensorData.condB.bandPowerSharePct.toFixed(1)}%)`,
+            whatItMeasures:
+              'Spectral density integrated over the selected sensor band via [[math:\\sum S_{xx}(f)\\Delta f]].',
+            whatChangedAndWhy:
+              'Integrating PSD quantifies exactly what fraction of total sensor variance sits inside a suspicious frequency band.',
+            engineeringMeaning:
+              'Proves energy conservation across White, Uniform, and AR(1) sensor noise profiles.',
+          },
+          {
+            metric: 'Window Taper Control (Hann vs Rectangular)',
+            measuredValue: `${sensorExec.windowType} window (Sidelobe floor ≈ ${(sensorExec.windowType === 'hann' ? sensorData.spectralComparison.hannSidelobeFloorDb : sensorData.spectralComparison.rectSidelobeFloorDb).toFixed(1)} dB/Hz)`,
+            whatItMeasures:
+              'Degree to which strong unwanted 60 Hz hum spills energy sideways into adjacent physical resonance bins.',
+            whatChangedAndWhy:
+              sensorExec.windowType === 'rectangular'
+                ? 'Rectangular truncation creates tall −13 dB skirts around strong mains hum.'
+                : 'Hann smoothing suppresses sidelobes below −31 dB, keeping weak sensor tones clean.',
+            engineeringMeaning:
+              'Always pair Welch PSD with Hann windowing before concluding a nearby sensor peak is weak or absent.',
+          },
+        ],
+        canConclude: [
+          `At [[math:f_s = ${sensorExec.fs}\\text{ Hz}]] (Nyquist ${sensorNyquist} Hz), Welch PSD cleanly resolves the ${sensorExec.signalFreqHz} Hz sensor oscillation (${sensorData.condB.signalPower.toFixed(3)} V²).`,
+          `${sensorExec.noiseProfile === 'correlated' ? 'Positive AR(1) correlation concentrates broadband sensor noise below 50 Hz' : 'White/Uniform sensor noise spreads evenly across [0, 250 Hz]'} while total integrated power matches time variance.`,
+          `Hann windowing suppresses off-bin interference leakage by >15 dB relative to Rectangular truncation.`,
+        ],
+        cannotConclude: [
+          'Cannot observe frequencies above Nyquist (250 Hz) without raising sampling rate or applying analog anti-aliasing.',
+          'Cannot identify physical cable shielding vs grounding faults solely from amplitude without hardware inspection.',
+          'Cannot resolve fast transient impacts from a stationary clip-averaged Welch PSD without STFT time-frequency slicing.',
+        ],
+      };
+    }
+
     return {
       items: [
         {
@@ -2950,7 +3673,7 @@ export const Investigator04: React.FC<Props> = ({
         'Cannot overcome finite record duration limits without trading time resolution vs frequency sharpness.',
       ],
     };
-  }, [appMode, wirelessData, rxExec, rxBandPowerA, rxBandPowerB, audioBundle]);
+  }, [appMode, wirelessData, rxExec, rxBandPowerA, rxBandPowerB, audioBundle, sensorData, sensorExec, sensorNyquist, effSensorBandMin, effSensorBandMax]);
 
   const finalAnswer: FinalInvestigationAnswerData = useMemo(() => {
     if (appMode === 'wireless') {
@@ -2977,6 +3700,30 @@ export const Investigator04: React.FC<Props> = ({
       };
     }
 
+    if (appMode === 'sensor') {
+      const df = sensorData.condB.welchPsd.df;
+      const kSeg = sensorData.condB.welchPsd.numSegments;
+      return {
+        question:
+          'How do Welch PSD and band-power integration isolate unwanted frequency components and noise color in physical sensor signals?',
+        whatWeDid: `We analyzed a ${sensorExec.fs} Hz sensor trace carrying a ${sensorExec.signalFreqHz} Hz physical oscillation (+2f harmonic) under White baseline (Cond A) vs ${sensorExec.noiseProfile} noise${sensorExec.interferenceEnabled ? ` + ${sensorExec.interferenceFreqHz} Hz unwanted interference` : ''} (Cond B) using K=${kSeg} ${sensorExec.windowType} segments.`,
+        whatWeObserved: `Condition B yielded total PSD power ${sensorData.condB.welchPsd.totalIntegratedPower.toFixed(4)} V², dominant peak at ${sensorData.condB.welchPsd.peakFreq.toFixed(1)} Hz (${sensorData.condB.welchPsd.peakPsdDb.toFixed(1)} dB/Hz), and SINR = ${formatSnrDb(sensorData.condB.sinrDb)} dB.`,
+        whyItHappened:
+          'Periodic unwanted hum piles power into a single razor-sharp peak whereas random sensor noise forms a continuous broadband (or low-pass AR(1)) baseline; Hann tapering suppresses side-bin leakage by >18 dB.',
+        whatResultsMean:
+          'Engineers can pinpoint unwanted 50/60 Hz pickup frequencies exactly, verify Parseval band power, and remove hum without attenuating useful sensor bands.',
+        recommendation:
+          sensorExec.windowType === 'rectangular'
+            ? 'Switch from Rectangular to Hann windowing to suppress sidelobe leakage skirts around unwanted tones, then apply a targeted notch filter at the interference frequency.'
+            : 'Keep Hann windowing with 50% overlap, inspect Welch band power over target resonance bands, and notch out isolated unwanted hum spikes.',
+        limitations:
+          'Fixed 500 Hz educational sensor stream (Nyquist 250 Hz) assuming stationary periodic tones inside the window.',
+        finalConclusion: `Welch PSD separates true ${sensorExec.signalFreqHz} Hz sensor oscillations from ${sensorExec.noiseProfile} noise and ${sensorExec.interferenceEnabled ? `${sensorExec.interferenceFreqHz} Hz unwanted pickup` : 'background floor'} with Δf = ${df.toFixed(2)} Hz precision.`,
+        supportingFormulaLatex: String.raw`\text{SINR}_{\text{sensor}} = 10\log_{10}\!\left(\frac{P_{\text{signal}}}{P_{\text{noise}} + P_{\text{unwanted}}}\right), \qquad \int_0^{f_s/2}\hat{S}_{xx}(f)\,df \approx \sigma_x^2`,
+        supportingFormulaCaption: 'Separating narrowband unwanted power from broadband sensor noise enables targeted filtering.',
+      };
+    }
+
     return {
       question:
         'How do Welch segment size, windowing, and amplitude vs PSD plots work together to inspect audio frequencies clearly?',
@@ -2994,7 +3741,7 @@ export const Investigator04: React.FC<Props> = ({
       supportingFormulaLatex: String.raw`\int_0^{f_s/2} S_{xx}(f)\,df \approx \sigma_x^2, \qquad \Delta f = \frac{f_s}{N_{\text{seg}}}`,
       supportingFormulaCaption: 'Area under Welch PSD equals signal variance; N_seg trades bin resolution against block variance.',
     };
-  }, [appMode, wirelessData, rxExec, audioBundle, audioExec]);
+  }, [appMode, wirelessData, rxExec, audioBundle, audioExec, sensorData, sensorExec]);
 
   return (
     <InvestigatorLayout
@@ -3013,13 +3760,17 @@ export const Investigator04: React.FC<Props> = ({
       applicationTitleOverride={
         appMode === 'wireless'
           ? spec.applicationTitle
-          : 'Audio Frequency Analysis Laboratory'
+          : appMode === 'sensor'
+            ? 'Sensor Signal Frequency Analysis & Unwanted Component Lab'
+            : 'Audio Frequency Analysis Laboratory'
       }
       applicationHeaderSlot={switcherHeader}
       disclaimer={
         appMode === 'wireless'
           ? 'This is a baseband educational simulation of signals, noise, and interference—not a live RF antenna or hardware spectrum analyzer.'
-          : 'Welch PSD and STFT spectrograms are finite-sample estimates that depend on block size and window shape. Keep Amplitude |X(f)| (FS) separate from Power Density (FS²/Hz).'
+          : appMode === 'sensor'
+            ? 'Educational 500 Hz synthetic sensor bench showing how Welch PSD isolates physical oscillations, noise color, and unwanted 50/60 Hz pickups.'
+            : 'Welch PSD and STFT spectrograms are finite-sample estimates that depend on block size and window shape. Keep Amplitude |X(f)| (FS) separate from Power Density (FS²/Hz).'
       }
       theoreticalControls={theoreticalControls}
       theoreticalBanner={
@@ -3034,71 +3785,145 @@ export const Investigator04: React.FC<Props> = ({
       theoreticalPlots={theoreticalPlots}
       applicationControls={
         <div
-          id={appMode === 'wireless' ? 'inv4-panel-wireless' : 'inv4-panel-audio'}
+          id={
+            appMode === 'wireless'
+              ? 'inv4-panel-wireless'
+              : appMode === 'sensor'
+                ? 'inv4-panel-sensor'
+                : 'inv4-panel-audio'
+          }
           role="tabpanel"
-          aria-labelledby={appMode === 'wireless' ? 'inv4-tab-wireless' : 'inv4-tab-audio'}
+          aria-labelledby={
+            appMode === 'wireless'
+              ? 'inv4-tab-wireless'
+              : appMode === 'sensor'
+                ? 'inv4-tab-sensor'
+                : 'inv4-tab-audio'
+          }
         >
-          {appMode === 'wireless' ? wirelessControls : audioControls}
+          {appMode === 'wireless'
+            ? wirelessControls
+            : appMode === 'sensor'
+              ? sensorControls
+              : audioControls}
         </div>
       }
       applicationBanner={activeApplicationBanner || undefined}
       applicationWorkbench={
         <WirelessSpectrumBench
           mode={appMode}
-          fs={appMode === 'wireless' ? rxExec.rxFs : audioBundle.freqB.sampleRate}
+          fs={
+            appMode === 'wireless'
+              ? rxExec.rxFs
+              : appMode === 'sensor'
+                ? sensorExec.fs
+                : audioBundle.freqB.sampleRate
+          }
           nperseg={
             appMode === 'wireless'
               ? wirelessData.condB.welchPsd.nperseg
-              : audioBundle.freqB.welchPsd.nperseg
+              : appMode === 'sensor'
+                ? sensorData.condB.welchPsd.nperseg
+                : audioBundle.freqB.welchPsd.nperseg
           }
           overlapRatio={
             appMode === 'wireless'
               ? wirelessData.condB.welchPsd.overlapRatio
-              : audioBundle.freqB.welchPsd.overlapRatio
+              : appMode === 'sensor'
+                ? sensorData.condB.welchPsd.overlapRatio
+                : audioBundle.freqB.welchPsd.overlapRatio
           }
           windowType={
             appMode === 'wireless'
               ? wirelessData.condB.welchPsd.windowType
-              : audioBundle.freqB.welchPsd.windowType
+              : appMode === 'sensor'
+                ? sensorData.condB.welchPsd.windowType
+                : audioBundle.freqB.welchPsd.windowType
           }
           spectralComparison={
-            appMode === 'wireless' ? wirelessData.spectralComparison : audioSpectralComparison
+            appMode === 'wireless'
+              ? wirelessData.spectralComparison
+              : appMode === 'sensor'
+                ? sensorData.spectralComparison
+                : audioSpectralComparison
           }
-          desiredPower={wirelessData.condB.desiredSignalPower}
-          noisePower={wirelessData.condB.noisePower}
-          interferencePower={wirelessData.condB.interferencePower}
-          sinrDb={wirelessData.condB.sinrDb}
-          snrDb={wirelessData.condB.snrDb}
+          desiredPower={
+            appMode === 'sensor'
+              ? sensorData.condB.signalPower
+              : wirelessData.condB.desiredSignalPower
+          }
+          noisePower={
+            appMode === 'sensor'
+              ? sensorData.condB.noisePower
+              : wirelessData.condB.noisePower
+          }
+          interferencePower={
+            appMode === 'sensor'
+              ? sensorData.condB.interferencePower
+              : wirelessData.condB.interferencePower
+          }
+          sinrDb={
+            appMode === 'sensor' ? sensorData.condB.sinrDb : wirelessData.condB.sinrDb
+          }
+          snrDb={
+            appMode === 'sensor' ? sensorData.condB.snrDb : wirelessData.condB.snrDb
+          }
           peakFreqHz={
             appMode === 'wireless'
               ? wirelessData.condB.welchPsd.peakFreq
-              : audioBundle.freqB.welchPsd.peakFreq
+              : appMode === 'sensor'
+                ? sensorData.condB.welchPsd.peakFreq
+                : audioBundle.freqB.welchPsd.peakFreq
           }
           peakPsdDb={
             appMode === 'wireless'
               ? wirelessData.condB.welchPsd.peakPsdDb
-              : audioBundle.freqB.welchPsd.peakPsdDb
+              : appMode === 'sensor'
+                ? sensorData.condB.welchPsd.peakPsdDb
+                : audioBundle.freqB.welchPsd.peakPsdDb
           }
-          condALabel={appMode === 'wireless' ? 'Cond A (Clean White)' : audioBundle.labelA}
+          condALabel={
+            appMode === 'wireless' || appMode === 'sensor'
+              ? 'Cond A (Clean White)'
+              : audioBundle.labelA
+          }
           condBLabel={
             appMode === 'wireless'
               ? `Cond B (${rxExec.noiseModeB} / ${rxExec.intModeB})`
-              : audioBundle.labelB
+              : appMode === 'sensor'
+                ? `Cond B (${sensorExec.noiseProfile}${sensorExec.interferenceEnabled ? ` + ${sensorExec.interferenceFreqHz}Hz` : ''})`
+                : audioBundle.labelB
           }
           centroidA={audioBundle.freqA.spectralCentroidHz}
           centroidB={audioBundle.freqB.spectralCentroidHz}
           onApplyChallengePatch={handleApplyChallengePatch}
         />
       }
-      applicationPlots={appMode === 'wireless' ? wirelessPlots : audioPlots}
-      numericalRows={appMode === 'wireless' ? wirelessNumericalRows : audioNumericalRows}
+      applicationPlots={
+        appMode === 'wireless'
+          ? wirelessPlots
+          : appMode === 'sensor'
+            ? sensorPlots
+            : audioPlots
+      }
+      numericalRows={
+        appMode === 'wireless'
+          ? wirelessNumericalRows
+          : appMode === 'sensor'
+            ? sensorNumericalRows
+            : audioNumericalRows
+      }
       conditionALabel={
-        appMode === 'wireless' ? 'Cond A (Clean White)' : audioBundle.labelA
+        appMode === 'wireless' || appMode === 'sensor'
+          ? 'Cond A (Clean White)'
+          : audioBundle.labelA
       }
       conditionBLabel={
         appMode === 'wireless'
           ? `Cond B (${rxExec.noiseModeB} / ${rxExec.intModeB})`
-          : audioBundle.labelB
+          : appMode === 'sensor'
+            ? `Cond B (${sensorExec.noiseProfile}${sensorExec.interferenceEnabled ? ` + ${sensorExec.interferenceFreqHz}Hz` : ''})`
+            : audioBundle.labelB
       }
       comparisonAnalysis={
         appMode === 'wireless'
@@ -3117,24 +3942,42 @@ export const Investigator04: React.FC<Props> = ({
                   ? 'Switch to a Hann window to stop strong off-bin interference power from leaking over nearby weak carriers.'
                   : 'Use the exact jammer frequency peak from the Welch PSD to place a notch filter or shift your target channel away from it.',
             }
-          : {
-              whatChanged: `${audioBundle.labelA} (total power = ${audioBundle.freqA.welchPsd.totalIntegratedPower.toFixed(4)} FS², peak = ${audioBundle.freqA.welchPsd.peakFreq.toFixed(1)} Hz) vs ${audioBundle.labelB} (total power = ${audioBundle.freqB.welchPsd.totalIntegratedPower.toFixed(4)} FS², peak = ${audioBundle.freqB.welchPsd.peakFreq.toFixed(1)} Hz).`,
-              whyItChanged:
-                'Noise color (flat hiss vs low-frequency rumble), whistle tones, window choice (Hann vs Rectangular), and block size [[math:N_{\\text{seg}}]] directly control how clearly true audio harmonics stand out.',
-              mathProperty:
-                'Welch PSD measures power per Hertz (area equals variance), while Amplitude Spectrum [[math:|X(f)|]] shows exact peak wave height in FS.',
-              engineeringConclusion:
-                'Using Welch PSD for clean noise floors, Amplitude Spectrum for exact tone strength, and Spectrograms for moving pitch gives the complete picture of any sound.',
-              whatToInvestigateNext:
-                'Compare a Harmonic tone against a Chirp in the controls above and look at why the Spectrogram shows the frequency sweep clearly.',
-              whatEngineerShouldDo:
-                'Pick a Hann window with 50% overlap as your reliable default to prevent off-bin whistles from leaking across neighboring bins.',
-            }
+          : appMode === 'sensor'
+            ? {
+                whatChanged: `Condition A baseline mixes ${sensorExec.signalFreqHz} Hz physical signal with flat white noise (SINR = ${formatSnrDb(sensorData.condA.sinrDb)} dB), while Condition B uses ${sensorExec.noiseProfile} noise${sensorExec.interferenceEnabled ? ` plus ${sensorExec.interferenceFreqHz} Hz unwanted interference` : ''} (SINR = ${formatSnrDb(sensorData.condB.sinrDb)} dB).`,
+                whyItChanged:
+                  'Correlation (AR(1)) tilts random sensor noise power toward low frequencies, whereas unwanted powerline/machine pickup concentrates energy at one sharp frequency bin.',
+                mathProperty:
+                  'Welch PSD conserves total variance ([[math:\\int S_{xx}(f)\\,df \\approx \\sigma_x^2]]) while resolving closely spaced sensor and interference tones at spacing [[math:\\Delta f = f_s / N_{\\text{seg}}]].',
+                engineeringConclusion:
+                  'Frequency-domain PSD cleanly reveals unwanted hum and noise shape so engineers filter only the bad band instead of distorting physical sensor readings.',
+                whatToInvestigateNext:
+                  'Load Scenario C (47.5 Hz + 60 Hz Rectangular) and switch to Hann to watch leakage skirts collapse immediately.',
+                whatEngineerShouldDo:
+                  sensorExec.windowType === 'rectangular'
+                    ? 'Switch to a Hann window so 60 Hz interference skirts stop hiding weak adjacent sensor oscillations.'
+                    : 'Target a narrowband notch filter at the unwanted frequency peak identified in the Welch PSD.',
+              }
+            : {
+                whatChanged: `${audioBundle.labelA} (total power = ${audioBundle.freqA.welchPsd.totalIntegratedPower.toFixed(4)} FS², peak = ${audioBundle.freqA.welchPsd.peakFreq.toFixed(1)} Hz) vs ${audioBundle.labelB} (total power = ${audioBundle.freqB.welchPsd.totalIntegratedPower.toFixed(4)} FS², peak = ${audioBundle.freqB.welchPsd.peakFreq.toFixed(1)} Hz).`,
+                whyItChanged:
+                  'Noise color (flat hiss vs low-frequency rumble), whistle tones, window choice (Hann vs Rectangular), and block size [[math:N_{\\text{seg}}]] directly control how clearly true audio harmonics stand out.',
+                mathProperty:
+                  'Welch PSD measures power per Hertz (area equals variance), while Amplitude Spectrum [[math:|X(f)|]] shows exact peak wave height in FS.',
+                engineeringConclusion:
+                  'Using Welch PSD for clean noise floors, Amplitude Spectrum for exact tone strength, and Spectrograms for moving pitch gives the complete picture of any sound.',
+                whatToInvestigateNext:
+                  'Compare a Harmonic tone against a Chirp in the controls above and look at why the Spectrogram shows the frequency sweep clearly.',
+                whatEngineerShouldDo:
+                  'Pick a Hann window with 50% overlap as your reliable default to prevent off-bin whistles from leaking across neighboring bins.',
+              }
       }
       interpretationText={
         appMode === 'wireless'
           ? `At [[math:f_s = ${rxExec.rxFs}\\text{ Hz}]] with ${wirelessData.condB.welchPsd.numSegments} ${wirelessData.condB.welchPsd.windowType} segments (step [[math:\\Delta f = ${wirelessData.condB.welchPsd.df.toFixed(2)}\\text{ Hz}]]), Cond A stays near a flat ${wirelessData.condA.theoreticalNoiseFloorDbHz.toFixed(1)} dB/Hz floor while Cond B peaks at ${wirelessData.condB.welchPsd.peakFreq.toFixed(1)} Hz (${wirelessData.condB.welchPsd.peakPsdDb.toFixed(1)} dB/Hz).`
-          : `${audioBundle.labelA} measures frequencies in steps of [[math:\\Delta f = ${audioBundle.freqA.welchPsd.df.toFixed(1)}\\text{ Hz}]] (${audioBundle.freqA.welchPsd.numSegments} blocks), while ${audioBundle.labelB} uses [[math:\\Delta f = ${audioBundle.freqB.welchPsd.df.toFixed(1)}\\text{ Hz}]] (${audioBundle.freqB.welchPsd.numSegments} blocks).`
+          : appMode === 'sensor'
+            ? `Sensor Cond A (White baseline) vs Cond B (${sensorExec.noiseProfile}${sensorExec.interferenceEnabled ? ` + ${sensorExec.interferenceFreqHz} Hz hum` : ''}) resolves Δf = ${sensorData.condB.welchPsd.df.toFixed(2)} Hz across K = ${sensorData.condB.welchPsd.numSegments} blocks, peaking at ${sensorData.condB.welchPsd.peakFreq.toFixed(1)} Hz (${sensorData.condB.welchPsd.peakPsdDb.toFixed(1)} dB/Hz).`
+            : `${audioBundle.labelA} measures frequencies in steps of [[math:\\Delta f = ${audioBundle.freqA.welchPsd.df.toFixed(1)}\\text{ Hz}]] (${audioBundle.freqA.welchPsd.numSegments} blocks), while ${audioBundle.labelB} uses [[math:\\Delta f = ${audioBundle.freqB.welchPsd.df.toFixed(1)}\\text{ Hz}]] (${audioBundle.freqB.welchPsd.numSegments} blocks).`
       }
       directAnswerText={`Time correlation shifts where random noise energy sits across frequency without changing total power: white noise (a = 0) spreads evenly everywhere, while positive correlation (a = ${thExec.corrA.toFixed(2)}) piles power at low frequencies (and negative a piles it at high frequencies), matching [[math:S_{xx}(f) = \\mathcal{F}\\{R_{xx}[k]\\}]].`}
     />

@@ -17,15 +17,29 @@ import {
   AudioBufferData,
   AudioNoiseResult,
   computeAudioAutocorrelation,
+  computeVideoTemporalAutocorrelation,
   decimateWaveformPoints,
   formatSnrDb,
   generateSyntheticAudio,
+  generateSyntheticVideoFrames,
   MEDIA_LIMITS,
   SyntheticAudioPreset,
+  VideoFrameData,
+  VideoTemporalAcfResult,
+  VideoTemporalFeatureMode,
 } from '../../dsp/multimedia';
-import { runAudioAutocorrelationAsync, runAudioNoiseAsync } from '../../dsp/multimediaClient';
+import {
+  runAudioAutocorrelationAsync,
+  runAudioNoiseAsync,
+  runVideoAutocorrelationAsync,
+} from '../../dsp/multimediaClient';
 import { useExperimentState } from '../../hooks/useExperimentState';
-import { decodeUploadedAudioFile, downloadBlob, formatBytes } from '../../utils/mediaBrowser';
+import {
+  decodeUploadedAudioFile,
+  downloadBlob,
+  extractVideoFramesFromFile,
+  formatBytes,
+} from '../../utils/mediaBrowser';
 import {
   FinalInvestigationAnswerData,
   ResultsEvidenceData,
@@ -50,7 +64,7 @@ interface Props {
   onOpenPresentation: () => void;
 }
 
-type ApplicationMode = 'vibration' | 'audio';
+type ApplicationMode = 'vibration' | 'audio' | 'video';
 type AudioSourceMode = SyntheticAudioPreset | 'uploaded';
 type AudioNoiseChoice = 'gaussian' | 'uniform' | 'correlated';
 type AudioAcfCompareMode = 'clean_vs_noisy' | 'white_vs_ar1' | 'dist' | 'realization';
@@ -101,6 +115,31 @@ interface AudioAcfSimulationBundle {
   labelB: string;
 }
 
+interface Inv3VideoParams {
+  videoSource: 'synthetic' | 'uploaded';
+  cycles: number;
+  fps: number;
+  numFrames: number;
+  featureModeB: VideoTemporalFeatureMode;
+  noiseStd: number;
+  arCoef: number;
+  maxLag: number;
+  normMode: AcfNormalization;
+  seedA: number;
+  uploadVersion: number;
+}
+
+interface VideoAcfBundle {
+  params: Inv3VideoParams;
+  sourceLabel: string;
+  frames: VideoFrameData[];
+  condA: VideoTemporalAcfResult;
+  condB: VideoTemporalAcfResult;
+  acfComparison: ReturnType<typeof compareAcfEstimators>;
+  labelA: string;
+  labelB: string;
+}
+
 const DEFAULT_AUDIO_SAMPLE_RATE = 16000;
 const DEFAULT_AUDIO_DURATION_SEC = 1.5;
 
@@ -134,6 +173,20 @@ const DEFAULT_INV3_AUDIO: Inv3AudioParams = {
   normMode: 'biased',
   seedA: 601,
   seedB: 702,
+  uploadVersion: 0,
+};
+
+const DEFAULT_INV3_VIDEO: Inv3VideoParams = {
+  videoSource: 'synthetic',
+  cycles: 3,
+  fps: 12,
+  numFrames: 60,
+  featureModeB: 'roi_luma',
+  noiseStd: 5,
+  arCoef: 0.85,
+  maxLag: 36,
+  normMode: 'biased',
+  seedA: 801,
   uploadVersion: 0,
 };
 
@@ -183,12 +236,14 @@ export const Investigator03: React.FC<Props> = ({
   const thCtrl = useExperimentState<Inv3TheoryParams>(DEFAULT_INV3_THEORY, false);
   const vibCtrl = useExperimentState<Inv3VibParams>(DEFAULT_INV3_VIB, false);
   const audioCtrl = useExperimentState<Inv3AudioParams>(DEFAULT_INV3_AUDIO, false);
+  const vidCtrl = useExperimentState<Inv3VideoParams>(DEFAULT_INV3_VIDEO, false);
 
   const thDraft = thCtrl.draft;
   const thExec = thCtrl.executed;
   const vibDraft = vibCtrl.draft;
   const vibExec = vibCtrl.executed;
   const audioDraft = audioCtrl.draft;
+  const vidDraft = vidCtrl.draft;
 
   const pendingThRunRef = useRef(false);
   const pendingVibRunRef = useRef(false);
@@ -215,6 +270,17 @@ export const Investigator03: React.FC<Props> = ({
   const [lagSymmetry, setLagSymmetry] = useState<'symmetric' | 'nonnegative'>('symmetric');
   const [acfScaleMode, setAcfScaleMode] = useState<'normalized' | 'raw'>('normalized');
   const [selectedLag, setSelectedLag] = useState<number | null>(null);
+
+  // Video temporal ACF state & uploads
+  const [uploadedVideoFrames, setUploadedVideoFrames] = useState<VideoFrameData[] | null>(null);
+  const [uploadedVideoLabel, setUploadedVideoLabel] = useState<string | null>(null);
+  const [vidUploadLoading, setVidUploadLoading] = useState(false);
+  const [vidUploadError, setVidUploadError] = useState<string | null>(null);
+  const [vidUploadNotice, setVidUploadNotice] = useState<string | null>(null);
+  const [vidWorkerError, setVidWorkerError] = useState<string | null>(null);
+  const [vidPreviewFrame, setVidPreviewFrame] = useState(0);
+  const vidCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const vidRunSeqRef = useRef(0);
 
   const resolveAudioSource = useCallback(
     (params: Inv3AudioParams, uploadOverride?: AudioBufferData | null): AudioBufferData => {
@@ -514,10 +580,198 @@ export const Investigator03: React.FC<Props> = ({
     void executeAudioAcfSimulation(DEFAULT_INV3_AUDIO, null);
   };
 
+  const [videoBundle, setVideoBundle] = useState<VideoAcfBundle>(() => {
+    const frames = generateSyntheticVideoFrames(
+      DEFAULT_INV3_VIDEO.numFrames,
+      DEFAULT_INV3_VIDEO.fps,
+      64,
+      48,
+      DEFAULT_INV3_VIDEO.cycles,
+    );
+    const condA = computeVideoTemporalAutocorrelation(frames, DEFAULT_INV3_VIDEO.fps, {
+      featureMode: 'roi_luma',
+      noiseStd: 0,
+      correlationA: DEFAULT_INV3_VIDEO.arCoef,
+      maxLag: DEFAULT_INV3_VIDEO.maxLag,
+      normalization: DEFAULT_INV3_VIDEO.normMode,
+      seed: DEFAULT_INV3_VIDEO.seedA,
+    });
+    const condB = computeVideoTemporalAutocorrelation(frames, DEFAULT_INV3_VIDEO.fps, {
+      featureMode: DEFAULT_INV3_VIDEO.featureModeB,
+      noiseStd: DEFAULT_INV3_VIDEO.noiseStd,
+      correlationA: DEFAULT_INV3_VIDEO.arCoef,
+      maxLag: DEFAULT_INV3_VIDEO.maxLag,
+      normalization: DEFAULT_INV3_VIDEO.normMode,
+      seed: DEFAULT_INV3_VIDEO.seedA,
+    });
+    return {
+      params: DEFAULT_INV3_VIDEO,
+      sourceLabel: `Synthetic Cyclic Motion (${DEFAULT_INV3_VIDEO.cycles} cycles / ${DEFAULT_INV3_VIDEO.numFrames} frames)`,
+      frames,
+      condA,
+      condB,
+      acfComparison: compareAcfEstimators(condB.temporalTrace, DEFAULT_INV3_VIDEO.maxLag, DEFAULT_INV3_VIDEO.arCoef),
+      labelA: 'Cond A (Clean ROI Brightness)',
+      labelB: `Cond B (ROI Brightness, σ=${DEFAULT_INV3_VIDEO.noiseStd})`,
+    };
+  });
+
+  const executeVideoAcfSimulation = useCallback(
+    async (
+      targetParams: Inv3VideoParams,
+      overrideFrames?: VideoFrameData[] | null,
+      overrideLabel?: string | null,
+    ) => {
+      const reqId = ++vidRunSeqRef.current;
+      const asyncToken = vidCtrl.beginAsyncRun();
+      setVidWorkerError(null);
+
+      try {
+        const useUploaded =
+          targetParams.videoSource === 'uploaded' &&
+          (overrideFrames ?? uploadedVideoFrames);
+        const frames = useUploaded
+          ? (overrideFrames ?? uploadedVideoFrames)!
+          : generateSyntheticVideoFrames(
+              targetParams.numFrames,
+              targetParams.fps,
+              64,
+              48,
+              targetParams.cycles,
+            );
+        const sourceLabel = useUploaded
+          ? (overrideLabel ?? uploadedVideoLabel ?? 'Uploaded Video')
+          : `Synthetic Cyclic Motion (${targetParams.cycles} cycles / ${targetParams.numFrames} frames)`;
+
+        const [condA, condB] = await Promise.all([
+          runVideoAutocorrelationAsync(frames, targetParams.fps, {
+            featureMode: 'roi_luma',
+            noiseStd: 0,
+            correlationA: targetParams.arCoef,
+            maxLag: targetParams.maxLag,
+            normalization: targetParams.normMode,
+            seed: targetParams.seedA,
+          }),
+          runVideoAutocorrelationAsync(frames, targetParams.fps, {
+            featureMode: targetParams.featureModeB,
+            noiseStd: targetParams.noiseStd,
+            correlationA: targetParams.arCoef,
+            maxLag: targetParams.maxLag,
+            normalization: targetParams.normMode,
+            seed: targetParams.seedA,
+          }),
+        ]);
+
+        if (vidRunSeqRef.current !== reqId) return;
+
+        const featName =
+          targetParams.featureModeB === 'roi_luma'
+            ? 'ROI Brightness'
+            : targetParams.featureModeB === 'frame_motion'
+              ? 'Frame Motion'
+              : `AR(1) Drift a=${targetParams.arCoef.toFixed(2)}`;
+
+        setVideoBundle({
+          params: targetParams,
+          sourceLabel,
+          frames,
+          condA,
+          condB,
+          acfComparison: compareAcfEstimators(
+            condB.temporalTrace,
+            Math.min(targetParams.maxLag, Math.max(2, frames.length - 2)),
+            targetParams.arCoef,
+          ),
+          labelA: 'Cond A (Clean ROI Reference)',
+          labelB: `Cond B (${featName}, σ=${targetParams.noiseStd})`,
+        });
+        setVidPreviewFrame(0);
+        vidCtrl.finishAsyncRun(asyncToken, targetParams);
+      } catch (err) {
+        if (vidRunSeqRef.current !== reqId) return;
+        vidCtrl.cancelAsyncRun();
+        setVidWorkerError(err instanceof Error ? err.message : 'Video autocorrelation failed.');
+      }
+    },
+    [vidCtrl, uploadedVideoFrames, uploadedVideoLabel],
+  );
+
+  useEffect(() => {
+    if (appMode !== 'video' || !vidCtrl.autoRun) return;
+    if (vidCtrl.executed === vidCtrl.draft) return;
+    void executeVideoAcfSimulation(vidCtrl.draft);
+  }, [appMode, vidCtrl.autoRun, vidCtrl.draft, vidCtrl.executed, executeVideoAcfSimulation]);
+
+  useEffect(() => {
+    if (appMode !== 'video') return;
+    const fr = videoBundle.frames[Math.min(vidPreviewFrame, Math.max(0, videoBundle.frames.length - 1))];
+    const canvas = vidCanvasRef.current;
+    if (!fr || !canvas) return;
+    canvas.width = fr.width;
+    canvas.height = fr.height;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    ctx.putImageData(new ImageData(new Uint8ClampedArray(fr.rgba), fr.width, fr.height), 0, 0);
+  }, [appMode, videoBundle.frames, vidPreviewFrame]);
+
+  const handleVideoFileSelected = async (file: File) => {
+    setVidUploadLoading(true);
+    setVidUploadError(null);
+    setVidUploadNotice(null);
+    try {
+      const extracted = await extractVideoFramesFromFile(
+        file,
+        vidDraft.fps,
+        64,
+        48,
+        72,
+      );
+      setUploadedVideoFrames(extracted.frames);
+      const lbl = `${file.name} (${extracted.frames.length} frames)`;
+      setUploadedVideoLabel(lbl);
+      const nextParams: Inv3VideoParams = {
+        ...vidDraft,
+        videoSource: 'uploaded',
+        fps: extracted.fps,
+        numFrames: extracted.frames.length,
+        maxLag: Math.min(vidDraft.maxLag, Math.max(12, Math.floor(extracted.frames.length * 0.65))),
+        uploadVersion: vidDraft.uploadVersion + 1,
+      };
+      vidCtrl.updateDraft(nextParams);
+      setVidUploadNotice(`Loaded "${file.name}" (${formatBytes(file.size)}). ${extracted.notice ?? ''}`.trim());
+      await executeVideoAcfSimulation(nextParams, extracted.frames, lbl);
+    } catch (err) {
+      setVidUploadError(err instanceof Error ? err.message : 'Failed to extract frames from video.');
+    } finally {
+      setVidUploadLoading(false);
+    }
+  };
+
+  const handleCancelOrRevertVideo = () => {
+    if (vidCtrl.status === 'running') {
+      vidRunSeqRef.current += 1;
+      vidCtrl.cancelAsyncRun();
+    } else {
+      vidCtrl.cancelOrRevert();
+    }
+  };
+
+  const handleRestoreVideoDefaults = () => {
+    setUploadedVideoFrames(null);
+    setUploadedVideoLabel(null);
+    setVidUploadError(null);
+    setVidUploadNotice(null);
+    setVidWorkerError(null);
+    setVidPreviewFrame(0);
+    vidCtrl.restoreDefaults();
+    void executeVideoAcfSimulation(DEFAULT_INV3_VIDEO, null, null);
+  };
+
   const handleReset = () => {
     thCtrl.restoreDefaults();
     vibCtrl.restoreDefaults();
     handleRestoreAudioDefaults();
+    handleRestoreVideoDefaults();
   };
 
   // Theoretical AR(1) vs White Noise computations (strictly from thExec)
@@ -736,6 +990,47 @@ export const Investigator03: React.FC<Props> = ({
     );
   };
 
+  const handleExportVideoAcfJson = () => {
+    downloadBlob(
+      'inv03_video_temporal_autocorrelation.json',
+      new Blob(
+        [
+          JSON.stringify(
+            {
+              investigation: 'Investigator 03 — Video Temporal Autocorrelation Analysis',
+              runNumber: vidCtrl.runNumber,
+              source: videoBundle.sourceLabel,
+              parameters: vidExec,
+              results: {
+                conditionA: {
+                  label: videoBundle.labelA,
+                  fps: videoBundle.condA.fps,
+                  numFrames: videoBundle.condA.numFrames,
+                  periodicReliable: videoBundle.condA.periodicReliable,
+                  detectedPeriodFrames: videoBundle.condA.detectedPeriodFrames,
+                  detectedFreqHz: videoBundle.condA.detectedFreqHz,
+                  lag1Correlation: videoBundle.condA.acf.lag1Correlation,
+                },
+                conditionB: {
+                  label: videoBundle.labelB,
+                  fps: videoBundle.condB.fps,
+                  numFrames: videoBundle.condB.numFrames,
+                  periodicReliable: videoBundle.condB.periodicReliable,
+                  detectedPeriodFrames: videoBundle.condB.detectedPeriodFrames,
+                  detectedFreqHz: videoBundle.condB.detectedFreqHz,
+                  lag1Correlation: videoBundle.condB.acf.lag1Correlation,
+                },
+              },
+            },
+            null,
+            2,
+          ),
+        ],
+        { type: 'application/json' },
+      ),
+    );
+  };
+
   // Numerical comparison rows strictly reading active tab's executed outputs
   const vibNumericalRows: NumericalRow[] = [
     {
@@ -840,6 +1135,56 @@ export const Investigator03: React.FC<Props> = ({
       theoretical: `+/- ${audioBundle.acfA.acf.confidenceBound95.toFixed(4)}`,
       conditionA: `+/- ${audioBundle.acfA.acf.confidenceBound95.toFixed(4)}`,
       conditionB: `+/- ${audioBundle.acfB.acf.confidenceBound95.toFixed(4)}`,
+      unit: 'ratio',
+    },
+  ];
+
+  const vidExec = videoBundle.params;
+  const videoNumericalRows: NumericalRow[] = [
+    {
+      metric: 'Detected Video Cycle Period',
+      theoretical:
+        vidExec.videoSource === 'synthetic'
+          ? `${(vidExec.numFrames / Math.max(1, vidExec.cycles)).toFixed(1)} frames`
+          : 'Scene dependent',
+      conditionA:
+        videoBundle.condA.detectedPeriodFrames !== null
+          ? `${videoBundle.condA.detectedPeriodFrames} fr (${videoBundle.condA.detectedPeriodSec!.toFixed(2)} s)`
+          : 'None',
+      conditionB:
+        videoBundle.condB.detectedPeriodFrames !== null
+          ? `${videoBundle.condB.detectedPeriodFrames} fr (${videoBundle.condB.detectedPeriodSec!.toFixed(2)} s)`
+          : 'Masked / Drift',
+      unit: 'frames',
+    },
+    {
+      metric: 'Detected Temporal Frequency',
+      theoretical:
+        vidExec.videoSource === 'synthetic'
+          ? `${((vidExec.cycles * vidExec.fps) / Math.max(1, vidExec.numFrames)).toFixed(2)} Hz`
+          : 'fps / k_p',
+      conditionA:
+        videoBundle.condA.detectedFreqHz !== null
+          ? `${videoBundle.condA.detectedFreqHz.toFixed(2)} Hz`
+          : '—',
+      conditionB:
+        videoBundle.condB.detectedFreqHz !== null
+          ? `${videoBundle.condB.detectedFreqHz.toFixed(2)} Hz`
+          : '—',
+      unit: 'Hz',
+    },
+    {
+      metric: 'Lag-1 Temporal Correlation ρ[1]',
+      theoretical: vidExec.featureModeB === 'ar1_drift' ? `AR(1) a=${vidExec.arCoef.toFixed(2)}` : 'Smooth cycle',
+      conditionA: videoBundle.condA.acf.lag1Correlation.toFixed(4),
+      conditionB: videoBundle.condB.acf.lag1Correlation.toFixed(4),
+      unit: 'ratio',
+    },
+    {
+      metric: '95% White-Noise Bound (±1.96/√T)',
+      theoretical: `+/- ${videoBundle.condA.acf.confidenceBound95.toFixed(4)}`,
+      conditionA: `+/- ${videoBundle.condA.acf.confidenceBound95.toFixed(4)}`,
+      conditionB: `+/- ${videoBundle.condB.acf.confidenceBound95.toFixed(4)}`,
       unit: 'ratio',
     },
   ];
@@ -1779,29 +2124,311 @@ export const Investigator03: React.FC<Props> = ({
         />
       </div>
 
-      {/* White Noise vs AR(1) Isolated Noise Reference Comparison */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+      <div className="space-y-2">
+        <div className="flex items-center justify-between text-xs text-slate-300">
+          <span>White Noise vs AR(1) Reference ACF</span>
+        </div>
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <AutocorrelationStemPlot
+            title={`White Noise Reference ACF (a = 0, N = ${audioBundle.acfA.analyzedLength.toLocaleString()})`}
+            lags={audioBundle.whiteNoiseAcf.lags}
+            normalized={audioBundle.whiteNoiseAcf.normalized}
+            raw={audioBundle.whiteNoiseAcf.raw}
+            rawUnitLabel="FS^2"
+            theoreticalNormalized={audioBundle.whiteNoiseAcf.theoreticalNormalized}
+            confidenceBound95={audioBundle.whiteNoiseAcf.confidenceBound95}
+            height={210}
+            testId="inv3-audio-white-ref"
+          />
+          <AutocorrelationStemPlot
+            title={`Correlated AR(1) Noise Reference ACF (a = ${audioExec.arCoef.toFixed(2)})`}
+            lags={audioBundle.ar1NoiseAcf.lags}
+            normalized={audioBundle.ar1NoiseAcf.normalized}
+            raw={audioBundle.ar1NoiseAcf.raw}
+            rawUnitLabel="FS^2"
+            theoreticalNormalized={audioBundle.ar1NoiseAcf.theoreticalNormalized}
+            confidenceBound95={audioBundle.ar1NoiseAcf.confidenceBound95}
+            height={210}
+            testId="inv3-audio-ar1-ref"
+          />
+        </div>
+      </div>
+    </div>
+  );
+
+  const videoApplicationControls = (
+    <div className="space-y-4 text-xs">
+      <div className="space-y-1.5">
+        <label htmlFor="inv3-vid-source" className="block text-slate-300 font-medium">
+          Video Sequence Source
+        </label>
+        <select
+          id="inv3-vid-source"
+          value={vidDraft.videoSource}
+          onChange={(e) =>
+            vidCtrl.updateDraft({ videoSource: e.target.value as 'synthetic' | 'uploaded' })
+          }
+          className="w-full bg-[#080D18] border border-slate-700 rounded px-2.5 py-1.5 text-slate-100"
+        >
+          <option value="synthetic">Synthetic Periodic Motion Video</option>
+          {uploadedVideoFrames && (
+            <option value="uploaded">Uploaded: {uploadedVideoLabel}</option>
+          )}
+        </select>
+      </div>
+
+      <MediaUploadDropzone
+        label="Upload Short Video File (MP4, WebM)"
+        accept="video/mp4,video/webm,.mp4,.webm"
+        hint="Extracts up to 72 downscaled frames for temporal brightness/motion ACF"
+        loading={vidUploadLoading}
+        error={vidUploadError}
+        notice={vidUploadNotice}
+        onFileSelected={handleVideoFileSelected}
+      />
+
+      {vidDraft.videoSource === 'synthetic' && (
+        <div className="space-y-1">
+          <div className="flex justify-between">
+            <label htmlFor="inv3-vid-cycles" className="text-slate-300">
+              Synthetic Motion Cycles in Clip
+            </label>
+            <span className="font-mono tabular-nums text-cyan-300">
+              {vidDraft.cycles} cycles ({((vidDraft.cycles * vidDraft.fps) / vidDraft.numFrames).toFixed(2)} Hz)
+            </span>
+          </div>
+          <input
+            id="inv3-vid-cycles"
+            type="range"
+            min={1}
+            max={6}
+            step={1}
+            value={vidDraft.cycles}
+            onChange={(e) => vidCtrl.updateDraft({ cycles: Number(e.target.value) })}
+            className="w-full"
+          />
+        </div>
+      )}
+
+      <div className="space-y-1">
+        <label htmlFor="inv3-vid-feat" className="block text-slate-300">
+          Condition B Temporal Feature
+        </label>
+        <select
+          id="inv3-vid-feat"
+          value={vidDraft.featureModeB}
+          onChange={(e) =>
+            vidCtrl.updateDraft({ featureModeB: e.target.value as VideoTemporalFeatureMode })
+          }
+          className="w-full bg-[#080D18] border border-slate-700 rounded px-2.5 py-1.5 text-slate-100"
+        >
+          <option value="roi_luma">ROI Mean Luminance + Camera Grain</option>
+          <option value="frame_motion">Frame-to-Frame Motion Difference</option>
+          <option value="ar1_drift">AR(1) Correlated Lighting Drift</option>
+        </select>
+      </div>
+
+      <div className="space-y-1">
+        <div className="flex justify-between">
+          <label htmlFor="inv3-vid-noise" className="text-slate-300">
+            Temporal Pixel Noise (σ)
+          </label>
+          <span className="font-mono tabular-nums text-cyan-300">{vidDraft.noiseStd} lv</span>
+        </div>
+        <input
+          id="inv3-vid-noise"
+          type="range"
+          min={0}
+          max={30}
+          step={1}
+          value={vidDraft.noiseStd}
+          onChange={(e) => vidCtrl.updateDraft({ noiseStd: Number(e.target.value) })}
+          className="w-full"
+        />
+      </div>
+
+      {vidDraft.featureModeB === 'ar1_drift' && (
+        <div className="space-y-1">
+          <div className="flex justify-between">
+            <label htmlFor="inv3-vid-ar" className="text-slate-300">
+              AR(1) Drift Correlation (a)
+            </label>
+            <span className="font-mono tabular-nums text-amber-300">
+              {vidDraft.arCoef.toFixed(2)}
+            </span>
+          </div>
+          <input
+            id="inv3-vid-ar"
+            type="range"
+            min={0.1}
+            max={0.95}
+            step={0.05}
+            value={vidDraft.arCoef}
+            onChange={(e) => vidCtrl.updateDraft({ arCoef: Number(e.target.value) })}
+            className="w-full"
+          />
+        </div>
+      )}
+
+      <div className="space-y-1">
+        <div className="flex justify-between">
+          <label htmlFor="inv3-vid-maxlag" className="text-slate-300">
+            Max Frame Lag (K)
+          </label>
+          <span className="font-mono tabular-nums text-cyan-300">
+            {vidDraft.maxLag} frames ({(vidDraft.maxLag / Math.max(1, vidDraft.fps)).toFixed(2)} s)
+          </span>
+        </div>
+        <input
+          id="inv3-vid-maxlag"
+          type="range"
+          min={10}
+          max={48}
+          step={2}
+          value={vidDraft.maxLag}
+          onChange={(e) => vidCtrl.updateDraft({ maxLag: Number(e.target.value) })}
+          className="w-full"
+        />
+      </div>
+
+      <div className="space-y-1.5">
+        <label className="block text-slate-300 font-medium">ACF Estimator Normalization</label>
+        <div className="grid grid-cols-2 gap-1.5 bg-[#080D18] p-1 rounded-md border border-slate-800">
+          {(['biased', 'unbiased'] as const).map((m) => (
+            <button
+              key={m}
+              type="button"
+              onClick={() => vidCtrl.updateDraft({ normMode: m })}
+              className={`py-1.5 rounded text-xs font-medium capitalize transition-colors ${
+                vidDraft.normMode === m
+                  ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/40'
+                  : 'text-slate-400 hover:text-slate-200'
+              }`}
+            >
+              {m}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <ExperimentControlBar
+        status={vidCtrl.status}
+        runNumber={vidCtrl.runNumber}
+        isDirty={vidCtrl.isDirty}
+        autoRun={vidCtrl.autoRun}
+        onToggleAutoRun={vidCtrl.setAutoRun}
+        onRun={() => void executeVideoAcfSimulation(vidDraft)}
+        onCancel={handleCancelOrRevertVideo}
+        onRestoreDefaults={handleRestoreVideoDefaults}
+        onExportJson={handleExportVideoAcfJson}
+        canCancel={vidCtrl.status === 'running' || vidCtrl.isDirty}
+        runLabel="Run Video ACF"
+      />
+
+      {vidWorkerError && (
+        <div
+          role="alert"
+          className="bg-rose-950/40 border border-rose-500/40 rounded px-3 py-2 text-xs text-rose-200"
+        >
+          {vidWorkerError}
+        </div>
+      )}
+    </div>
+  );
+
+  const videoApplicationPlots = (
+    <div className="space-y-4">
+      <div className="bg-[#080D18] border border-slate-800 rounded-lg p-4 space-y-3 text-xs">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h4 className="text-xs font-semibold text-slate-100">
+              Video Sequence Frame Scrubber &amp; ROI Trace Inspector
+            </h4>
+            <p className="text-[11px] text-slate-400">{videoBundle.condB.reason}</p>
+          </div>
+          <span className="font-mono tabular-nums text-cyan-300">
+            Frame #{vidPreviewFrame} / {Math.max(0, videoBundle.frames.length - 1)} ({videoBundle.condA.fps} FPS)
+          </span>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-center">
+          <div className="md:col-span-4 bg-[#070B14] border border-slate-800 rounded p-2.5 flex flex-col items-center gap-2">
+            <canvas
+              ref={vidCanvasRef}
+              aria-label={`Video analysis frame ${vidPreviewFrame}`}
+              style={{ imageRendering: 'pixelated' }}
+              className="w-full max-w-[200px] aspect-[4/3] object-contain rounded-xs"
+            />
+            <input
+              type="range"
+              aria-label="Inspect video frame index"
+              min={0}
+              max={Math.max(0, videoBundle.frames.length - 1)}
+              value={vidPreviewFrame}
+              onChange={(e) => setVidPreviewFrame(Number(e.target.value))}
+              className="w-full"
+            />
+          </div>
+          <div className="md:col-span-8">
+            <LineSeriesPlot
+              title={`Temporal Feature Trace Over Frame Index (${videoBundle.sourceLabel})`}
+              xLabel="Frame Index t"
+              yLabel="Trace Amplitude (luma / diff)"
+              height={210}
+              series={[
+                {
+                  id: 'vid-trace-a',
+                  label: videoBundle.labelA,
+                  color: '#06B6D4',
+                  points: videoBundle.condA.frameIndices.map((x, i) => ({
+                    x,
+                    y: videoBundle.condA.temporalTrace[i],
+                  })),
+                },
+                {
+                  id: 'vid-trace-b',
+                  label: videoBundle.labelB,
+                  color: '#F59E0B',
+                  points: videoBundle.condB.frameIndices.map((x, i) => ({
+                    x,
+                    y: videoBundle.condB.temporalTrace[i],
+                  })),
+                },
+              ]}
+              testId="inv3-video-trace"
+            />
+          </div>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
         <AutocorrelationStemPlot
-          title={`White Noise Reference ACF (a = 0, N = ${audioBundle.acfA.analyzedLength.toLocaleString()})`}
-          lags={audioBundle.whiteNoiseAcf.lags}
-          normalized={audioBundle.whiteNoiseAcf.normalized}
-          raw={audioBundle.whiteNoiseAcf.raw}
-          rawUnitLabel="FS^2"
-          theoreticalNormalized={audioBundle.whiteNoiseAcf.theoreticalNormalized}
-          confidenceBound95={audioBundle.whiteNoiseAcf.confidenceBound95}
-          height={210}
-          testId="inv3-audio-white-ref"
+          title={`${videoBundle.labelA} Temporal ACF`}
+          lags={videoBundle.condA.acf.lags}
+          normalized={videoBundle.condA.acf.normalized}
+          raw={videoBundle.condA.acf.raw}
+          rawUnitLabel="luma^2"
+          highlightLags={
+            videoBundle.condA.detectedPeriodFrames ? [videoBundle.condA.detectedPeriodFrames] : []
+          }
+          hideTheoryCurve
+          theoreticalNormalized={videoBundle.condA.acf.theoreticalNormalized}
+          confidenceBound95={videoBundle.condA.acf.confidenceBound95}
+          testId="inv3-video-acf-a"
         />
         <AutocorrelationStemPlot
-          title={`Correlated AR(1) Noise Reference ACF (a = ${audioExec.arCoef.toFixed(2)})`}
-          lags={audioBundle.ar1NoiseAcf.lags}
-          normalized={audioBundle.ar1NoiseAcf.normalized}
-          raw={audioBundle.ar1NoiseAcf.raw}
-          rawUnitLabel="FS^2"
-          theoreticalNormalized={audioBundle.ar1NoiseAcf.theoreticalNormalized}
-          confidenceBound95={audioBundle.ar1NoiseAcf.confidenceBound95}
-          height={210}
-          testId="inv3-audio-ar1-ref"
+          title={`${videoBundle.labelB} Temporal ACF`}
+          lags={videoBundle.condB.acf.lags}
+          normalized={videoBundle.condB.acf.normalized}
+          raw={videoBundle.condB.acf.raw}
+          rawUnitLabel="luma^2"
+          highlightLags={
+            videoBundle.condB.detectedPeriodFrames ? [videoBundle.condB.detectedPeriodFrames] : []
+          }
+          hideTheoryCurve={vidExec.featureModeB !== 'ar1_drift'}
+          theoreticalNormalized={videoBundle.condB.acf.theoreticalNormalized}
+          confidenceBound95={videoBundle.condB.acf.confidenceBound95}
+          testId="inv3-video-acf-b"
         />
       </div>
     </div>
@@ -1825,7 +2452,7 @@ export const Investigator03: React.FC<Props> = ({
             : 'text-slate-400 hover:text-slate-200'
         }`}
       >
-        1. Industrial Machine Vibration Analysis
+        1. Machine Vibration &amp; Periodic Detection
       </button>
       <button
         id="inv3-tab-audio"
@@ -1839,12 +2466,28 @@ export const Investigator03: React.FC<Props> = ({
             : 'text-slate-400 hover:text-slate-200'
         }`}
       >
-        2. Audio Autocorrelation &amp; Pitch Analysis
+        2. Audio &amp; Speech Pitch ACF
+      </button>
+      <button
+        id="inv3-tab-video"
+        type="button"
+        role="tab"
+        aria-selected={appMode === 'video'}
+        onClick={() => setAppMode('video')}
+        className={`px-3.5 py-2 rounded-md text-xs font-semibold transition-colors whitespace-nowrap focus-visible:outline-2 focus-visible:outline-cyan-400 ${
+          appMode === 'video'
+            ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/40'
+            : 'text-slate-400 hover:text-slate-200'
+        }`}
+      >
+        3. Video Temporal Patterns
       </button>
       <span className="ml-auto text-[11px] text-slate-400 px-2 hidden sm:inline">
         {appMode === 'vibration'
           ? 'Rotating shaft periodicity & correlated vibration diagnostics'
-          : 'Audio playback, symmetric/raw ACF, white vs AR(1) & pitch period estimation'}
+          : appMode === 'audio'
+            ? 'Audio & speech formant pitch, white vs AR(1) & symmetric ACF'
+            : 'Frame-to-frame luminance/motion periodicity vs random/AR(1) video noise'}
       </span>
     </div>
   );
@@ -1858,13 +2501,21 @@ export const Investigator03: React.FC<Props> = ({
             onRevert={vibCtrl.cancelOrRevert}
           />
         )
-      : audioCtrl.isDirty && (
-          <PendingResultsBanner
-            runNumber={audioCtrl.runNumber}
-            onRun={() => void executeAudioAcfSimulation(audioDraft)}
-            onRevert={handleCancelOrRevertAudio}
-          />
-        );
+      : appMode === 'audio'
+        ? audioCtrl.isDirty && (
+            <PendingResultsBanner
+              runNumber={audioCtrl.runNumber}
+              onRun={() => void executeAudioAcfSimulation(audioDraft)}
+              onRevert={handleCancelOrRevertAudio}
+            />
+          )
+        : vidCtrl.isDirty && (
+            <PendingResultsBanner
+              runNumber={vidCtrl.runNumber}
+              onRun={() => void executeVideoAcfSimulation(vidDraft)}
+              onRevert={handleCancelOrRevertVideo}
+            />
+          );
 
   const stage7Alerts = useMemo(
     () =>
@@ -1882,8 +2533,13 @@ export const Investigator03: React.FC<Props> = ({
         audioPitchReliableB: audioBundle.acfB.pitch.reliable,
         audioSnrBDb: audioBundle.condB.snrDb,
         audioSourceMode: audioExec.audioSourceMode,
+        videoFeatureMode: vidExec.featureModeB,
+        videoPeriodicReliable: videoBundle.condB.periodicReliable,
+        videoNumFrames: videoBundle.condB.numFrames,
+        videoMaxLag: vidExec.maxLag,
+        videoNoiseStd: vidExec.noiseStd,
       }),
-    [appMode, thExec, vibExec, audioExec, audioBundle],
+    [appMode, thExec, vibExec, audioExec, audioBundle, vidExec, videoBundle],
   );
 
   const handleApplyAdjustment = useCallback(
@@ -1896,13 +2552,17 @@ export const Investigator03: React.FC<Props> = ({
       if (appMode === 'vibration') {
         pendingVibRunRef.current = true;
         vibCtrl.updateDraft(adj.patch as Partial<Inv3VibParams>);
-      } else {
+      } else if (appMode === 'audio') {
         const next = { ...audioDraft, ...(adj.patch as Partial<Inv3AudioParams>) };
         audioCtrl.updateDraft(adj.patch as Partial<Inv3AudioParams>);
         void executeAudioAcfSimulation(next);
+      } else {
+        const next = { ...vidDraft, ...(adj.patch as Partial<Inv3VideoParams>) };
+        vidCtrl.updateDraft(adj.patch as Partial<Inv3VideoParams>);
+        void executeVideoAcfSimulation(next);
       }
     },
-    [appMode, thCtrl, vibCtrl, audioDraft, audioCtrl, executeAudioAcfSimulation],
+    [appMode, thCtrl, vibCtrl, audioDraft, audioCtrl, executeAudioAcfSimulation, vidDraft, vidCtrl, executeVideoAcfSimulation],
   );
 
   const handleApplyChallengePatch = useCallback(
@@ -1915,13 +2575,17 @@ export const Investigator03: React.FC<Props> = ({
       if (appMode === 'vibration') {
         pendingVibRunRef.current = true;
         vibCtrl.updateDraft(patch as Partial<Inv3VibParams>);
-      } else {
+      } else if (appMode === 'audio') {
         const next = { ...audioDraft, ...(patch as Partial<Inv3AudioParams>) };
         audioCtrl.updateDraft(patch as Partial<Inv3AudioParams>);
         void executeAudioAcfSimulation(next);
+      } else {
+        const next = { ...vidDraft, ...(patch as Partial<Inv3VideoParams>) };
+        vidCtrl.updateDraft(patch as Partial<Inv3VideoParams>);
+        void executeVideoAcfSimulation(next);
       }
     },
-    [appMode, thCtrl, vibCtrl, audioDraft, audioCtrl, executeAudioAcfSimulation],
+    [appMode, thCtrl, vibCtrl, audioDraft, audioCtrl, executeAudioAcfSimulation, vidDraft, vidCtrl, executeVideoAcfSimulation],
   );
 
   const liveEquationBindings: LiveEquationBinding[] = useMemo(() => {
@@ -1936,19 +2600,25 @@ export const Investigator03: React.FC<Props> = ({
         liveSummary:
           appMode === 'vibration'
             ? `Vibration (${thExec.normMode}): Cond A ρ[1] = ${vibData.condA.acf.lag1Correlation.toFixed(3)}, Cond B ρ[1] = ${vibData.condB.acf.lag1Correlation.toFixed(3)} (noise band ±${vibData.condA.acf.confidenceBound95.toFixed(4)}).`
-            : `Audio (${audioExec.normMode}): Cond A ρ[1] = ${audioBundle.acfA.acf.lag1Correlation.toFixed(3)}, Cond B ρ[1] = ${audioBundle.acfB.acf.lag1Correlation.toFixed(3)}.`,
+            : appMode === 'audio'
+              ? `Audio (${audioExec.normMode}): Cond A ρ[1] = ${audioBundle.acfA.acf.lag1Correlation.toFixed(3)}, Cond B ρ[1] = ${audioBundle.acfB.acf.lag1Correlation.toFixed(3)}.`
+              : `Video (${vidExec.normMode}): Cond A ρ[1] = ${videoBundle.condA.acf.lag1Correlation.toFixed(3)}, Cond B ρ[1] = ${videoBundle.condB.acf.lag1Correlation.toFixed(3)} (band ±${videoBundle.condA.acf.confidenceBound95.toFixed(3)}).`,
       },
       {
         equationId: 'pitch-lag-map',
         liveSummary:
           appMode === 'vibration'
             ? `At ${vibExec.rpm} RPM (${(vibExec.rpm / 60).toFixed(1)} Hz), one rotation takes ${vibData.condB.expectedPeriodSamples.toFixed(1)} samples.`
-            : audioBundle.acfB.pitch.reliable
-              ? `Cond B pitch peak at lag k_p = ${audioBundle.acfB.pitch.fundamentalLag} → period ${audioBundle.acfB.pitch.fundamentalPeriodMs!.toFixed(2)} ms (${audioBundle.acfB.pitch.estimatedFreqHz!.toFixed(1)} Hz).`
-              : `Cond B pitch was hidden or non-repeating (SNR = ${formatSnrDb(audioBundle.condB.snrDb)} dB).`,
+            : appMode === 'audio'
+              ? audioBundle.acfB.pitch.reliable
+                ? `Cond B pitch peak at lag k_p = ${audioBundle.acfB.pitch.fundamentalLag} → period ${audioBundle.acfB.pitch.fundamentalPeriodMs!.toFixed(2)} ms (${audioBundle.acfB.pitch.estimatedFreqHz!.toFixed(1)} Hz).`
+                : `Cond B pitch was hidden or non-repeating (SNR = ${formatSnrDb(audioBundle.condB.snrDb)} dB).`
+              : videoBundle.condB.detectedPeriodFrames !== null
+                ? `Video cycle lag k_p = ${videoBundle.condB.detectedPeriodFrames} frames → ${videoBundle.condB.detectedPeriodSec!.toFixed(2)} s (${videoBundle.condB.detectedFreqHz!.toFixed(2)} Hz @ ${videoBundle.condB.fps} FPS).`
+                : `Cond B video trace showed no periodic rebound (${vidExec.featureModeB}).`,
       },
     ];
-  }, [thExec, theoretical, appMode, vibData, vibExec, audioExec, audioBundle]);
+  }, [thExec, theoretical, appMode, vibData, vibExec, audioExec, audioBundle, vidExec, videoBundle]);
 
   const comparativeDecision: ComparativeDecision = useMemo(() => {
     if (appMode === 'vibration') {
@@ -1963,14 +2633,23 @@ export const Investigator03: React.FC<Props> = ({
         sensitivityToChange: 'Stronger background noise shrinks the repeating peaks; unbiased 1/(N-k) mode gets noisy at very large lags.',
       };
     }
+    if (appMode === 'audio') {
+      return {
+        objective: 'Find musical and speech pitch clearly and separate hiss from smooth AR(1) rumble',
+        winnerLabel: `${audioBundle.labelA} kept clearer pitch (${audioBundle.acfA.pitch.reliable ? `${audioBundle.acfA.pitch.estimatedFreqHz!.toFixed(1)} Hz, ρ = ${audioBundle.acfA.pitch.peakNormalizedAcf!.toFixed(3)}` : 'none'}) than ${audioBundle.labelB} (${audioBundle.acfB.pitch.reliable ? `${audioBundle.acfB.pitch.estimatedFreqHz!.toFixed(1)} Hz, ρ = ${audioBundle.acfB.pitch.peakNormalizedAcf!.toFixed(3)}` : 'hidden'}).`,
+        supportingMetrics: `Cond A ρ[1] = ${audioBundle.acfA.acf.lag1Correlation.toFixed(3)} | Cond B ρ[1] = ${audioBundle.acfB.acf.lag1Correlation.toFixed(3)} | White ref = ${audioBundle.whiteNoiseAcf.lag1Correlation.toFixed(3)} vs AR(1) ref = ${audioBundle.ar1NoiseAcf.lag1Correlation.toFixed(3)}`,
+        limitations: 'Global autocorrelation assumes a single steady pitch and smears sliding chirps.',
+        sensitivityToChange: 'Positive AR(1) noise builds a tall hump at small lags (1–5), while broadband hiss lowers repeating peaks everywhere.',
+      };
+    }
     return {
-      objective: 'Find musical pitch clearly and separate hiss from smooth AR(1) rumble',
-      winnerLabel: `${audioBundle.labelA} kept clearer pitch (${audioBundle.acfA.pitch.reliable ? `${audioBundle.acfA.pitch.estimatedFreqHz!.toFixed(1)} Hz, ρ = ${audioBundle.acfA.pitch.peakNormalizedAcf!.toFixed(3)}` : 'none'}) than ${audioBundle.labelB} (${audioBundle.acfB.pitch.reliable ? `${audioBundle.acfB.pitch.estimatedFreqHz!.toFixed(1)} Hz, ρ = ${audioBundle.acfB.pitch.peakNormalizedAcf!.toFixed(3)}` : 'hidden'}).`,
-      supportingMetrics: `Cond A ρ[1] = ${audioBundle.acfA.acf.lag1Correlation.toFixed(3)} | Cond B ρ[1] = ${audioBundle.acfB.acf.lag1Correlation.toFixed(3)} | White ref = ${audioBundle.whiteNoiseAcf.lag1Correlation.toFixed(3)} vs AR(1) ref = ${audioBundle.ar1NoiseAcf.lag1Correlation.toFixed(3)}`,
-      limitations: 'Global autocorrelation assumes a single steady pitch and smears sliding chirps.',
-      sensitivityToChange: 'Positive AR(1) noise builds a tall hump at small lags (1–5), while broadband hiss lowers repeating peaks everywhere.',
+      objective: 'Detect periodic temporal motion across video frames and tell cyclic motion apart from random or AR(1) flicker',
+      winnerLabel: `${videoBundle.labelA} isolated repeating motion at ${videoBundle.condA.detectedPeriodFrames ? `${videoBundle.condA.detectedPeriodFrames} frames (${videoBundle.condA.detectedFreqHz!.toFixed(2)} Hz)` : 'no peak'}, whereas ${videoBundle.labelB} ${videoBundle.condB.periodicReliable ? `also confirmed ${videoBundle.condB.detectedPeriodFrames} frames (${videoBundle.condB.detectedFreqHz!.toFixed(2)} Hz)` : 'decayed without periodic peaks'}.`,
+      supportingMetrics: `Cond A ρ[1] = ${videoBundle.condA.acf.lag1Correlation.toFixed(3)} | Cond B ρ[1] = ${videoBundle.condB.acf.lag1Correlation.toFixed(3)} | White-noise bound ±${videoBundle.condA.acf.confidenceBound95.toFixed(3)}`,
+      limitations: 'Video frame rate (fps) caps detectable frequencies strictly below fps / 2 Hz.',
+      sensitivityToChange: 'High frame-to-frame camera noise shrinks normalized cycle peaks; AR(1) drift decays monotonically without rebounding.',
     };
-  }, [appMode, vibExec, vibData, audioBundle]);
+  }, [appMode, vibExec, vibData, audioBundle, videoBundle]);
 
   const resultsEvidence: ResultsEvidenceData = useMemo(() => {
     if (appMode === 'vibration') {
@@ -2023,6 +2702,42 @@ export const Investigator03: React.FC<Props> = ({
       };
     }
 
+    if (appMode === 'video') {
+      return {
+        items: [
+          {
+            metric: 'Detected Video Cycle Period & Frequency',
+            measuredValue: `Cond A: ${videoBundle.condA.detectedPeriodFrames ?? '—'} fr (${videoBundle.condA.detectedFreqHz ? `${videoBundle.condA.detectedFreqHz.toFixed(2)} Hz` : '—'}) · Cond B: ${videoBundle.condB.detectedPeriodFrames ?? '—'} fr (${videoBundle.condB.detectedFreqHz ? `${videoBundle.condB.detectedFreqHz.toFixed(2)} Hz` : 'Masked/Drift'})`,
+            whatItMeasures:
+              'Repetition period in frames and cycles/sec via [[math:f_{\\text{video}} = \\text{fps} / k_p]].',
+            whatChangedAndWhy: videoBundle.condB.reason,
+            engineeringMeaning:
+              'Turns raw frame sequences into calibrated temporal frequencies without optical tachometers.',
+          },
+          {
+            metric: 'Temporal Trace Memory ρ[1]',
+            measuredValue: `Cond A: ${videoBundle.condA.acf.lag1Correlation.toFixed(4)} · Cond B: ${videoBundle.condB.acf.lag1Correlation.toFixed(4)}`,
+            whatItMeasures:
+              'Frame-to-frame temporal similarity distinguishing smooth AR(1) flicker from independent pixel noise.',
+            whatChangedAndWhy:
+              vidExec.featureModeB === 'ar1_drift'
+                ? `AR(1) lighting drift holds high ρ[1] = ${videoBundle.condB.acf.lag1Correlation.toFixed(3)} and decays smoothly without rebounding.`
+                : `Periodic scene motion sustains oscillatory positive/negative ACF crests across integer multiples of k_p.`,
+            engineeringMeaning:
+              'Distinguishes true repeating motion from slow ambient lighting drift.',
+          },
+        ],
+        canConclude: [
+          `At ${videoBundle.condA.fps} FPS over ${videoBundle.condA.numFrames} frames, Cond A detected repeating motion every ${videoBundle.condA.detectedPeriodFrames ?? '—'} frames.`,
+          'Cyclic ROI luminance and frame motion produce multi-cycle ACF rebounds above the ±1.96/√T confidence band, whereas AR(1) drift decays monotonically.',
+        ],
+        cannotConclude: [
+          'Cannot resolve motion repeating faster than the camera Nyquist limit (fps / 2 Hz).',
+          'Cannot locate moving objects outside the chosen ROI brightness region unless frame-motion mode is selected.',
+        ],
+      };
+    }
+
     return {
       items: [
         {
@@ -2035,7 +2750,7 @@ export const Investigator03: React.FC<Props> = ({
               ? `Clean/moderate SNR allowed repeating waveform crests to stand above noise at lag k_p = ${audioBundle.acfB.pitch.fundamentalLag}.`
               : 'Heavy noise, broadband burst, or a fast frequency chirp pushed normalized peaks below the reliable pitch threshold.',
           engineeringMeaning:
-            'Lag correlation finds pitch accurately on steady voiced or musical tones without needing complex phase unwrapping.',
+            'Lag correlation finds pitch accurately on steady voiced speech or musical tones without needing complex phase unwrapping.',
         },
         {
           metric: 'Lag-1 Similarity ρ[1] (White vs AR(1))',
@@ -2069,7 +2784,7 @@ export const Investigator03: React.FC<Props> = ({
         'Cannot isolate individual upper harmonics as cleanly as Welch PSD / FFT (use Investigation 04 when separate overtones matter).',
       ],
     };
-  }, [appMode, vibExec, vibData, audioBundle]);
+  }, [appMode, vibExec, vibData, audioBundle, videoBundle, vidExec]);
 
   const finalAnswer: FinalInvestigationAnswerData = useMemo(() => {
     if (appMode === 'vibration') {
@@ -2093,9 +2808,29 @@ export const Investigator03: React.FC<Props> = ({
       };
     }
 
+    if (appMode === 'video') {
+      return {
+        question:
+          'How does temporal autocorrelation reveal repeating patterns across video frames despite pixel noise and lighting drift?',
+        whatWeDid: `We extracted 1D frame-by-frame ROI luminance and inter-frame motion signals from "${videoBundle.sourceLabel}" (${videoBundle.condA.numFrames} frames @ ${videoBundle.condA.fps} FPS) and compared ${videoBundle.labelA} vs ${videoBundle.labelB}.`,
+        whatWeObserved: `${videoBundle.labelA} found cycle period ${videoBundle.condA.detectedPeriodFrames ?? '—'} frames (${videoBundle.condA.detectedFreqHz ? `${videoBundle.condA.detectedFreqHz.toFixed(2)} Hz` : '—'}), while ${videoBundle.labelB} measured ρ[1] = ${videoBundle.condB.acf.lag1Correlation.toFixed(3)} (${videoBundle.condB.periodicReliable ? `cycle ${videoBundle.condB.detectedPeriodFrames} frames` : 'no periodic cycle'}).`,
+        whyItHappened:
+          'Repeating visual motion lines up every k_p frames, generating multi-cycle peaks above ±1.96/√T, while camera noise drops immediately and AR(1) flicker decays monotonically.',
+        whatResultsMean:
+          'Standard autocorrelation applies seamlessly across time-series features from video sequences to detect visual frequencies below fps/2.',
+        recommendation:
+          'Center an ROI on the cyclic target, use biased normalization with max lag spanning ≥2 cycles, and verify frequencies stay under Nyquist (fps/2).',
+        limitations:
+          'Subsampled frames up to 72 frames cannot resolve fast cyclic motion above fps/2 Hz without aliasing.',
+        finalConclusion: `Temporal video autocorrelation isolates repeating motion at ${videoBundle.condA.detectedFreqHz ? `${videoBundle.condA.detectedFreqHz.toFixed(2)} Hz` : 'scene cadence'} and distinguishes true visual cycles from random or AR(1) illumination drift.`,
+        supportingFormulaLatex: String.raw`T_{\text{cycle}} = \frac{k_p}{\text{fps}}, \qquad f_{\text{video}} = \frac{\text{fps}}{k_p}`,
+        supportingFormulaCaption: 'Frame cycle lag maps directly to real physical frequency via camera frame rate.',
+      };
+    }
+
     return {
       question:
-        'How does time-lag autocorrelation detect steady audio pitch and tell white hiss apart from correlated rumble?',
+        'How does time-lag autocorrelation detect steady audio/speech pitch and tell white hiss apart from correlated rumble?',
       whatWeDid: `We analyzed "${audioBundle.sourceLabel}" (${audioBundle.acfA.analyzedLength.toLocaleString()} samples @ ${audioBundle.acfA.sampleRate} Hz) under ${audioBundle.labelA} vs ${audioBundle.labelB}, alongside isolated white vs AR(1) noise benchmarks.`,
       whatWeObserved: `${audioBundle.labelA} measured ρ[1] = ${audioBundle.acfA.acf.lag1Correlation.toFixed(3)} (${audioBundle.acfA.pitch.reliable ? `pitch ${audioBundle.acfA.pitch.estimatedFreqHz!.toFixed(1)} Hz` : 'no clear pitch'}) vs ${audioBundle.labelB} ρ[1] = ${audioBundle.acfB.acf.lag1Correlation.toFixed(3)} (${audioBundle.acfB.pitch.reliable ? `pitch ${audioBundle.acfB.pitch.estimatedFreqHz!.toFixed(1)} Hz` : 'masked/non-stationary'}).`,
       whyItHappened:
@@ -2110,7 +2845,14 @@ export const Investigator03: React.FC<Props> = ({
       supportingFormulaLatex: String.raw`f_0 = \frac{f_s}{k_p}, \qquad \rho_{\text{AR(1)}}[k] = a^{|k|}`,
       supportingFormulaCaption: 'Lag peak k_p converts directly to pitch frequency; early lag decay measures noise memory.',
     };
-  }, [appMode, vibExec, vibData, audioBundle]);
+  }, [appMode, vibExec, vibData, audioBundle, videoBundle]);
+
+  const vidFeatureLabel =
+    vidExec.featureModeB === 'roi_luma'
+      ? 'ROI Brightness'
+      : vidExec.featureModeB === 'frame_motion'
+        ? 'Frame Motion'
+        : 'AR(1) Drift';
 
   return (
     <InvestigatorLayout
@@ -2129,13 +2871,17 @@ export const Investigator03: React.FC<Props> = ({
       applicationTitleOverride={
         appMode === 'vibration'
           ? spec.applicationTitle
-          : 'Audio Autocorrelation & Pitch Analysis Laboratory'
+          : appMode === 'audio'
+            ? 'Audio & Speech Autocorrelation Pitch Laboratory'
+            : 'Temporal Patterns in Video Sequences Laboratory'
       }
       applicationHeaderSlot={switcherHeader}
       disclaimer={
         appMode === 'vibration'
           ? 'Autocorrelation reveals repeating motion and lag memory, but cannot identify an exact broken bearing or part on its own without frequency plots and physical inspection.'
-          : 'Autocorrelation compares a clip against delayed copies of itself. Pitch numbers are hidden if the sound is too noisy or changes pitch rapidly (like a chirp).'
+          : appMode === 'audio'
+            ? 'Autocorrelation compares a clip against delayed copies of itself. Pitch numbers are hidden if the sound is too noisy or changes pitch rapidly (like a chirp).'
+            : 'Temporal video autocorrelation resolves cyclic brightness or motion slower than half the frame rate (fps / 2 Hz).'
       }
       theoreticalControls={theoreticalControls}
       theoreticalBanner={
@@ -2149,7 +2895,11 @@ export const Investigator03: React.FC<Props> = ({
       }
       theoreticalPlots={theoreticalPlots}
       applicationControls={
-        appMode === 'vibration' ? vibApplicationControls : audioApplicationControls
+        appMode === 'vibration'
+          ? vibApplicationControls
+          : appMode === 'audio'
+            ? audioApplicationControls
+            : videoApplicationControls
       }
       applicationBanner={activeApplicationBanner || undefined}
       applicationWorkbench={
@@ -2164,9 +2914,19 @@ export const Investigator03: React.FC<Props> = ({
           bgNoiseStd={vibExec.bgNoiseStd}
           vibCorrA={vibExec.vibCorrA}
           expectedPeriodSamples={vibData.condB.expectedPeriodSamples}
-          fs={appMode === 'vibration' ? 600 : audioBundle.acfA.sampleRate}
+          fs={
+            appMode === 'vibration'
+              ? 600
+              : appMode === 'audio'
+                ? audioBundle.acfA.sampleRate
+                : videoBundle.condA.fps
+          }
           acfComparison={
-            appMode === 'vibration' ? vibData.acfComparison : audioAcfComparison
+            appMode === 'vibration'
+              ? vibData.acfComparison
+              : appMode === 'audio'
+                ? audioAcfComparison
+                : videoBundle.acfComparison
           }
           audioSourceLabel={audioBundle.sourceLabel}
           audioReliableA={audioBundle.acfA.pitch.reliable}
@@ -2175,16 +2935,45 @@ export const Investigator03: React.FC<Props> = ({
           audioReliableB={audioBundle.acfB.pitch.reliable}
           audioFreqB={audioBundle.acfB.pitch.estimatedFreqHz}
           audioLagB={audioBundle.acfB.pitch.fundamentalLag}
+          videoSourceLabel={videoBundle.sourceLabel}
+          videoFps={videoBundle.condA.fps}
+          videoFeatureBLabel={vidFeatureLabel}
+          videoReliableA={videoBundle.condA.periodicReliable}
+          videoPeriodFramesA={videoBundle.condA.detectedPeriodFrames}
+          videoFreqA={videoBundle.condA.detectedFreqHz}
+          videoReliableB={videoBundle.condB.periodicReliable}
+          videoPeriodFramesB={videoBundle.condB.detectedPeriodFrames}
+          videoFreqB={videoBundle.condB.detectedFreqHz}
           onApplyChallengePatch={handleApplyChallengePatch}
         />
       }
-      applicationPlots={appMode === 'vibration' ? vibApplicationPlots : audioApplicationPlots}
-      numericalRows={appMode === 'vibration' ? vibNumericalRows : audioNumericalRows}
+      applicationPlots={
+        appMode === 'vibration'
+          ? vibApplicationPlots
+          : appMode === 'audio'
+            ? audioApplicationPlots
+            : videoApplicationPlots
+      }
+      numericalRows={
+        appMode === 'vibration'
+          ? vibNumericalRows
+          : appMode === 'audio'
+            ? audioNumericalRows
+            : videoNumericalRows
+      }
       conditionALabel={
-        appMode === 'vibration' ? `Scenario A (${vibExec.vibModeA})` : audioBundle.labelA
+        appMode === 'vibration'
+          ? `Scenario A (${vibExec.vibModeA})`
+          : appMode === 'audio'
+            ? audioBundle.labelA
+            : videoBundle.labelA
       }
       conditionBLabel={
-        appMode === 'vibration' ? `Scenario B (${vibExec.vibModeB})` : audioBundle.labelB
+        appMode === 'vibration'
+          ? `Scenario B (${vibExec.vibModeB})`
+          : appMode === 'audio'
+            ? audioBundle.labelB
+            : videoBundle.labelB
       }
       comparisonAnalysis={
         appMode === 'vibration'
@@ -2203,24 +2992,40 @@ export const Investigator03: React.FC<Props> = ({
                   ? 'Check the repeat frequency against shaft speed in a spectrum (Investigator 04) and inspect rotor balance physically before replacing parts.'
                   : 'Keep using biased (1/N) ACF when checking long lag tails so random edge ripples do not look like false repeats.',
             }
-          : {
-              whatChanged: `${audioBundle.labelA} (lag-1 similarity = ${audioBundle.acfA.acf.lag1Correlation.toFixed(3)}) vs ${audioBundle.labelB} (lag-1 similarity = ${audioBundle.acfB.acf.lag1Correlation.toFixed(3)}) on "${audioBundle.sourceLabel}".`,
-              whyItChanged:
-                'White noise boosts zero-lag power without repeating at later lags, shrinking normalized peaks. Smooth AR(1) noise adds short-lag correlation ([[math:a^{|k|}]]) near lag 0.',
-              mathProperty:
-                'Normalized autocorrelation [[math:\\rho[k] = R[k] / R[0]]] stays between −1 and +1, and peak lag [[math:k_p]] converts straight to pitch using [[math:f_0 = f_s / k_p]].',
-              engineeringConclusion:
-                'Time-lag autocorrelation reveals musical pitch in noisy audio and immediately tells smooth colored noise apart from flat white hiss.',
-              whatToInvestigateNext:
-                'Switch the Audio Source to "Chirp" vs "Harmonic" to see why non-repeating frequency sweeps blur out a single global pitch peak.',
-              whatEngineerShouldDo:
-                'Use Biased (1/N) normalization for reliable pitch detection and keep max lag under roughly 25% of your clip length.',
-            }
+          : appMode === 'audio'
+            ? {
+                whatChanged: `${audioBundle.labelA} (lag-1 similarity = ${audioBundle.acfA.acf.lag1Correlation.toFixed(3)}) vs ${audioBundle.labelB} (lag-1 similarity = ${audioBundle.acfB.acf.lag1Correlation.toFixed(3)}) on "${audioBundle.sourceLabel}".`,
+                whyItChanged:
+                  'White noise boosts zero-lag power without repeating at later lags, shrinking normalized peaks. Smooth AR(1) noise adds short-lag correlation ([[math:a^{|k|}]]) near lag 0.',
+                mathProperty:
+                  'Normalized autocorrelation [[math:\\rho[k] = R[k] / R[0]]] stays between −1 and +1, and peak lag [[math:k_p]] converts straight to pitch using [[math:f_0 = f_s / k_p]].',
+                engineeringConclusion:
+                  'Time-lag autocorrelation reveals musical and speech pitch in noisy audio and immediately tells smooth colored noise apart from flat white hiss.',
+                whatToInvestigateNext:
+                  'Switch the Audio Source to "Speech-like Formant" vs "Chirp" to see steady voiced pitch vs sweeping frequency blur.',
+                whatEngineerShouldDo:
+                  'Use Biased (1/N) normalization for reliable pitch detection and keep max lag under roughly 25% of your clip length.',
+              }
+            : {
+                whatChanged: `${videoBundle.labelA} vs ${videoBundle.labelB} across ${videoBundle.condA.numFrames} frames of "${videoBundle.sourceLabel}".`,
+                whyItChanged:
+                  'Periodic ROI brightness and frame motion repeat at lag k_p frames, whereas frame-to-frame noise shrinks normalized stems and AR(1) flicker decays exponentially without rebounding.',
+                mathProperty:
+                  'Frame-rate conversion maps lag k_p to temporal frequency via [[math:f_{\\text{video}} = \\text{fps} / k_p]].',
+                engineeringConclusion:
+                  'Temporal autocorrelation tracks periodic visual behavior in video clips while cleanly separating real motion cycles from camera grain and drift.',
+                whatToInvestigateNext:
+                  'Switch Condition B Feature to "AR(1) Correlated Lighting Drift" or raise Temporal Pixel Noise above 18 to test failure thresholds.',
+                whatEngineerShouldDo:
+                  'Use an ROI tightly covering the oscillating region and keep max frame lag wide enough to cover 2 full cycles.',
+              }
       }
       interpretationText={
         appMode === 'vibration'
           ? `In the Theory test (a = ${thExec.corrA.toFixed(2)}), lag-1 similarity measured ${theoretical.corrAcf.lag1Correlation.toFixed(4)} vs white noise ${theoretical.whiteAcf.lag1Correlation.toFixed(4)}. In the Machine rig at ${vibExec.rpm} RPM, repeating peaks align near every ${vibData.condB.expectedPeriodSamples.toFixed(1)} samples.`
-          : `${sourcePeriodInfo.summary} Cond A: ${audioBundle.acfA.pitch.reliable ? `pitch = ${audioBundle.acfA.pitch.estimatedFreqHz!.toFixed(1)} Hz (lag ${audioBundle.acfA.pitch.fundamentalLag})` : 'no clear pitch'}. Cond B (SNR ${formatSnrDb(audioBundle.condB.snrDb)} dB): ${audioBundle.acfB.pitch.reliable ? `pitch = ${audioBundle.acfB.pitch.estimatedFreqHz!.toFixed(1)} Hz` : 'masked by noise or sweep'}.`
+          : appMode === 'audio'
+            ? `${sourcePeriodInfo.summary} Cond A: ${audioBundle.acfA.pitch.reliable ? `pitch = ${audioBundle.acfA.pitch.estimatedFreqHz!.toFixed(1)} Hz (lag ${audioBundle.acfA.pitch.fundamentalLag})` : 'no clear pitch'}. Cond B (SNR ${formatSnrDb(audioBundle.condB.snrDb)} dB): ${audioBundle.acfB.pitch.reliable ? `pitch = ${audioBundle.acfB.pitch.estimatedFreqHz!.toFixed(1)} Hz` : 'masked by noise or sweep'}.`
+            : `Across ${videoBundle.condA.numFrames} frames @ ${videoBundle.condA.fps} FPS: ${videoBundle.condA.reason} Condition B: ${videoBundle.condB.reason}`
       }
       directAnswerText={`The memory number "a" controls how long a random signal remembers its past: [[math:\\rho[k] = a^{|k|}]]. At a = ${thExec.corrA.toFixed(2)}, neighboring samples stay strongly linked (lag-1 = ${theoretical.corrAcf.lag1Correlation.toFixed(3)}), positive "a" makes slow smooth waves, negative "a" flips up and down rapidly, and a = 0 makes memoryless white noise that stays inside [[math:\\pm 1.96/\\sqrt{N}]].`}
     />

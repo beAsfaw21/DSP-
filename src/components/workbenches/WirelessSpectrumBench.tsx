@@ -9,7 +9,7 @@ import {
 } from './EngineeringChallengeCard';
 
 interface WirelessSpectrumBenchProps {
-  mode: 'wireless' | 'audio';
+  mode: 'wireless' | 'audio' | 'sensor';
   fs: number;
   nperseg: number;
   overlapRatio: number;
@@ -63,20 +63,40 @@ export const WirelessSpectrumBench: React.FC<WirelessSpectrumBenchProps> = ({
     {
       id: 'source',
       num: '01',
-      title: mode === 'wireless' ? 'Target Signal' : 'Clean Audio',
-      detail: mode === 'wireless' ? (desiredPower > 0 ? `${desiredPower.toFixed(3)} V²` : 'Off') : `${fs} Hz mono`,
+      title: mode === 'wireless' ? 'Target Signal' : mode === 'sensor' ? 'Physical Sensor' : 'Clean Audio',
+      detail:
+        mode === 'wireless'
+          ? desiredPower > 0
+            ? `${desiredPower.toFixed(3)} V²`
+            : 'Off'
+          : mode === 'sensor'
+            ? `${desiredPower.toFixed(3)} V²`
+            : `${fs} Hz mono`,
     },
     {
       id: 'noise',
       num: '02',
-      title: 'Background Noise',
-      detail: mode === 'wireless' ? `${noisePower.toFixed(3)} V²` : `Center ${centroidB.toFixed(0)} Hz`,
+      title: mode === 'sensor' ? 'Sensor Noise' : 'Background Noise',
+      detail:
+        mode === 'wireless' || mode === 'sensor'
+          ? `${noisePower.toFixed(3)} V²`
+          : `Center ${centroidB.toFixed(0)} Hz`,
     },
     {
       id: 'jammer',
       num: '03',
-      title: mode === 'wireless' ? 'Interfering Tone' : 'Buzz / Whistle Tone',
-      detail: mode === 'wireless' ? `${interferencePower.toFixed(3)} V²` : `Peak ${peakFreqHz.toFixed(0)} Hz`,
+      title:
+        mode === 'wireless'
+          ? 'Interfering Tone'
+          : mode === 'sensor'
+            ? 'Unwanted Hum / Tone'
+            : 'Buzz / Whistle Tone',
+      detail:
+        mode === 'wireless' || mode === 'sensor'
+          ? interferencePower > 1e-6
+            ? `${interferencePower.toFixed(3)} V²`
+            : 'Off'
+          : `Peak ${peakFreqHz.toFixed(0)} Hz`,
     },
     {
       id: 'window',
@@ -93,7 +113,7 @@ export const WirelessSpectrumBench: React.FC<WirelessSpectrumBenchProps> = ({
   ];
 
   const liveMetrics: ChallengeMetricSnapshot[] =
-    mode === 'wireless'
+    mode === 'wireless' || mode === 'sensor'
       ? [
           {
             label: 'Sidelobe Leakage Floor',
@@ -149,22 +169,39 @@ export const WirelessSpectrumBench: React.FC<WirelessSpectrumBenchProps> = ({
               'Making each block longer cuts Δf in half so close tones separate cleanly, while Hann keeps leakage low.',
           },
         ]
-      : [
-          {
-            id: 'audio-hann',
-            label: '1. Switch Cond B to Hann Window',
-            onApply: () => onApplyChallengePatch?.({ windowB: 'hann' }),
-            explanation:
-              'Hann tapering stops off-bin tone power from spilling into neighboring frequencies across the audio spectrum.',
-          },
-          {
-            id: 'audio-n512',
-            label: '2. Sharpen Bins (N_seg = 512) + Hann',
-            onApply: () => onApplyChallengePatch?.({ windowB: 'hann', npersegB: 512, fftSizeB: 512 }),
-            explanation:
-              'Doubling block length halves frequency bin spacing Δf so nearby harmonics and whistle tones stay cleanly separated.',
-          },
-        ];
+      : mode === 'sensor'
+        ? [
+            {
+              id: 'sensor-hann',
+              label: '1. Switch Sensor Window to Hann',
+              onApply: () => onApplyChallengePatch?.({ windowType: 'hann' }),
+              explanation:
+                'Hann tapering cuts 60 Hz hum leakage skirts below -31 dB so nearby physical sensor peaks stand out clearly.',
+            },
+            {
+              id: 'sensor-n256',
+              label: '2. Sharpen Resolution (N_seg = 256) + Hann',
+              onApply: () => onApplyChallengePatch?.({ windowType: 'hann', nperseg: 256 }),
+              explanation:
+                'Doubling chunk size halves Δf to separate 47.5 Hz sensor vibration and 60 Hz mains hum cleanly while keeping K = 15 averaged blocks.',
+            },
+          ]
+        : [
+            {
+              id: 'audio-hann',
+              label: '1. Switch Cond B to Hann Window',
+              onApply: () => onApplyChallengePatch?.({ windowB: 'hann' }),
+              explanation:
+                'Hann tapering stops off-bin tone power from spilling into neighboring frequencies across the audio spectrum.',
+            },
+            {
+              id: 'audio-n512',
+              label: '2. Sharpen Bins (N_seg = 512) + Hann',
+              onApply: () => onApplyChallengePatch?.({ windowB: 'hann', npersegB: 512, fftSizeB: 512 }),
+              explanation:
+                'Doubling block length halves frequency bin spacing Δf so nearby harmonics and whistle tones stay cleanly separated.',
+            },
+          ];
 
   return (
     <section
@@ -179,7 +216,9 @@ export const WirelessSpectrumBench: React.FC<WirelessSpectrumBenchProps> = ({
             E1. Interactive System Diagram:{' '}
             {mode === 'wireless'
               ? 'How Welch PSD Separates Signals, Noise & Interference'
-              : 'How Windowing & Averaging Reveal Audio Frequencies'}
+              : mode === 'sensor'
+                ? 'How Welch PSD Isolates Sensor Resonances From Hum & Noise'
+                : 'How Windowing & Averaging Reveal Audio Frequencies'}
           </span>
         </div>
         <span className="text-xs font-mono tabular-nums text-slate-400">
@@ -221,7 +260,7 @@ export const WirelessSpectrumBench: React.FC<WirelessSpectrumBenchProps> = ({
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
         {/* Left: Stage telemetry / Power budget */}
         <div className="lg:col-span-5 lab-grid-surface border border-slate-800 rounded-md p-4 flex flex-col justify-between gap-3">
-          {mode === 'wireless' ? (
+          {mode === 'wireless' || mode === 'sensor' ? (
             <>
               <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                 <span className="font-semibold text-slate-200">Where the Power Goes (Cond B)</span>
@@ -243,7 +282,7 @@ export const WirelessSpectrumBench: React.FC<WirelessSpectrumBenchProps> = ({
                     style={{ width: `${noisePct}%` }}
                   />
                   <div
-                    title={`Interfering Tone: ${intPct.toFixed(1)}%`}
+                    title={`Unwanted Tone: ${intPct.toFixed(1)}%`}
                     className="h-full bg-amber-400/90"
                     style={{ width: `${intPct}%` }}
                   />
@@ -251,17 +290,19 @@ export const WirelessSpectrumBench: React.FC<WirelessSpectrumBenchProps> = ({
                 <div className="flex flex-wrap gap-3 text-[11px] font-mono tabular-nums text-slate-300">
                   <span className="text-emerald-300">Signal {desiredPct.toFixed(1)}%</span>
                   <span className="text-cyan-300">Noise {noisePct.toFixed(1)}%</span>
-                  <span className="text-amber-300">Jammer {intPct.toFixed(1)}%</span>
+                  <span className="text-amber-300">
+                    {mode === 'sensor' ? 'Unwanted Tone' : 'Jammer'} {intPct.toFixed(1)}%
+                  </span>
                 </div>
               </div>
 
               <div className="bg-[#070B14] border border-slate-800 rounded p-2.5 text-xs text-slate-300 leading-relaxed">
                 {activeStage === 'source' &&
-                  `Our useful target carrier puts ${desiredPower.toFixed(4)} V² into the receiver (SNR without jammer = ${Number.isFinite(snrDb) ? `${snrDb.toFixed(2)} dB` : 'N/A'}).`}
+                  `${mode === 'sensor' ? 'The physical transducer signal puts' : 'Our useful target carrier puts'} ${desiredPower.toFixed(4)} V² into the measurement (SNR without interferer = ${Number.isFinite(snrDb) ? `${snrDb.toFixed(2)} dB` : 'N/A'}).`}
                 {activeStage === 'noise' &&
-                  `Random channel noise adds ${noisePower.toFixed(4)} V² across [0, ${fs / 2} Hz]. AR(1) memory tilts more of that noise toward low frequencies.`}
+                  `Random ${mode === 'sensor' ? 'sensor' : 'channel'} noise adds ${noisePower.toFixed(4)} V² across [0, ${fs / 2} Hz]. AR(1) memory tilts more of that noise toward low frequencies.`}
                 {activeStage === 'jammer' &&
-                  `The narrowband interference spike adds ${interferencePower.toFixed(4)} V², dropping overall SINR to ${Number.isFinite(sinrDb) ? `${sinrDb.toFixed(2)} dB` : 'N/A'}.`}
+                  `The narrowband ${mode === 'sensor' ? 'hum / unwanted pickup' : 'interference spike'} adds ${interferencePower.toFixed(4)} V², bringing overall SINR to ${Number.isFinite(sinrDb) ? `${sinrDb.toFixed(2)} dB` : 'N/A'}.`}
                 {activeStage === 'window' && (
                   <span>
                     {windowType === 'hann' ? 'Hann' : 'Rectangular'} window sets filter width{' '}
@@ -401,17 +442,23 @@ export const WirelessSpectrumBench: React.FC<WirelessSpectrumBenchProps> = ({
           title={
             mode === 'wireless'
               ? 'Uncover a Weak Target Signal Hidden by Spectral Leakage'
-              : 'Stop an Off-Bin Whistle From Flooding the Audio Spectrum'
+              : mode === 'sensor'
+                ? 'Isolate a Sensor Resonance Masked by 60 Hz Mains Hum'
+                : 'Stop an Off-Bin Whistle From Flooding the Audio Spectrum'
           }
           problemStory={
             mode === 'wireless'
               ? 'A strong off-bin jammer at 233 Hz combined with a Rectangular window and short segments (N_seg = 128) smears power across the plot, hiding a weak target carrier at 340 Hz.'
-              : 'An off-bin 1,237 Hz interference tone analyzed with a Rectangular window spills fake energy across nearby frequencies in Condition B.'
+              : mode === 'sensor'
+                ? 'A strong 60 Hz mains-hum pickup analyzed with a Rectangular window and short segments (N_seg = 128) leaks wide side skirts that mask an adjacent 47.5 Hz sensor signal.'
+                : 'An off-bin 1,237 Hz interference tone analyzed with a Rectangular window spills fake energy across nearby frequencies in Condition B.'
           }
           goalText={
             mode === 'wireless'
               ? 'Lower the sidelobe skirt floor by more than 10 dB and sharpen frequency steps so the 340 Hz carrier stands out clearly.'
-              : 'Cut spectral leakage in Condition B so the 220 Hz harmonic stack and 1,237 Hz tone look clean and sharp.'
+              : mode === 'sensor'
+                ? 'Drop leakage skirts by >15 dB and sharpen frequency resolution Δf so both the sensor oscillation and 60 Hz interference separate cleanly.'
+                : 'Cut spectral leakage in Condition B so the 220 Hz harmonic stack and 1,237 Hz tone look clean and sharp.'
           }
           onLoadProblem={() =>
             onApplyChallengePatch(
@@ -427,14 +474,26 @@ export const WirelessSpectrumBench: React.FC<WirelessSpectrumBenchProps> = ({
                     rxNperseg: 128,
                     noiseStd: 0.35,
                   }
-                : {
-                    intEnabledB: true,
-                    intFreqB: 1237,
-                    intAmpB: 0.55,
-                    windowB: 'rectangular',
-                    npersegB: 256,
-                    fftSizeB: 256,
-                  },
+                : mode === 'sensor'
+                  ? {
+                      signalFreqHz: 47.5,
+                      harmonicAmp: 0.25,
+                      noiseProfile: 'white',
+                      noiseStd: 0.25,
+                      interferenceEnabled: true,
+                      interferenceFreqHz: 60,
+                      interferenceAmp: 1.8,
+                      windowType: 'rectangular',
+                      nperseg: 128,
+                    }
+                  : {
+                      intEnabledB: true,
+                      intFreqB: 1237,
+                      intAmpB: 0.55,
+                      windowB: 'rectangular',
+                      npersegB: 256,
+                      fftSizeB: 256,
+                    },
             )
           }
           solutions={challengeSolutions}

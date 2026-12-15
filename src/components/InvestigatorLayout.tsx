@@ -108,6 +108,7 @@ interface InvestigatorLayoutProps {
   investigatorName: string;
   onUpdateName: (name: string) => void;
   onOpenPresentation: () => void;
+  onOpenUnifiedPresentation?: () => void;
   onReset: () => void;
   theoreticalControls: React.ReactNode;
   theoreticalPlots: React.ReactNode;
@@ -139,6 +140,7 @@ export const InvestigatorLayout: React.FC<InvestigatorLayoutProps> = ({
   investigatorName,
   onUpdateName,
   onOpenPresentation,
+  onOpenUnifiedPresentation,
   onReset,
   theoreticalControls,
   theoreticalPlots,
@@ -337,6 +339,16 @@ export const InvestigatorLayout: React.FC<InvestigatorLayoutProps> = ({
               <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
               Reset All
             </button>
+            {onOpenUnifiedPresentation && (
+              <button
+                type="button"
+                onClick={onOpenUnifiedPresentation}
+                className="inline-flex items-center gap-2 px-3.5 py-2 text-xs font-semibold text-emerald-200 bg-emerald-500/15 border border-emerald-400/50 rounded-md hover:bg-emerald-500/25 transition-colors whitespace-nowrap shrink-0"
+              >
+                <Presentation className="w-3.5 h-3.5" aria-hidden="true" />
+                Present Unified Project (All 5)
+              </button>
+            )}
             <button
               type="button"
               onClick={onOpenPresentation}

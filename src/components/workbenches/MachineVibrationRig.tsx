@@ -9,7 +9,7 @@ import {
 } from './EngineeringChallengeCard';
 
 interface MachineVibrationRigProps {
-  mode: 'vibration' | 'audio';
+  mode: 'vibration' | 'audio' | 'video';
   rpm: number;
   vibModeA: 'normal' | 'periodic';
   vibModeB: 'normal' | 'periodic';
@@ -28,6 +28,15 @@ interface MachineVibrationRigProps {
   audioReliableB?: boolean;
   audioFreqB?: number | null;
   audioLagB?: number | null;
+  videoSourceLabel?: string;
+  videoFps?: number;
+  videoFeatureBLabel?: string;
+  videoReliableA?: boolean;
+  videoPeriodFramesA?: number | null;
+  videoFreqA?: number | null;
+  videoReliableB?: boolean;
+  videoPeriodFramesB?: number | null;
+  videoFreqB?: number | null;
   onApplyChallengePatch?: (patch: Record<string, unknown>) => void;
 }
 
@@ -53,6 +62,15 @@ export const MachineVibrationRig: React.FC<MachineVibrationRigProps> = ({
   audioReliableB,
   audioFreqB,
   audioLagB,
+  videoSourceLabel,
+  videoFps = 12,
+  videoFeatureBLabel = 'ROI Brightness',
+  videoReliableA,
+  videoPeriodFramesA,
+  videoFreqA,
+  videoReliableB,
+  videoPeriodFramesB,
+  videoFreqB,
   onApplyChallengePatch,
 }) => {
   const [inspectTarget, setInspectTarget] = useState<'A' | 'B'>('B');
@@ -78,33 +96,65 @@ export const MachineVibrationRig: React.FC<MachineVibrationRigProps> = ({
     {
       id: 'source',
       step: '01',
-      title: mode === 'vibration' ? 'Spinning Shaft' : 'Sound Source',
-      summary: mode === 'vibration' ? `${rpm} RPM (${fundamentalHz.toFixed(1)} Hz)` : (audioSourceLabel ?? 'Audio clip'),
+      title:
+        mode === 'vibration'
+          ? 'Spinning Shaft'
+          : mode === 'audio'
+            ? 'Sound / Speech Source'
+            : 'Video Frame Stream',
+      summary:
+        mode === 'vibration'
+          ? `${rpm} RPM (${fundamentalHz.toFixed(1)} Hz)`
+          : mode === 'audio'
+            ? (audioSourceLabel ?? 'Audio clip')
+            : (videoSourceLabel ?? `${videoFps} FPS sequence`),
     },
     {
       id: 'sensor',
       step: '02',
-      title: mode === 'vibration' ? 'Vibration Sensor' : 'Add Noise / Memory',
-      summary: mode === 'vibration' ? `fs = ${fs} Hz` : `ρ[1] = ${acfComparison.biased.normalized[1]?.toFixed(2) ?? '0.00'}`,
+      title:
+        mode === 'vibration'
+          ? 'Vibration Sensor'
+          : mode === 'audio'
+            ? 'Add Noise / Memory'
+            : 'Extract Frame Trace',
+      summary:
+        mode === 'vibration'
+          ? `fs = ${fs} Hz`
+          : mode === 'audio'
+            ? `ρ[1] = ${acfComparison.biased.normalized[1]?.toFixed(2) ?? '0.00'}`
+            : `${videoFeatureBLabel} @ ${videoFps} fps`,
     },
     {
       id: 'acf',
       step: '03',
       title: 'Compare Delayed Copies',
-      summary: `Lag k = ${clampedProbeLag} (${probeHz.toFixed(1)} Hz)`,
+      summary:
+        mode === 'video'
+          ? `Lag k = ${clampedProbeLag} fr (${probeHz.toFixed(2)} Hz)`
+          : `Lag k = ${clampedProbeLag} (${probeHz.toFixed(1)} Hz)`,
     },
     {
       id: 'check',
       step: '04',
-      title: mode === 'vibration' ? 'Pattern Check' : 'Pitch Estimate',
+      title:
+        mode === 'vibration'
+          ? 'Pattern Check'
+          : mode === 'audio'
+            ? 'Pitch Estimate'
+            : 'Cycle Detection',
       summary:
         mode === 'vibration'
           ? activeMode === 'periodic'
             ? `Repeat every ~${expectedPeriodSamples.toFixed(1)} samp`
             : 'Random decay'
-          : audioReliableB && audioFreqB
-            ? `${audioFreqB.toFixed(1)} Hz`
-            : 'No clear pitch',
+          : mode === 'audio'
+            ? audioReliableB && audioFreqB
+              ? `${audioFreqB.toFixed(1)} Hz`
+              : 'No clear pitch'
+            : videoReliableB && videoPeriodFramesB
+              ? `Every ${videoPeriodFramesB} fr (${(videoFreqB ?? 0).toFixed(2)} Hz)`
+              : 'No periodic cycle',
     },
   ];
 
@@ -118,20 +168,41 @@ export const MachineVibrationRig: React.FC<MachineVibrationRigProps> = ({
             value: `${expectedPeriodSamples.toFixed(1)} samp (${fundamentalHz.toFixed(1)} Hz)`,
           },
         ]
-      : [
-          {
-            label: 'Cond A Pitch',
-            value: audioReliableA && audioFreqA ? `${audioFreqA.toFixed(1)} Hz` : 'Hidden',
-          },
-          {
-            label: 'Cond B Pitch',
-            value: audioReliableB && audioFreqB ? `${audioFreqB.toFixed(1)} Hz` : 'Hidden',
-          },
-          {
-            label: 'Tail Ripple Ratio',
-            value: `${acfComparison.tailAmplificationFactor.toFixed(2)}×`,
-          },
-        ];
+      : mode === 'audio'
+        ? [
+            {
+              label: 'Cond A Pitch',
+              value: audioReliableA && audioFreqA ? `${audioFreqA.toFixed(1)} Hz` : 'Hidden',
+            },
+            {
+              label: 'Cond B Pitch',
+              value: audioReliableB && audioFreqB ? `${audioFreqB.toFixed(1)} Hz` : 'Hidden',
+            },
+            {
+              label: 'Tail Ripple Ratio',
+              value: `${acfComparison.tailAmplificationFactor.toFixed(2)}×`,
+            },
+          ]
+        : [
+            {
+              label: 'Cond A Cycle',
+              value:
+                videoReliableA && videoPeriodFramesA
+                  ? `${videoPeriodFramesA} fr (${(videoFreqA ?? 0).toFixed(2)} Hz)`
+                  : 'None',
+            },
+            {
+              label: 'Cond B Cycle',
+              value:
+                videoReliableB && videoPeriodFramesB
+                  ? `${videoPeriodFramesB} fr (${(videoFreqB ?? 0).toFixed(2)} Hz)`
+                  : 'Masked / Drift',
+            },
+            {
+              label: 'Frame Rate',
+              value: `${videoFps} FPS`,
+            },
+          ];
 
   const challengeSolutions: ChallengeAction[] =
     mode === 'vibration'
@@ -151,27 +222,54 @@ export const MachineVibrationRig: React.FC<MachineVibrationRigProps> = ({
               'If the repeating bump belongs to shaft rotation, raising speed from 1,800 to 2,400 RPM shrinks the repeat lag from 20 to 15 samples (40 Hz). Periodicity proves timing, not the exact broken part.',
           },
         ]
-      : [
-          {
-            id: 'lower-audio-noise',
-            label: '1. Reduce Audio Static (σ = 0.12)',
-            onApply: () =>
-              onApplyChallengePatch?.({
-                compareMode: 'clean_vs_noisy',
-                noiseStd: 0.12,
-                noiseChoice: 'gaussian',
-              }),
-            explanation:
-              'Cutting broadband hiss lets the repeating pitch peak rise above the 95% random threshold so lag-to-pitch finds the true frequency.',
-          },
-          {
-            id: 'compare-biased',
-            label: '2. Use Biased 1/N Scale',
-            onApply: () => onApplyChallengePatch?.({ normMode: 'biased' }),
-            explanation:
-              'Biased 1/N shrinks tail ripples at large lags so fake tail spikes do not get mistaken for a low-pitch note.',
-          },
-        ];
+      : mode === 'audio'
+        ? [
+            {
+              id: 'lower-audio-noise',
+              label: '1. Reduce Audio Static (σ = 0.12)',
+              onApply: () =>
+                onApplyChallengePatch?.({
+                  compareMode: 'clean_vs_noisy',
+                  noiseStd: 0.12,
+                  noiseChoice: 'gaussian',
+                }),
+              explanation:
+                'Cutting broadband hiss lets the repeating pitch peak rise above the 95% random threshold so lag-to-pitch finds the true frequency.',
+            },
+            {
+              id: 'compare-biased',
+              label: '2. Use Biased 1/N Scale',
+              onApply: () => onApplyChallengePatch?.({ normMode: 'biased' }),
+              explanation:
+                'Biased 1/N shrinks tail ripples at large lags so fake tail spikes do not get mistaken for a low-pitch note.',
+            },
+          ]
+        : [
+            {
+              id: 'clean-video-trace',
+              label: '1. Lower Camera Noise (σ = 4)',
+              onApply: () =>
+                onApplyChallengePatch?.({
+                  featureModeB: 'roi_luma',
+                  noiseStd: 4,
+                  maxLag: 36,
+                }),
+              explanation:
+                'Reducing frame-to-frame sensor grain pulls the periodic ROI brightness peak cleanly above ±1.96/√T.',
+            },
+            {
+              id: 'compare-ar1-drift',
+              label: '2. Compare AR(1) Lighting Drift',
+              onApply: () =>
+                onApplyChallengePatch?.({
+                  featureModeB: 'ar1_drift',
+                  arCoef: 0.85,
+                  noiseStd: 10,
+                }),
+              explanation:
+                'Shows how correlated lighting drift decays smoothly without rebounding at periodic frame multiples.',
+            },
+          ];
 
   return (
     <section
@@ -186,7 +284,9 @@ export const MachineVibrationRig: React.FC<MachineVibrationRigProps> = ({
             E1. Interactive System Diagram:{' '}
             {mode === 'vibration'
               ? 'How Autocorrelation Finds Repeating Vibration'
-              : 'How Autocorrelation Finds Musical Pitch Through Noise'}
+              : mode === 'audio'
+                ? 'How Autocorrelation Finds Musical & Speech Pitch Through Noise'
+                : 'How Temporal Autocorrelation Tracks Cycles Across Video Frames'}
           </span>
         </div>
 
@@ -255,7 +355,9 @@ export const MachineVibrationRig: React.FC<MachineVibrationRigProps> = ({
             <strong className="text-slate-100">Step 01: </strong>
             {mode === 'vibration'
               ? `A shaft spinning at ${rpm} RPM completes ${fundamentalHz.toFixed(1)} turns per second. Any uneven weight creates a repeating bump every ${expectedPeriodSamples.toFixed(1)} samples.`
-              : `A musical sound repeats steadily every pitch period, while broadband hiss does not repeat.`}
+              : mode === 'audio'
+                ? 'A speech vowel or musical tone repeats steadily every pitch period, while broadband hiss does not repeat.'
+                : `A ${videoFps} FPS camera captures consecutive frames of moving or flashing scenes across time.`}
           </span>
         )}
         {activeStage === 'sensor' && (
@@ -263,7 +365,9 @@ export const MachineVibrationRig: React.FC<MachineVibrationRigProps> = ({
             <strong className="text-slate-100">Step 02: </strong>
             {mode === 'vibration'
               ? `The vibration sensor records ${fs} samples/sec. Normal machine rumble has smooth AR(1) memory (a = ${vibCorrA.toFixed(2)}) so nearby samples stay loosely connected.`
-              : `Positive AR(1) noise connects neighboring samples smoothly, creating a tall hump near lag 0 before fading away.`}
+              : mode === 'audio'
+                ? 'Positive AR(1) noise connects neighboring samples smoothly, creating a tall hump near lag 0 before fading away.'
+                : `Measuring Region-of-Interest (ROI) brightness or frame-to-frame motion converts 2D frames into a 1D temporal time series.`}
           </span>
         )}
         {activeStage === 'acf' && (
@@ -278,7 +382,9 @@ export const MachineVibrationRig: React.FC<MachineVibrationRigProps> = ({
             <strong className="text-slate-100">Step 04: </strong>
             {mode === 'vibration'
               ? 'Autocorrelation finds the repeat rate (f₀ = fs / k_p), which warns engineers of repeating motion—though physical inspection is still needed to identify the exact worn part.'
-              : 'Converting peak lag k_p to frequency f₀ = fs / k_p gives the musical pitch when the signal is steady and louder than the random threshold.'}
+              : mode === 'audio'
+                ? 'Converting peak lag k_p to frequency f₀ = fs / k_p gives the musical or speech pitch when the signal is steady and louder than the random threshold.'
+                : 'Peaks every k_p frames convert to temporal cycle frequency f₀ = fps / k_p Hz, while AR(1) drift decays smoothly without repeating.'}
           </span>
         )}
       </div>
@@ -355,11 +461,11 @@ export const MachineVibrationRig: React.FC<MachineVibrationRigProps> = ({
                 </div>
               </div>
             </>
-          ) : (
+          ) : mode === 'audio' ? (
             <div className="space-y-3">
               <div className="flex items-center gap-2 text-xs font-semibold text-slate-200">
                 <Activity className="w-4 h-4 text-teal-300" aria-hidden="true" />
-                <span>Detected Musical Pitch ({audioSourceLabel})</span>
+                <span>Detected Musical &amp; Speech Pitch ({audioSourceLabel})</span>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
                 <div className="bg-[#070B14] border border-slate-800 rounded p-3 space-y-1">
@@ -382,6 +488,41 @@ export const MachineVibrationRig: React.FC<MachineVibrationRigProps> = ({
                 </div>
               </div>
             </div>
+          ) : (
+            <div className="space-y-3">
+              <div className="flex items-center gap-2 text-xs font-semibold text-slate-200">
+                <Activity className="w-4 h-4 text-teal-300" aria-hidden="true" />
+                <span>Detected Temporal Video Cycles ({videoSourceLabel})</span>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                <div className="bg-[#070B14] border border-slate-800 rounded p-3 space-y-1">
+                  <div className="text-cyan-300 font-medium">Cond A (Clean ROI Reference)</div>
+                  <div className="text-lg font-mono font-bold tabular-nums text-slate-100">
+                    {videoReliableA && videoPeriodFramesA
+                      ? `${videoPeriodFramesA} frames (${(videoFreqA ?? 0).toFixed(2)} Hz)`
+                      : 'No Cycle'}
+                  </div>
+                  <div className="text-[11px] font-mono text-slate-400">
+                    {videoPeriodFramesA
+                      ? `Period = ${(videoPeriodFramesA / Math.max(1, videoFps)).toFixed(2)} s`
+                      : 'Non-periodic sequence'}
+                  </div>
+                </div>
+                <div className="bg-[#070B14] border border-slate-800 rounded p-3 space-y-1">
+                  <div className="text-amber-300 font-medium">Cond B ({videoFeatureBLabel})</div>
+                  <div className="text-lg font-mono font-bold tabular-nums text-slate-100">
+                    {videoReliableB && videoPeriodFramesB
+                      ? `${videoPeriodFramesB} frames (${(videoFreqB ?? 0).toFixed(2)} Hz)`
+                      : 'No Cycle / Drift'}
+                  </div>
+                  <div className="text-[11px] font-mono text-slate-400">
+                    {videoPeriodFramesB
+                      ? `Period = ${(videoPeriodFramesB / Math.max(1, videoFps)).toFixed(2)} s`
+                      : 'Monotonic AR(1) or noise masked'}
+                  </div>
+                </div>
+              </div>
+            </div>
           )}
         </div>
 
@@ -391,10 +532,11 @@ export const MachineVibrationRig: React.FC<MachineVibrationRigProps> = ({
             <div className="flex items-center justify-between gap-2 text-xs">
               <span className="inline-flex items-center gap-1.5 font-semibold text-slate-200">
                 <Compass className="w-3.5 h-3.5 text-teal-400" aria-hidden="true" />
-                Lag-to-Frequency Slider (<MathFormula tex="f_0 = f_s / k_p" />)
+                Lag-to-Frequency Slider (
+                <MathFormula tex={mode === 'video' ? 'f_0 = \\text{fps} / k_p' : 'f_0 = f_s / k_p'} />)
               </span>
               <span className="font-mono tabular-nums text-teal-300">
-                k = {clampedProbeLag} samples
+                k = {clampedProbeLag} {mode === 'video' ? 'frames' : 'samples'}
               </span>
             </div>
 
@@ -412,11 +554,15 @@ export const MachineVibrationRig: React.FC<MachineVibrationRigProps> = ({
             <div className="grid grid-cols-3 gap-2 text-xs font-mono tabular-nums">
               <div className="bg-[#0B1220] border border-slate-800 rounded p-2">
                 <div className="text-slate-400 text-[11px]">Delay Time τ</div>
-                <div className="text-slate-100 font-semibold">{probeMs.toFixed(2)} ms</div>
+                <div className="text-slate-100 font-semibold">
+                  {mode === 'video' ? `${(probeMs / 1000).toFixed(2)} s` : `${probeMs.toFixed(2)} ms`}
+                </div>
               </div>
               <div className="bg-[#0B1220] border border-slate-800 rounded p-2">
                 <div className="text-slate-400 text-[11px]">Repeat Freq</div>
-                <div className="text-cyan-300 font-semibold">{probeHz.toFixed(1)} Hz</div>
+                <div className="text-cyan-300 font-semibold">
+                  {mode === 'video' ? `${probeHz.toFixed(2)} Hz` : `${probeHz.toFixed(1)} Hz`}
+                </div>
               </div>
               <div className="bg-[#0B1220] border border-slate-800 rounded p-2">
                 <div className="text-slate-400 text-[11px]">Similarity ρ[k]</div>
@@ -452,17 +598,23 @@ export const MachineVibrationRig: React.FC<MachineVibrationRigProps> = ({
           title={
             mode === 'vibration'
               ? 'Find a Hidden Repeating Bump Buried in Machine Static'
-              : 'Recover a Masked Musical Note Buried in Noise'
+              : mode === 'audio'
+                ? 'Recover a Masked Musical Note Buried in Noise'
+                : 'Recover a Periodic Video Motion Buried in Camera Grain'
           }
           problemStory={
             mode === 'vibration'
               ? 'Loud random floor shake (σ = 1.35) is hiding a weak repeating shaft bump (0.45 mm/s) at 1,800 RPM so the raw time trace just looks messy.'
-              : 'Heavy noise (σ = 0.55) hides the 220 Hz note so the pitch detector gives up.'
+              : mode === 'audio'
+                ? 'Heavy noise (σ = 0.55) hides the 220 Hz note so the pitch detector gives up.'
+                : 'Strong frame-to-frame camera noise (σ = 24 levels) hides the cyclic motion period inside random spikes.'
           }
           goalText={
             mode === 'vibration'
               ? 'Reveal the repeating peak near 20 samples (30.0 Hz), then verify whether the repeat rate shifts with RPM.'
-              : 'Lower noise or switch ACF scaling to bring back the 220 Hz pitch estimate cleanly.'
+              : mode === 'audio'
+                ? 'Lower noise or switch ACF scaling to bring back the 220 Hz pitch estimate cleanly.'
+                : 'Reduce temporal pixel noise to spot the frame cycle period, or compare against smooth AR(1) lighting drift.'
           }
           onLoadProblem={() =>
             onApplyChallengePatch(
@@ -474,11 +626,17 @@ export const MachineVibrationRig: React.FC<MachineVibrationRigProps> = ({
                     periodicAmp: 0.45,
                     bgNoiseStd: 1.35,
                   }
-                : {
-                    compareMode: 'clean_vs_noisy',
-                    noiseChoice: 'gaussian',
-                    noiseStd: 0.55,
-                  },
+                : mode === 'audio'
+                  ? {
+                      compareMode: 'clean_vs_noisy',
+                      noiseChoice: 'gaussian',
+                      noiseStd: 0.55,
+                    }
+                  : {
+                      featureModeB: 'roi_luma',
+                      noiseStd: 24,
+                      maxLag: 36,
+                    },
             )
           }
           solutions={challengeSolutions}

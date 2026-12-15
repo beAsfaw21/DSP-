@@ -9,16 +9,21 @@ import {
   AudioFrequencyAnalysisResult,
   AudioNoiseParams,
   AudioNoiseResult,
+  AudioTransmissionResult,
   computeAudioAutocorrelation,
   computeSpectrogram,
+  computeVideoTemporalAutocorrelation,
   ImageBufferData,
   ImageNoiseResult,
   ImageTransmissionResult,
   MediaTransmissionParams,
   SpectrogramResult,
+  transmitAudioOverAwgn,
   transmitImageOverAwgn,
   transmitVideoFramesOverAwgn,
   VideoFrameData,
+  VideoTemporalAcfParams,
+  VideoTemporalAcfResult,
   VideoTransmissionResult,
 } from './multimedia';
 import type { MultimediaWorkerRequest } from './multimediaWorker';
@@ -160,3 +165,25 @@ export function runVideoTransmissionAsync(
     () => transmitVideoFramesOverAwgn(frames, fps, params),
   );
 }
+
+export function runVideoAutocorrelationAsync(
+  frames: VideoFrameData[],
+  fps: number,
+  params: VideoTemporalAcfParams,
+): Promise<VideoTemporalAcfResult> {
+  return dispatchWorker(
+    { type: 'video_acf', frames, fps, params },
+    () => computeVideoTemporalAutocorrelation(frames, fps, params),
+  );
+}
+
+export function runAudioTransmissionAsync(
+  source: AudioBufferData,
+  params: MediaTransmissionParams & { maxSamples?: number },
+): Promise<AudioTransmissionResult> {
+  return dispatchWorker(
+    { type: 'audio_tx', source, params },
+    () => transmitAudioOverAwgn(source, params),
+  );
+}
+

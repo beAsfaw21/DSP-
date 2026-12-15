@@ -366,9 +366,9 @@ export const INVESTIGATOR_INTELLIGENCE: Record<InvestigatorId, InvestigatorIntel
     applicationBriefs: {
       medical: {
         key: 'medical',
-        title: 'Sensor Measurement Simulator (Synthetic Educational Model)',
+        title: 'Electronic Noise & Measurement Disturbance Lab (Synthetic Sensor Model)',
         context:
-          'Biomedical and laboratory front-end sensors measure tiny millivolt signals. Thermal agitation in resistors, crooked zero-calibration (DC offset), and slow drift always ride on top of the clean waveform.',
+          'Electronic amplifiers, front-end transducers, and data-acquisition boards measure tiny millivolt waveforms. Thermal agitation in resistors, steady DC zero-offset, quantization steps, and slow drift always disturb the true measurement.',
         whyImportant:
           'Even a tiny 0.3 mV error can trigger false threshold alarms, distort peak amplitude measurements, or hide weak signal changes if engineers do not separate bias, random spread, and rare outliers.',
         whereUsed:
@@ -467,25 +467,25 @@ export const INVESTIGATOR_INTELLIGENCE: Record<InvestigatorId, InvestigatorIntel
       },
       audio: {
         key: 'audio',
-        title: 'Audio Signal Generation & Noise Analysis Lab',
+        title: 'Audio & Speech-Like Signal Generation Lab',
         context:
-          'Microphones, preamplifiers, and digital audio converters add broadband hiss (Gaussian), quantization error (Uniform dither), DC bias, and low-frequency room rumble (AR(1) noise) onto clean speech or music.',
+          'Synthesizing clean harmonic tones, multi-formant speech-like vowels, frequency chirps, and controlled noise lets engineers test how broadband hiss (Gaussian), bounded dither (Uniform), DC bias, and low-frequency rumble (AR(1)) disturb audio systems.',
         whyImportant:
-          'Audio engineers cannot judge sound quality from a single loudness number alone: two noisy recordings with identical SNR can sound harsh and hissy versus warm and rumbly, or clip speakers due to hidden DC shifts.',
+          'Audio engineers cannot judge sound quality from a single loudness number alone: signal frequency, signal amplitude, noise shape, and random seed all change waveform headroom, spectral clarity, and what a listener hears.',
         whereUsed:
-          'Audio recording chains, voice-call noise suppression testing, podcast/studio gain staging, and ADC quantization/dithering verification.',
+          'Speech synthesis benchmarks, audio recording chains, voice-call noise suppression testing, studio gain staging, and ADC dithering verification.',
         whatFailsWithoutIt:
-          'Listening without inspecting time waveforms, noise histograms, and spectrograms hides steady DC shifts, rare Gaussian clipping peaks, and low-frequency rumble.',
+          'Listening without adjusting source frequency/amplitude alongside time waveforms, noise histograms, and spectrograms hides steady DC shifts, rare Gaussian clipping peaks, and low-frequency rumble.',
         practicalQuestion:
-          'How do Gaussian, Uniform, DC offset, and correlated AR(1) noise alter perceived audio quality, amplitude histograms, SNR, and the STFT spectrogram?',
+          'How do signal type, fundamental frequency, amplitude, noise shape, and random seed alter synthesized audio waveforms, SNR, and perceived quality?',
         whatWeWantToDiscover:
-          'How noise distribution and time correlation shape both measured SNR/peak headroom and what a listener actually hears in playback.',
+          'How noise distribution and time correlation shape both measured SNR/peak headroom and what a listener actually hears in clean vs. noisy playback.',
         whySelectedApplication:
           'Audio turns abstract 1D statistics into something an audience can both see and hear live: identical variance sounds completely different between white hiss and AR(1) rumble, while DC shifts reduce usable headroom.',
         engineeringObjective:
-          'Audition clean vs. degraded tracks while quantitatively comparing SNR, DC mean, lag-1 correlation, histogram fit, and STFT spectrogram floors.',
+          'Generate harmonic, speech-like formant, or chirp audio at tunable frequency and amplitude, then audition clean vs. noisy tracks alongside SNR, histogram fit, and STFT spectrogram floors.',
         selectedTechnique:
-          'Seeded sample-by-sample noise injection onto harmonic/speech/uploaded mono clips paired with Web Audio playback, PDF histogram overlay, and STFT spectrogram.',
+          'Seeded audio & formant synthesizer + sample-by-sample noise injection paired with Web Audio playback, PDF histogram overlay, and STFT spectrogram.',
         techniqueRationale:
           'Allows exact controlled A/B comparison without altering the original reference clip, connecting statistical parameters directly to perceptual sound and spectrogram color.',
         whyNotAlternatives:
@@ -842,9 +842,9 @@ export const INVESTIGATOR_INTELLIGENCE: Record<InvestigatorId, InvestigatorIntel
       },
       image: {
         key: 'image',
-        title: '2D Image Noise, Clipping & Spatial Filtering Lab',
+        title: 'Camera Sensor Noise & Statistical Image Quality Lab',
         context:
-          'Digital camera sensors accumulate readout and electronic grain across 2D pixel grids. Every color channel is clamped to 8-bit integers [0, 255], distorting bright highlights and dark shadows under heavy noise.',
+          'Digital camera sensors accumulate Gaussian electronic read noise and Uniform quantization grain across 2D pixel grids. Because every color channel is clamped to 8-bit integers [0, 255], strong noise distorts both pixel histograms and statistical error metrics.',
         whyImportant:
           'Camera engineers and machine-vision systems must quantify how sensor grain degrades detail (MSE/PSNR), spot 8-bit saturation clipping, and balance noise removal against edge blurring.',
         whereUsed:
@@ -1224,38 +1224,38 @@ export const INVESTIGATOR_INTELLIGENCE: Record<InvestigatorId, InvestigatorIntel
       },
       audio: {
         key: 'audio',
-        title: 'Audio Autocorrelation & Pitch Estimation Lab',
+        title: 'Audio Pitch, Periodicity & Speech Signal Analysis Lab',
         context:
-          'Speech vowels and musical instruments repeat at a steady fundamental period, while room hiss and colored noise blur the waveform.',
+          'Speech vowels and musical instruments repeat at a steady fundamental pitch period, whereas unvoiced consonants, room hiss, and colored noise lack periodicity.',
         whyImportant:
-          'Reliable pitch detection underpins speech tuners, hearing-aid coding, and voice diagnostics—and breaks down immediately if noise or frequency glides are misread.',
+          'Reliable pitch and periodicity detection underpins speech codecs, voiced/unvoiced speech analysis, and voice diagnostics—and breaks down immediately if noise or frequency glides are misread.',
         whereUsed:
-          'Vocal pitch trackers, instrument tuners, speech voiced/unvoiced detectors, and background noise color identification.',
+          'Speech signal analysis (voiced vowels vs. unvoiced consonants), vocal pitch trackers, instrument tuners, and background noise color identification.',
         whatFailsWithoutIt:
           'Reading a noisy time trace by eye cannot pinpoint the fundamental period, and a naive peak-picker mistakes random tail ripples or AR(1) humps for musical pitch.',
         practicalQuestion:
-          'How do white noise and correlated AR(1) noise change audio autocorrelation and reliable pitch detection?',
+          'How do autocorrelation peaks separate voiced speech formants and periodic audio from white noise, correlated AR(1) noise, and non-stationary chirps?',
         whatWeWantToDiscover:
           'How lag k_p yields pitch frequency f₀ = fs / k_p, why AR(1) noise builds a short-lag hump, and why pitch estimation fails on heavy noise or sliding chirps.',
         whySelectedApplication:
-          'Audio pitch tracking connects time-lag similarity directly to musical notes you can play live while demonstrating finite-sample noise bounds and non-stationary chirp failure.',
+          'Audio and speech pitch tracking connects time-lag similarity directly to musical notes and speech formants you can play live while demonstrating finite-sample noise bounds and chirp failure.',
         engineeringObjective:
           'Measure lag-1 noise memory ρ[1], convert reliable repeating peaks into Hz (f₀ = fs / k_p), and verify safety gates when signals are swept or drowned in noise.',
         selectedTechnique:
           'Symmetric/nonnegative ACF (Biased vs. Unbiased) with clickable peak lag-to-Hz readout, safety pitch gate, and isolated white vs. AR(1) noise references.',
         techniqueRationale:
-          'Directly isolates fundamental period k_p even when harmonics are complex, while clearly surfacing finite-sample bounds and chirp limitations.',
+          'Directly isolates fundamental period k_p even when speech formants place higher energy in upper harmonics, while clearly surfacing finite-sample bounds and chirp limitations.',
         whyNotAlternatives:
-          'We did not use global Welch PSD alone because ACF directly reveals the fundamental period even when the fundamental frequency is weaker than upper harmonics.',
+          'We did not use global Welch PSD alone because ACF directly reveals the fundamental period even when the fundamental frequency is weaker than upper formants.',
         whenAlternativesBetter:
-          'Use an STFT Spectrogram (Inv 04) or short 25 ms frame YIN tracking whenever pitch glides rapidly (chirps or expressive speech).',
+          'Use an STFT Spectrogram (Inv 04) or short 25 ms frame YIN tracking whenever speech pitch glides rapidly across syllables.',
         alternativesAndTradeOffs:
           'Great on steady tones and speech vowels; STFT spectrograms are needed for chirps and fast glides.',
         keyFormulaLatex: String.raw`f_0 = \frac{f_s}{k_p}, \qquad \tau_p = \frac{k_p}{f_s}`,
         keyFormulaCaption:
           'The first strong repeating peak lag k_p maps directly to pitch period τ_p and fundamental frequency f₀.',
         limitations:
-          'Global clip ACF assumes a single steady pitch across the whole analyzed window and hides estimates when signals are noisy or non-stationary.',
+          'Global clip ACF assumes a single steady pitch across the analyzed window and hides estimates when signals are noisy or non-stationary.',
         proposedImprovements:
           'Use Biased (1/N) normalization, keep noise below the signal harmonics, and inspect sweeping sounds with an STFT spectrogram (Inv 04).',
         solutionComparison: [
@@ -1274,7 +1274,7 @@ export const INVESTIGATOR_INTELLIGENCE: Record<InvestigatorId, InvestigatorIntel
           {
             id: 'inv3-aud-q1',
             category: 'Pitch Math',
-            question: 'How does autocorrelation calculate musical pitch in Hertz from lag samples?',
+            question: 'How does autocorrelation calculate musical or speech pitch in Hertz from lag samples?',
             answer:
               'If the waveform repeats every k_p samples at sample rate fs, one cycle lasts τ_p = k_p / fs seconds, so the fundamental frequency is f₀ = fs / k_p Hz.',
           },
@@ -1291,6 +1291,78 @@ export const INVESTIGATOR_INTELLIGENCE: Record<InvestigatorId, InvestigatorIntel
             question: 'How can you tell white hiss from smooth AR(1) noise just by looking at the ACF plot?',
             answer:
               'White hiss drops straight into ±1.96/√N by lag k = 1, whereas positive AR(1) noise creates a smooth exponential ramp a^|k| across lags 1, 2, 3, ...',
+          },
+        ],
+      },
+      video: {
+        key: 'video',
+        title: 'Temporal Patterns in Video Sequences Lab',
+        context:
+          'Successive frames in cameras monitoring rotating beacons, oscillating machinery, traffic intersections, or flickering studio lights form 1D temporal time series of region-of-interest brightness and frame-to-frame motion.',
+        whyImportant:
+          'Finding periodic cycles in video reveals flicker frequencies, strobe rates, or oscillating mechanical parts without needing dedicated hardware tachometers, while separating periodic motion from random camera grain or slow lighting drift.',
+        whereUsed:
+          'Vision-based vibration and RPM estimation, LED flicker detection, traffic/conveyor cadence tracking, and camera temporal noise verification.',
+        whatFailsWithoutIt:
+          'Inspecting isolated video frames one by one cannot measure repetition speed in Hz or distinguish random shot-to-shot noise from slow correlated lighting drift.',
+        practicalQuestion:
+          'How does temporal autocorrelation across video frames uncover repeating cycles while rejecting random pixel noise and slow AR(1) lighting drift?',
+        whatWeWantToDiscover:
+          'How ROI luminance and frame-motion time traces yield cycle period in frames and Hz (f₀ = fps / k_p), whereas random temporal noise stays inside ±1.96/√T and AR(1) drift decays smoothly.',
+        whySelectedApplication:
+          'Extends autocorrelation from 1D sensor arrays and audio into 2D+time video streams using the exact same R[k]/R[0] engine and white-noise significance band.',
+        engineeringObjective:
+          'Extract frame-by-frame luminance and inter-frame motion signals from synthetic or uploaded video sequences and compare periodic, random, and AR(1) temporal ACF signatures.',
+        selectedTechnique:
+          'Spatial ROI luminance + inter-frame SAD motion extractor → biased/unbiased temporal ACF with ±1.96/√T confidence bounds and fps-to-Hz peak conversion.',
+        techniqueRationale:
+          'Reuses the exact ACF periodicity detector across frame indices, turning subtle cyclic brightness/motion changes into unmistakable stem peaks at multiples of the frame period.',
+        whyNotAlternatives:
+          'We did not use heavy optical-flow neural trackers because simple frame-difference and ROI luminance features expose temporal signal memory cleanly and deterministically in real time.',
+        whenAlternativesBetter:
+          'Use optical flow or FFT per pixel (pixel-wise PSD) when stationary background clutter hides a tiny vibrating edge, or high-speed cameras when f₀ approaches fps/2.',
+        alternativesAndTradeOffs:
+          'ROI luminance excels for cyclic pulses/rotors; frame motion detects moving objects even when total scene brightness stays constant.',
+        keyFormulaLatex: String.raw`T_{\text{cycle}} = \frac{k_p}{\text{fps}}\;[\text{s}], \qquad f_{\text{video}} = \frac{\text{fps}}{k_p}\;[\text{Hz}]`,
+        keyFormulaCaption:
+          'Converting the first strong repeating frame lag k_p by video frame rate (fps) gives physical cycle period and frequency in Hz.',
+        limitations:
+          'Standard 12–30 fps video can only resolve cycles slower than Nyquist (fps / 2); faster cycles alias down to lower apparent frame rates.',
+        proposedImprovements:
+          'Center an ROI tightly around the moving target, keep camera sensor noise low, and ensure clip duration covers at least 3–4 complete cycles.',
+        solutionComparison: [
+          {
+            option: 'Track Localized ROI Luminance + Frame Motion',
+            pros: 'Maximizes contrast of repeating motion over static backgrounds so ACF peaks stand far above ±1.96/√T.',
+            cons: 'Fails if target leaves the ROI or cycles faster than fps / 2.',
+          },
+          {
+            option: 'Global Full-Frame Average Brightness',
+            pros: 'Simple and invariant to small object position shifts.',
+            cons: 'Background static pixels dilute cyclic variations and lower temporal SNR.',
+          },
+        ],
+        audienceQuestions: [
+          {
+            id: 'inv3-vid-q1',
+            category: 'Temporal Physics',
+            question: 'How can autocorrelation find frequency in a video without running a 2D FFT on every pixel?',
+            answer:
+              'Extracting a 1D feature trace per frame—such as mean ROI brightness or frame-to-frame motion difference—turns the video into a temporal signal whose ACF peaks every k_p frames, giving f₀ = fps / k_p Hz.',
+          },
+          {
+            id: 'inv3-vid-q2',
+            category: 'Frame Rate Limit',
+            question: 'What limits the fastest repeating video motion autocorrelation can detect?',
+            answer:
+              'The camera frame rate (fps) sets the Nyquist limit at fps / 2 Hz. Any motion repeating faster than half the frame rate aliases to a slower apparent cycle (wagon-wheel effect).',
+          },
+          {
+            id: 'inv3-vid-q3',
+            category: 'Noise vs Drift',
+            question: 'How do you tell AR(1) lighting drift apart from repeating object motion in video ACF?',
+            answer:
+              'AR(1) lighting drift decays smoothly toward zero after lag 1 without bouncing back into periodic crests, whereas cyclic motion rebounds strongly at k_p, 2k_p, and 3k_p.',
           },
         ],
       },
@@ -1692,6 +1764,78 @@ export const INVESTIGATOR_INTELLIGENCE: Record<InvestigatorId, InvestigatorIntel
             question: 'Why does positive AR(1) noise shift the Spectral Centroid downward while white noise shifts it up?',
             answer:
               'Positive AR(1) puts most energy at low frequencies near 0 Hz (lowering the power-weighted center frequency), whereas white noise spreads energy flat all the way to fs/2.',
+          },
+        ],
+      },
+      sensor: {
+        key: 'sensor',
+        title: 'Sensor Signal Frequency Analysis & Unwanted Component Lab',
+        context:
+          'Industrial accelerometers, bridge strain gauges, and instrumentation amplifiers acquire a true physical oscillation mixed with broadband/correlated noise and unwanted periodic pickups such as 50/60 Hz mains hum or nearby motor harmonics.',
+        whyImportant:
+          'A time-domain sensor trace only shows jagged ripples and overall RMS power. Moving to Welch PSD separates true signal power, broadband vs. colored sensor noise floors, and sharp unwanted interference spikes by exact frequency band.',
+        whereUsed:
+          '50/60 Hz powerline hum detection, structural vibration modal testing, acoustic sensor diagnostics, and instrumentation anti-aliasing checks.',
+        whatFailsWithoutIt:
+          'Applying a single blind low-pass filter or Rectangular FFT can leak giant mains-hum sidelobes right over weak physical resonances—or miss whether noise power sits at low or high frequencies.',
+        practicalQuestion:
+          'How do Welch PSD, window selection, and band-power integration isolate unwanted frequency components and sensor noise color?',
+        whatWeWantToDiscover:
+          'How unwanted tone frequency and amplitude affect sensor SINR, why White/Uniform floors stay flat while AR(1) noise tilts power toward 0 Hz, and how Hann tapering exposes weak sensor peaks.',
+        whySelectedApplication:
+          'Completes Investigation 04 ownership by putting industrial and laboratory sensor diagnostics on the exact same Welch PSD, Amplitude Spectrum, and band-power foundation as audio and wireless links.',
+        engineeringObjective:
+          'Compare a clean white-noise reference sensor against a configurable noisy sensor across time waveform, Welch PSD, Amplitude Spectrum |X(f)|, spectral peaks, and band power.',
+        selectedTechnique:
+          'Welch averaged PSD (Hann vs. Rectangular) + single-sided Amplitude Spectrum + integrated band-power budget separating target signal, unwanted interferer, and noise floor.',
+        techniqueRationale:
+          'Averaging K overlapping tapered chunks reduces broadband noise-floor variance cleanly while separating narrowband unwanted components from wide noise bands.',
+        whyNotAlternatives:
+          'Raw time traces mix every tone and noise source together, and an unaveraged periodogram shows ~5.6 dB random noise spikes that mimic fake sensor resonances.',
+        whenAlternativesBetter:
+          'Use an STFT Spectrogram when machinery ramps speed rapidly, or narrowband notch filters once Welch PSD pins down the exact unwanted hum frequency.',
+        alternativesAndTradeOffs:
+          'Hann prevents strong 60 Hz hum skirts from hiding weak nearby tones; Rectangular sharpens exact bin-centered peaks slightly.',
+        keyFormulaLatex: String.raw`\text{SINR}_{\text{sensor}} = 10\log_{10}\!\left(\frac{P_{\text{signal}}}{P_{\text{noise}} + P_{\text{unwanted}}}\right), \qquad \Delta f = \frac{f_s}{N_{\text{seg}}}`,
+        keyFormulaCaption:
+          'Integrating Welch PSD over band intervals quantifies useful sensor signal power against broadband noise and unwanted tonal interference.',
+        limitations:
+          'Real-valued 500 Hz synthetic sensor bench—signals above 250 Hz alias unless anti-alias filtered before sampling.',
+        proposedImprovements:
+          'Use Hann windowing with ≥ 50% overlap, keep sensor signals cleanly below Nyquist (fs/2), and target digital notch filtering precisely at detected unwanted peaks.',
+        solutionComparison: [
+          {
+            option: 'Use Hann Window + Welch Averaging (K ≥ 6)',
+            pros: 'Suppresses off-bin interference sidelobes by >18 dB and smooths the sensor floor so real peaks stand out cleanly.',
+            cons: 'Slightly widens peak bases compared to Rectangular.',
+          },
+          {
+            option: 'Notch-Filter Identified Interference Peak',
+            pros: 'Removes strong 50/60 Hz hum without distorting broadband sensor signals elsewhere.',
+            cons: 'Attenuates any real signal sitting right inside the notched Hz band.',
+          },
+        ],
+        audienceQuestions: [
+          {
+            id: 'inv4-sens-q1',
+            category: 'Unwanted Components',
+            question: 'How does Welch PSD separate 60 Hz powerline hum from random white or AR(1) sensor noise?',
+            answer:
+              'Unwanted periodic hum concentrates energy into a razor-sharp narrow peak at 60 Hz, whereas random noise spreads power continuously across frequency—flat for white/uniform noise and sloped toward 0 Hz for positive AR(1) noise.',
+          },
+          {
+            id: 'inv4-sens-q2',
+            category: 'Window Choice',
+            question: 'Why did a weak 95 Hz sensor signal hide next to loud interference under a Rectangular window?',
+            answer:
+              'Off-bin Rectangular windowing spills tall -13 dB sidelobe skirts across surrounding Hz bins. Switching to Hann drops skirts below -31 dB so the weaker sensor tone reappears.',
+          },
+          {
+            id: 'inv4-sens-q3',
+            category: 'Band Power',
+            question: 'Why does integrating PSD give total signal variance even across different noise shapes?',
+            answer:
+              'By Parseval’s theorem, the area under the single-sided Welch PSD from 0 to fs/2 equals the total time-domain signal power (variance), regardless of whether energy sits at low frequencies (AR(1)) or spreads evenly (white).',
           },
         ],
       },
@@ -2138,6 +2282,78 @@ export const INVESTIGATOR_INTELLIGENCE: Record<InvestigatorId, InvestigatorIntel
             answer:
               'Yes, when Eb/N0 (energy per bit) is held equal: Gray-QPSK transmits 2 bits per symbol instead of 1, doubling symbol-level video throughput while matching BPSK bit error probability P_b and average frame PSNR.',
             formulaLatex: String.raw`P_b = Q\!\left(\sqrt{\frac{2E_b}{N_0}}\right), \qquad R_{\text{QPSK}} = 2\,R_{\text{BPSK}}\;\text{bits/sym}`,
+          },
+        ],
+      },
+      audio: {
+        key: 'audio',
+        title: 'Audio Bitstream Transmission Lab (AWGN)',
+        context:
+          'Digital voice links and wireless microphones encode audio waveforms into binary PCM packets modulated over BPSK or Gray-QPSK carriers through noisy channels (AWGN).',
+        whyImportant:
+          'Even a modest 1–2% channel bit-error rate turns smooth speech or musical notes into harsh full-scale clicks whenever high-weight PCM bits flip, sharply degrading reconstructed audio SNR and intelligibility.',
+        whereUsed:
+          'Digital cordless microphones, uncompressed studio PCM wireless links, tactical voice radios, and teaching unequal bit-weight impact in audio transmission.',
+        whatFailsWithoutIt:
+          'Reporting only symbol error rate hides why flipping bit 15 of a 16-bit PCM sample creates an explosive loud pop whereas flipping bit 0 is virtually inaudible.',
+        practicalQuestion:
+          'How do channel SNR (Eb/N0) and modulation scheme affect reconstructed audio SNR, waveform pops, and audible playback clarity?',
+        whatWeWantToDiscover:
+          'How AWGN bit errors translate into corrupted PCM samples, audio SNR/PSNR/MSE, and live audible clicks across Condition A vs. Condition B links.',
+        whySelectedApplication:
+          'Completes Investigation 05 multimedia transmission ownership alongside image and video links—letting presenters play original vs. received wireless audio live.',
+        engineeringObjective:
+          'Encode mono harmonic, speech-like, or uploaded audio into 16-bit PCM packets, transmit through BPSK/Gray-QPSK AWGN channels in a Web Worker, and compare playback, constellations, BER, and audio SNR.',
+        selectedTechnique:
+          '16-bit offset-binary PCM serialization → BPSK/Gray-QPSK AWGN → PCM reconstruction with live Web Audio playback, BER/SER, audio SNR, and waveform overlay.',
+        techniqueRationale:
+          'Exposes exact bit-to-sample corruption in real audio playback while comparing two independent SNR/modulation regimes simultaneously.',
+        whyNotAlternatives:
+          'We did not transmit compressed MP3/Opus bitstreams directly because corrupted frame headers cause silent dropouts rather than illustrating bit-weight noise clicks cleanly.',
+        whenAlternativesBetter:
+          'Real digital speech systems compress voice with Opus/AMR-WB and wrap frames in LDPC/Convolutional FEC plus packet loss concealment.',
+        alternativesAndTradeOffs:
+          'Raw 16-bit PCM highlights MSB click sensitivity clearly; compressed speech with FEC survives much lower SNR but requires framing overhead.',
+        keyFormulaLatex: String.raw`\text{SNR}_{\text{audio}} = 10\log_{10}\!\left(\frac{\sum x_{\text{tx}}[n]^2}{\sum (x_{\text{rx}}[n] - x_{\text{tx}}[n])^2}\right)`,
+        keyFormulaCaption:
+          'Reconstructed audio SNR falls steeply when MSB flips in 16-bit PCM introduce impulsive ±0.5 or ±1.0 full-scale clicks.',
+        limitations:
+          'Clipped to 1.5 s at 8 kHz (12,000 samples / 192,000 bits) for fast interactive Web Worker simulation without FEC or psychoacoustic codecs.',
+        proposedImprovements:
+          'Maintain channel Eb/N0 ≥ 8–9 dB (keeping BER < 10⁻⁴) or apply Unequal Error Protection / FEC on the top 4 bits of each 16-bit PCM sample.',
+        solutionComparison: [
+          {
+            option: 'Increase Channel Eb/N0 Above 8.5 dB',
+            pros: 'Eliminates audible MSB clicks completely and boosts reconstructed audio SNR above 35–45 dB.',
+            cons: 'Requires stronger transmit power or closer link distance.',
+          },
+          {
+            option: 'Protect Upper PCM Bits With FEC / Interleaving',
+            pros: 'Prevents loud impulsive pops at moderate 4–6 dB SNR while small LSB errors stay faint.',
+            cons: 'Adds parity bit overhead and slight framing latency.',
+          },
+        ],
+        audienceQuestions: [
+          {
+            id: 'inv5-aud-q1',
+            category: 'Audio Artifacts',
+            question: 'Why do uncoded channel bit errors sound like sharp pops and clicks rather than gentle tape hiss?',
+            answer:
+              'In 16-bit PCM, flipping the top bit (MSB) reverses or shifts the sample by half of full scale (±1.0), creating an instantaneous impulse click—even though 99% of bits arrived correctly.',
+          },
+          {
+            id: 'inv5-aud-q2',
+            category: 'Modulation Comparison',
+            question: 'How does Gray-QPSK compare to BPSK when transmitting the same audio clip at equal Eb/N0?',
+            answer:
+              'Gray-QPSK sends twice as many audio samples per channel symbol while maintaining nearly identical BER and audio SNR at matched Eb/N0.',
+          },
+          {
+            id: 'inv5-aud-q3',
+            category: 'Real Wireless Audio',
+            question: 'Why don’t Bluetooth headphones or Wi-Fi calls pop like this at 5 dB SNR?',
+            answer:
+              'Production audio links combine Forward Error Correction (FEC), CRC error detection, and packet retransmission/concealment so corrupted upper bits are repaired or smoothly masked before playback.',
           },
         ],
       },

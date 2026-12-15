@@ -9,7 +9,7 @@ import {
 } from './EngineeringChallengeCard';
 
 interface CommPipelineBenchProps {
-  mode: 'comm' | 'image' | 'video';
+  mode: 'comm' | 'image' | 'video' | 'audio';
   modulationA: ModulationScheme;
   modulationB: ModulationScheme;
   snrA: number;
@@ -39,6 +39,17 @@ const BIT_PLANE_WEIGHTS = [
   { bit: 2, label: 'b2', weight: 4, mseShare: '<0.1%' },
   { bit: 1, label: 'b1', weight: 2, mseShare: '<0.1%' },
   { bit: 0, label: 'LSB (b0)', weight: 1, mseShare: '<0.1%' },
+];
+
+const AUDIO_PCM_WEIGHTS = [
+  { bit: 15, label: 'Sign (b15)', step: '±1.00 FS', impact: 'Loud full-scale pop' },
+  { bit: 14, label: 'b14', step: '±0.50 FS', impact: 'Sharp click' },
+  { bit: 13, label: 'b13', step: '±0.25 FS', impact: 'Audible crackle' },
+  { bit: 12, label: 'b12', step: '±0.125 FS', impact: 'Mild snap' },
+  { bit: 8, label: 'b8 (High/Low)', step: '±0.008 FS', impact: 'Soft tick' },
+  { bit: 4, label: 'b4', step: '±0.0005 FS', impact: 'Quiet grit' },
+  { bit: 1, label: 'b1', step: '±0.00006 FS', impact: 'Inaudible' },
+  { bit: 0, label: 'LSB (b0)', step: '±0.00003 FS', impact: 'Faint hiss' },
 ];
 
 export const CommPipelineBench: React.FC<CommPipelineBenchProps> = ({
@@ -73,8 +84,15 @@ export const CommPipelineBench: React.FC<CommPipelineBenchProps> = ({
     {
       id: 'source',
       num: '01',
-      title: mode === 'comm' ? '1s & 0s Source' : mode === 'image' ? 'Image Pixel Bits' : 'Video Bits',
-      subtitle: mode === 'comm' ? 'Random bits' : '24 bits / pixel',
+      title:
+        mode === 'comm'
+          ? '1s & 0s Source'
+          : mode === 'image'
+            ? 'Image Pixel Bits'
+            : mode === 'video'
+              ? 'Video Bits'
+              : 'Audio PCM Bits',
+      subtitle: mode === 'comm' ? 'Random bits' : mode === 'audio' ? '16 bits / sample' : '24 bits / pixel',
     },
     {
       id: 'modulator',
@@ -97,8 +115,8 @@ export const CommPipelineBench: React.FC<CommPipelineBenchProps> = ({
     {
       id: 'recovery',
       num: '05',
-      title: mode === 'comm' ? 'Recovered Bits' : 'Rebuilt Picture',
-      subtitle: mode === 'comm' ? 'Check errors' : 'Clarity / PSNR',
+      title: mode === 'comm' ? 'Recovered Bits' : mode === 'audio' ? 'Rebuilt Audio' : 'Rebuilt Picture',
+      subtitle: mode === 'comm' ? 'Check errors' : mode === 'audio' ? 'Audio SNR / Clicks' : 'Clarity / PSNR',
     },
   ];
 
@@ -152,22 +170,39 @@ export const CommPipelineBench: React.FC<CommPipelineBenchProps> = ({
               'With Gray coding at matched Eb/N0, QPSK matches BPSK bit error rate while sending 2× as many bits per symbol!',
           },
         ]
-      : [
-          {
-            id: 'media-boost-snr',
-            label: '1. Raise Channel SNR to 8.5 dB',
-            onApply: () => onApplyChallengePatch?.({ snrB: 8.5 }),
-            explanation:
-              'Pushing SNR to 8.5 dB cuts bit error probability below 10⁻⁴, stopping random bright/dark RGB speckles caused by MSB bit flips.',
-          },
-          {
-            id: 'media-test-qpsk',
-            label: '2. Test Gray-QPSK at 8.5 dB',
-            onApply: () => onApplyChallengePatch?.({ modulationB: 'qpsk', snrB: 8.5 }),
-            explanation:
-              'Gray-QPSK doubles transmission speed (2 bits/symbol) and preserves nearly identical image PSNR at the same Eb/N0.',
-          },
-        ];
+      : mode === 'audio'
+        ? [
+            {
+              id: 'audio-boost-snr',
+              label: '1. Raise Channel SNR to 8.5 dB',
+              onApply: () => onApplyChallengePatch?.({ snrB: 8.5 }),
+              explanation:
+                'Raising Eb/N0 to 8.5 dB drops BER below 10⁻⁴, preventing sign/MSB flips that cause loud full-scale pops and restoring clean waveform SNR.',
+            },
+            {
+              id: 'audio-test-qpsk',
+              label: '2. Test Gray-QPSK at 8.5 dB',
+              onApply: () => onApplyChallengePatch?.({ modulationB: 'qpsk', snrB: 8.5 }),
+              explanation:
+                'Gray-QPSK doubles audio bitrate (2 bits/symbol) while keeping almost identical reconstructed audio SNR at matched Eb/N0.',
+            },
+          ]
+        : [
+            {
+              id: 'media-boost-snr',
+              label: '1. Raise Channel SNR to 8.5 dB',
+              onApply: () => onApplyChallengePatch?.({ snrB: 8.5 }),
+              explanation:
+                'Pushing SNR to 8.5 dB cuts bit error probability below 10⁻⁴, stopping random bright/dark RGB speckles caused by MSB bit flips.',
+            },
+            {
+              id: 'media-test-qpsk',
+              label: '2. Test Gray-QPSK at 8.5 dB',
+              onApply: () => onApplyChallengePatch?.({ modulationB: 'qpsk', snrB: 8.5 }),
+              explanation:
+                'Gray-QPSK doubles transmission speed (2 bits/symbol) and preserves nearly identical image PSNR at the same Eb/N0.',
+            },
+          ];
 
   return (
     <section
@@ -249,7 +284,9 @@ export const CommPipelineBench: React.FC<CommPipelineBenchProps> = ({
               Step 01 ·{' '}
               {mode === 'comm'
                 ? 'Bits Ready to Send (First 24 Bits)'
-                : 'Why High Bits (MSB) Matter Most in Pictures'}
+                : mode === 'audio'
+                  ? 'Why High Bits (MSB) Cause Loud Clicks in 16-Bit PCM Audio'
+                  : 'Why High Bits (MSB) Matter Most in Pictures'}
             </div>
             {mode === 'comm' ? (
               <div className="flex flex-wrap gap-1.5 font-mono">
@@ -260,6 +297,23 @@ export const CommPipelineBench: React.FC<CommPipelineBenchProps> = ({
                   >
                     {b}
                   </span>
+                ))}
+              </div>
+            ) : mode === 'audio' ? (
+              <div className="grid grid-cols-4 sm:grid-cols-8 gap-2 font-mono tabular-nums">
+                {AUDIO_PCM_WEIGHTS.map((bp) => (
+                  <div
+                    key={bp.bit}
+                    className={`rounded border p-2 text-center ${
+                      bp.bit >= 13
+                        ? 'bg-rose-950/25 border-rose-500/40 text-rose-200'
+                        : 'bg-[#070B14] border-slate-800 text-slate-300'
+                    }`}
+                  >
+                    <div className="text-[11px] font-semibold">{bp.label}</div>
+                    <div className="text-[11px]">{bp.step}</div>
+                    <div className="text-[10px] font-sans text-slate-400">{bp.impact}</div>
+                  </div>
                 ))}
               </div>
             ) : (
@@ -283,7 +337,9 @@ export const CommPipelineBench: React.FC<CommPipelineBenchProps> = ({
             <p className="text-slate-400">
               {mode === 'comm'
                 ? 'We send known 1s and 0s so we can count every mistake the noisy channel makes at the end.'
-                : 'Flipping the top bit (b7) jumps pixel brightness by ±128 levels, making harsh colored speckles across the photo or video.'}
+                : mode === 'audio'
+                  ? 'Flipping the sign/MSB bit (b15/b14) jumps an audio sample by ±1.0 or ±0.5 full scale, creating an ear-piercing click instead of soft background hiss.'
+                  : 'Flipping the top bit (b7) jumps pixel brightness by ±128 levels, making harsh colored speckles across the photo or video.'}
             </p>
           </div>
         )}
@@ -435,17 +491,23 @@ export const CommPipelineBench: React.FC<CommPipelineBenchProps> = ({
               ? 'Fix a Failing QPSK Link Dropping Too Many Bits'
               : mode === 'image'
                 ? 'Remove Harsh RGB Noise Speckles on an Image Link'
-                : 'Stabilize Flickering Video Frames Over a Weak Channel'
+                : mode === 'video'
+                  ? 'Stabilize Flickering Video Frames Over a Weak Channel'
+                  : 'Eliminate Loud Bit-Flip Clicks in Wireless PCM Audio'
           }
           problemStory={
             mode === 'comm'
               ? 'Condition B runs Gray-QPSK at only 1.5 dB Eb/N0. Heavy noise blurs the four clusters together and causes dozens of bit errors.'
-              : 'At 2.0 dB SNR, uncoded channel errors flip high RGB pixel bits (b7/b6), filling the picture with distracting bright/dark sparkles.'
+              : mode === 'audio'
+                ? 'At 2.5 dB SNR, uncoded bit flips hit high 16-bit PCM bits (sign/b14), injecting loud impulse clicks across reconstructed speech/audio.'
+                : 'At 2.0 dB SNR, uncoded channel errors flip high RGB pixel bits (b7/b6), filling the picture with distracting bright/dark sparkles.'
           }
           goalText={
             mode === 'comm'
               ? 'Drop BER below 10⁻³ and see how BPSK and Gray-QPSK compare at the same bit energy.'
-              : 'Raise SNR to recover crisp pixel colors (> 30 dB PSNR).'
+              : mode === 'audio'
+                ? 'Raise SNR to recover clean PCM audio (> 40 dB audio SNR with zero MSB clicks).'
+                : 'Raise SNR to recover crisp pixel colors (> 30 dB PSNR).'
           }
           onLoadProblem={() =>
             onApplyChallengePatch(
@@ -456,12 +518,19 @@ export const CommPipelineBench: React.FC<CommPipelineBenchProps> = ({
                     snrA: 7.5,
                     snrB: 1.5,
                   }
-                : {
-                    modulationA: 'bpsk',
-                    modulationB: 'qpsk',
-                    snrA: 9.0,
-                    snrB: 2.0,
-                  },
+                : mode === 'audio'
+                  ? {
+                      modulationA: 'bpsk',
+                      modulationB: 'qpsk',
+                      snrA: 9.0,
+                      snrB: 2.5,
+                    }
+                  : {
+                      modulationA: 'bpsk',
+                      modulationB: 'qpsk',
+                      snrA: 9.0,
+                      snrB: 2.0,
+                    },
             )
           }
           solutions={challengeSolutions}

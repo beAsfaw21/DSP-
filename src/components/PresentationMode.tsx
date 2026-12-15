@@ -25,7 +25,8 @@ import {
 
 export type PresentationTarget =
   | { mode: 'group' }
-  | { mode: 'investigator'; investigatorId: InvestigatorId };
+  | { mode: 'investigator'; investigatorId: InvestigatorId }
+  | { mode: 'unified_applications' };
 
 interface PresentationModeProps {
   target: PresentationTarget;
@@ -49,6 +50,10 @@ export const PresentationMode: React.FC<PresentationModeProps> = ({
 }) => {
   const [slideIdx, setSlideIdx] = useState(0);
   const [showNotes, setShowNotes] = useState(true);
+
+  useEffect(() => {
+    setSlideIdx(0);
+  }, [target.mode, target.mode === 'investigator' ? target.investigatorId : undefined]);
 
   // Live interactive parameters across all 5 investigator demo slides
   const [demoInv1Dist, setDemoInv1Dist] = useState<'gaussian' | 'uniform'>('gaussian');
@@ -698,6 +703,418 @@ export const PresentationMode: React.FC<PresentationModeProps> = ({
 
     if (target.mode === 'investigator') {
       return buildInvestigatorSlides(target.investigatorId);
+    }
+
+    if (target.mode === 'unified_applications') {
+      const p5Name = investigatorNames.inv05;
+      const specById = Object.fromEntries(INVESTIGATORS.map((s) => [s.id, s])) as Record<
+        InvestigatorId,
+        (typeof INVESTIGATORS)[number]
+      >;
+
+      const unifiedSlides: SlideItem[] = [
+        {
+          id: 'u-intro',
+          sectionLabel: 'Unified Project · Slide 01 · Five Application Areas',
+          title: 'Five Engineering Application Pillars of Random Signal Analysis',
+          presenter: `${p5Name} (Unified Capstone Lead)`,
+          notes: [
+            'Introduce all five real-world application areas side-by-side before walking through Investigators 01 through 05 in order.',
+            'Emphasize clear ownership: each investigator owns distinct real-world systems that pass insights downstream into digital communications.',
+          ],
+          body: (
+            <div className="space-y-4">
+              <p className="text-sm text-slate-300 leading-relaxed max-w-4xl">
+                This unified pathway connects all five investigators’ real-world applications—from generating audio and sensor noise (Inv 01), characterizing image and measurement statistics (Inv 02), extracting audio/speech/vibration/video periodicity (Inv 03), isolating spectral power and wireless interference (Inv 04), to transmitting audio, image, and video reliably over noisy digital channels (Inv 05).
+              </p>
+              <div className="grid grid-cols-1 md:grid-cols-5 gap-3">
+                {INVESTIGATORS.map((inv) => (
+                  <div
+                    key={inv.id}
+                    className="bg-[#0F1624] border border-slate-800 rounded-lg p-3.5 space-y-2"
+                  >
+                    <div className="text-xs font-mono text-cyan-400">
+                      Inv {inv.number} · {investigatorNames[inv.id]}
+                    </div>
+                    <div className="text-xs font-semibold text-slate-100 leading-snug">
+                      {inv.shortTitle}
+                    </div>
+                    <ul className="space-y-1 text-[11px] text-slate-300 list-disc pl-3.5 leading-relaxed">
+                      {inv.assignedApplications.map((app) => (
+                        <li key={app}>{app}</li>
+                      ))}
+                    </ul>
+                  </div>
+                ))}
+              </div>
+            </div>
+          ),
+        },
+        {
+          id: 'u-inv01',
+          sectionLabel: 'Unified Project · Slide 02 · Investigation 01 Applications',
+          title: '01. Audio Generation, Electronic Noise & Sensor Disturbances',
+          presenter: `${p5Name} (presenting ${investigatorNames.inv01}’s App Area)`,
+          notes: [
+            'Connect each Inv 01 application (audio/speech synthesis, electronic/sensor thermal noise, measurement disturbances) back to the Inv 01 investigation question.',
+            'Point to the plot: equal variance sigma still produces unbounded outliers under Gaussian noise vs hard ±sqrt(3)·sigma ceilings under Uniform noise.',
+          ],
+          body: (
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 items-start">
+              <div className="space-y-3">
+                <div className="bg-[#080D18] border border-cyan-500/40 rounded-lg p-3.5 space-y-1">
+                  <div className="text-[11px] font-semibold uppercase tracking-wider text-cyan-300">
+                    Connected Investigation Question (Inv 01)
+                  </div>
+                  <p className="text-sm font-medium text-slate-100">
+                    {specById.inv01.investigationQuestion}
+                  </p>
+                </div>
+                <div className="bg-[#0F1624] border border-slate-800 rounded-lg p-3.5 space-y-2 text-xs text-slate-300">
+                  <div className="font-semibold text-slate-100">Assigned Real-World Applications</div>
+                  <ul className="space-y-1.5 list-disc pl-4">
+                    <li>
+                      <strong className="text-cyan-200">Audio &amp; speech-like synthesis:</strong> Formant vocal pulses &amp; musical harmonics mixed with controlled noise.
+                    </li>
+                    <li>
+                      <strong className="text-cyan-200">Electronic &amp; sensor noise:</strong> Thermal Gaussian spikes vs. bounded Uniform quantization error.
+                    </li>
+                    <li>
+                      <strong className="text-cyan-200">Measurement disturbances:</strong> Offset bias + correlated environmental drift on synthetic sensor baselines.
+                    </li>
+                  </ul>
+                </div>
+              </div>
+              <LineSeriesPlot
+                title={`Sensor Disturbance Comparison (sigma = ${demoInv1Sigma.toFixed(2)} mV)`}
+                xLabel="Time (s)"
+                yLabel="Amplitude (mV)"
+                height={230}
+                series={[
+                  {
+                    id: 'u1-ref',
+                    label: 'Reference',
+                    color: '#10B981',
+                    points: evidence.medG.time.slice(0, 150).map((x, i) => ({ x, y: evidence.medG.reference[i] })),
+                  },
+                  {
+                    id: 'u1-g',
+                    label: `Gaussian (RMSE ${evidence.medG.rmse.toFixed(3)})`,
+                    color: '#06B6D4',
+                    points: evidence.medG.time.slice(0, 150).map((x, i) => ({ x, y: evidence.medG.measured[i] })),
+                  },
+                  {
+                    id: 'u1-u',
+                    label: `Uniform (RMSE ${evidence.medU.rmse.toFixed(3)})`,
+                    color: '#F59E0B',
+                    dashed: true,
+                    points: evidence.medU.time.slice(0, 150).map((x, i) => ({ x, y: evidence.medU.measured[i] })),
+                  },
+                ]}
+              />
+            </div>
+          ),
+        },
+        {
+          id: 'u-inv02',
+          sectionLabel: 'Unified Project · Slide 03 · Investigation 02 Applications',
+          title: '02. Image Noise, Camera Sensors & Measurement Statistics',
+          presenter: `${p5Name} (presenting ${investigatorNames.inv02}’s App Area)`,
+          notes: [
+            'Connect Inv 02 applications (camera sensor noise, noisy image histograms/PSNR/SNR, industrial measurement characterization) to sample-size convergence.',
+            'Highlight why pixel MSE, RMSE, PSNR, and PDF histograms reveal noise statistics invisible to a single glance.',
+          ],
+          body: (
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 items-start">
+              <div className="space-y-3">
+                <div className="bg-[#080D18] border border-cyan-500/40 rounded-lg p-3.5 space-y-1">
+                  <div className="text-[11px] font-semibold uppercase tracking-wider text-cyan-300">
+                    Connected Investigation Question (Inv 02)
+                  </div>
+                  <p className="text-sm font-medium text-slate-100">
+                    {specById.inv02.investigationQuestion}
+                  </p>
+                </div>
+                <div className="bg-[#0F1624] border border-slate-800 rounded-lg p-3.5 space-y-2 text-xs text-slate-300">
+                  <div className="font-semibold text-slate-100">Assigned Real-World Applications</div>
+                  <ul className="space-y-1.5 list-disc pl-4">
+                    <li>
+                      <strong className="text-cyan-200">Image &amp; camera sensor noise:</strong> Compare unbounded Gaussian sensor grain vs. bounded Uniform quantization across RGB frames.
+                    </li>
+                    <li>
+                      <strong className="text-cyan-200">Statistical analysis of noisy images:</strong> Pixel PDF histograms plus MSE, RMSE, PSNR, and SNR quality readouts.
+                    </li>
+                    <li>
+                      <strong className="text-cyan-200">Measurement noise characterization:</strong> Track 1/sqrt(N) averaging gains while flagging non-stationary drift.
+                    </li>
+                  </ul>
+                </div>
+              </div>
+              <HistogramPdfPlot
+                title={`Normalized Histogram Convergence (N = ${demoInv2N.toLocaleString()})`}
+                xLabel="Measured Amplitude"
+                bins={evidence.histSample.bins}
+                pdfCurve={evidence.histSample.pdfCurve}
+                sampleMean={75.0}
+                theoreticalMean={75.0}
+                height={230}
+              />
+            </div>
+          ),
+        },
+        {
+          id: 'u-inv03',
+          sectionLabel: 'Unified Project · Slide 04 · Investigation 03 Applications',
+          title: '03. Audio Pitch, Speech, Vibration & Video Temporal Patterns',
+          presenter: `${p5Name} (presenting ${investigatorNames.inv03}’s App Area)`,
+          notes: [
+            'Connect Inv 03 applications (audio pitch, speech voiced/unvoiced separation, machine vibration RPM, video temporal ROI cycles) to the correlation/ACF question.',
+            'Show how repeating peaks at k_p exceed ±1.96/√N to extract physical pitch or rotation speed while AR(1) noise decays monotonically.',
+          ],
+          body: (
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 items-start">
+              <div className="space-y-3">
+                <div className="bg-[#080D18] border border-cyan-500/40 rounded-lg p-3.5 space-y-1">
+                  <div className="text-[11px] font-semibold uppercase tracking-wider text-cyan-300">
+                    Connected Investigation Question (Inv 03)
+                  </div>
+                  <p className="text-sm font-medium text-slate-100">
+                    {specById.inv03.investigationQuestion}
+                  </p>
+                </div>
+                <div className="bg-[#0F1624] border border-slate-800 rounded-lg p-3.5 space-y-2 text-xs text-slate-300">
+                  <div className="font-semibold text-slate-100">Assigned Real-World Applications</div>
+                  <ul className="space-y-1.5 list-disc pl-4">
+                    <li>
+                      <strong className="text-cyan-200">Audio pitch &amp; speech analysis:</strong> Separate voiced harmonics (f₀ = fs/k_p) from white hiss or chirps.
+                    </li>
+                    <li>
+                      <strong className="text-cyan-200">Machine vibration detection:</strong> Extract shaft rotation cadence hidden beneath shop-floor noise.
+                    </li>
+                    <li>
+                      <strong className="text-cyan-200">Video temporal patterns:</strong> Uncover cyclic rotor/beacon motion (fps/k_p) vs. AR(1) lighting drift.
+                    </li>
+                  </ul>
+                </div>
+              </div>
+              <AutocorrelationStemPlot
+                title="Periodic Vibration ACF vs. +/- 1.96/sqrt(N) Noise Threshold"
+                lags={evidence.vibPeriodic.acf.lags}
+                normalized={evidence.vibPeriodic.acf.normalized}
+                theoreticalNormalized={evidence.vibPeriodic.acf.theoreticalNormalized}
+                confidenceBound95={evidence.vibPeriodic.acf.confidenceBound95}
+                height={230}
+              />
+            </div>
+          ),
+        },
+        {
+          id: 'u-inv04',
+          sectionLabel: 'Unified Project · Slide 05 · Investigation 04 Applications',
+          title: '04. Audio, Interference & Sensor Frequency Analysis (Welch PSD)',
+          presenter: `${p5Name} (presenting ${investigatorNames.inv04}’s App Area)`,
+          notes: [
+            'Connect Inv 04 applications (audio frequency/spectrograms, unwanted hum detection, wireless interference, sensor PSD) to Wiener-Khinchin shaping.',
+            'Explain why Hann-windowed Welch averaging lowers variance while preserving Parseval power so narrowband interferers stand out.',
+          ],
+          body: (
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 items-start">
+              <div className="space-y-3">
+                <div className="bg-[#080D18] border border-cyan-500/40 rounded-lg p-3.5 space-y-1">
+                  <div className="text-[11px] font-semibold uppercase tracking-wider text-cyan-300">
+                    Connected Investigation Question (Inv 04)
+                  </div>
+                  <p className="text-sm font-medium text-slate-100">
+                    {specById.inv04.investigationQuestion}
+                  </p>
+                </div>
+                <div className="bg-[#0F1624] border border-slate-800 rounded-lg p-3.5 space-y-2 text-xs text-slate-300">
+                  <div className="font-semibold text-slate-100">Assigned Real-World Applications</div>
+                  <ul className="space-y-1.5 list-disc pl-4">
+                    <li>
+                      <strong className="text-cyan-200">Audio frequency &amp; unwanted tones:</strong> STFT spectrograms and Welch PSD isolate harmonic bands &amp; hums.
+                    </li>
+                    <li>
+                      <strong className="text-cyan-200">Wireless interference analysis:</strong> Separate broadband colored noise floors from narrowband RF jammers.
+                    </li>
+                    <li>
+                      <strong className="text-cyan-200">Sensor frequency analysis:</strong> Parseval power audit across resonant structural modes and drift bands.
+                    </li>
+                  </ul>
+                </div>
+              </div>
+              <LineSeriesPlot
+                title="Wireless Interference & Colored Noise Welch PSD (220 Hz & 580 Hz)"
+                xLabel="Frequency (Hz)"
+                yLabel="PSD (dB/Hz)"
+                height={230}
+                series={[
+                  {
+                    id: 'u4-int',
+                    label: `Interference Peak ${evidence.wirelessInt.welchPsd.peakFreq.toFixed(0)} Hz`,
+                    color: '#F59E0B',
+                    points: evidence.wirelessInt.welchPsd.points.map((p) => ({ x: p.freq, y: p.psdDb })),
+                  },
+                ]}
+              />
+            </div>
+          ),
+        },
+        {
+          id: 'u-inv05',
+          sectionLabel: 'Unified Project · Slide 06 · Investigation 05 Applications',
+          title: '05. Audio, Image, Video & Digital Link Transmission Over AWGN',
+          presenter: `${p5Name} (presenting Own Capstone Apps)`,
+          notes: [
+            'Connect Inv 05 applications (audio PCM transmission, image reconstruction, video streaming, BPSK/QPSK wireless comm) to Q(sqrt(2·Eb/N0)).',
+            'Emphasize why MSB flips cause loud PCM clicks in audio and bright RGB speckles in images/video at low SNR, while Gray-QPSK doubles throughput.',
+          ],
+          body: (
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 items-start">
+              <div className="space-y-3">
+                <div className="bg-[#080D18] border border-cyan-500/40 rounded-lg p-3.5 space-y-1">
+                  <div className="text-[11px] font-semibold uppercase tracking-wider text-cyan-300">
+                    Connected Investigation Question (Inv 05)
+                  </div>
+                  <p className="text-sm font-medium text-slate-100">
+                    {specById.inv05.investigationQuestion}
+                  </p>
+                </div>
+                <div className="bg-[#0F1624] border border-slate-800 rounded-lg p-3.5 space-y-2 text-xs text-slate-300">
+                  <div className="font-semibold text-slate-100">Assigned Real-World Applications</div>
+                  <ul className="space-y-1.5 list-disc pl-4">
+                    <li>
+                      <strong className="text-cyan-200">Audio PCM transmission:</strong> 16-bit audio words over AWGN showing MSB clicks vs. clean playback.
+                    </li>
+                    <li>
+                      <strong className="text-cyan-200">Image &amp; video transmission:</strong> 24-bpp RGB payloads showing PSNR drop from MSB speckles.
+                    </li>
+                    <li>
+                      <strong className="text-cyan-200">Wireless digital communication:</strong> BPSK vs. Gray-QPSK constellations and BER waterfall curves.
+                    </li>
+                  </ul>
+                </div>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <ConstellationPlot
+                  title={`Clean Margin: 8.5 dB (BER ${evidence.commHi.empiricalBer.toExponential(1)})`}
+                  points={evidence.commHi.constellation}
+                  modulation={demoMod}
+                  height={230}
+                />
+                <ConstellationPlot
+                  title={`Noisy Channel: ${demoSnr.toFixed(1)} dB (BER ${evidence.commLo.empiricalBer.toExponential(2)})`}
+                  points={evidence.commLo.constellation}
+                  modulation={demoMod}
+                  height={230}
+                />
+              </div>
+            </div>
+          ),
+        },
+        {
+          id: 'u-synergy',
+          sectionLabel: 'Unified Project · Slide 07 · Complementary Workflow',
+          title: 'How the Five Investigations Work Together as One Connected System',
+          presenter: `${p5Name} (System Integration)`,
+          notes: [
+            'Walk left-to-right across the five-step pipeline so the audience sees how each investigator feeds the next.',
+            'For example, an audio/sensor signal generated in Inv 01 is calibrated in Inv 02, pitch/period checked in Inv 03, interference cleaned via Inv 04 PSD, and finally transmitted wirelessly in Inv 05.',
+          ],
+          body: (
+            <div className="space-y-4">
+              <div className="grid grid-cols-1 md:grid-cols-5 gap-3">
+                {[
+                  {
+                    step: 'Inv 01',
+                    role: 'Model Source & Noise',
+                    bridge: 'Defines clean audio/sensor waveforms and realistic Gaussian or Uniform noise perturbations.',
+                  },
+                  {
+                    step: 'Inv 02',
+                    role: 'Validate Quality & Moments',
+                    bridge: 'Quantifies amplitude PDFs, MSE, RMSE, PSNR, SNR, and how N controls measurement precision.',
+                  },
+                  {
+                    step: 'Inv 03',
+                    role: 'Extract Time Memory',
+                    bridge: 'Uses R[k] to uncover speech pitch, shaft RPM, or video cycles hidden beneath AR(1) drift.',
+                  },
+                  {
+                    step: 'Inv 04',
+                    role: 'Map Spectral Power',
+                    bridge: 'Applies Wiener-Khinchin & Welch PSD to pinpoint unwanted tones, hums, and RF jamming power.',
+                  },
+                  {
+                    step: 'Inv 05',
+                    role: 'Protect Digital Links',
+                    bridge: 'Combines source/noise stats with Eb/N0 budgets to deliver audio, images, and video reliably.',
+                  },
+                ].map((stage) => (
+                  <div
+                    key={stage.step}
+                    className="bg-[#0F1624] border border-slate-800 rounded-lg p-4 space-y-2"
+                  >
+                    <div className="text-xs font-mono text-cyan-400">{stage.step}</div>
+                    <div className="text-sm font-semibold text-slate-100">{stage.role}</div>
+                    <p className="text-xs text-slate-300 leading-relaxed">{stage.bridge}</p>
+                  </div>
+                ))}
+              </div>
+              <div className="bg-[#080D18] border border-cyan-500/40 rounded-lg p-4 text-xs sm:text-sm text-slate-200 leading-relaxed">
+                <strong className="text-cyan-300">End-to-End Example: </strong>
+                A field acoustic sensor generates speech plus thermal disturbance (Inv 01), logs baseline SNR and distribution bounds (Inv 02), detects fundamental pitch or machine rumble in time-lag correlation (Inv 03), isolates 60 Hz hum or narrowband RF interference in Welch PSD (Inv 04), and modulates the clean bitstream via Gray-QPSK with sufficient Eb/N0 margin so audio, images, and video arrive without MSB distortion (Inv 05).
+              </div>
+            </div>
+          ),
+        },
+        {
+          id: 'u-importance',
+          sectionLabel: 'Unified Project · Slide 08 · Engineering Conclusion',
+          title: 'Why Random Signal Analysis Is Essential in Modern Engineering',
+          presenter: `${p5Name} (Capstone Conclusion)`,
+          notes: [
+            'Conclude by summarizing why deterministic signal formulas fail alone whenever real-world noise, drift, interference, or fading enters.',
+            'Invite questions covering any of the five application areas.',
+          ],
+          body: (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {[
+                {
+                  title: 'Prevents Misreading Noise as System Faults',
+                  detail:
+                    'Confidence bounds (±1.96/√N in ACF), Bessel-corrected variance (N−1), and finite-sample error bounds (< 1/N in BER) stop engineers from chasing random fluctuations as hardware defects.',
+                },
+                {
+                  title: 'Makes Reliable Wireless & Multimedia Possible',
+                  detail:
+                    'Understanding how AWGN noise variance drives MSB bit flips explains why modern audio, imaging, and video protocols pair Gray-coded modulation with FEC and power link margins.',
+                },
+                {
+                  title: 'Diagnostic Power Across Time & Frequency',
+                  detail:
+                    'Time-domain autocorrelation and frequency-domain Welch PSD expose hidden periodicity, slow AR(1) drift, and narrowband interference before equipment fails or radio links drop.',
+                },
+                {
+                  title: 'Reproducible Scientific Method',
+                  detail:
+                    'Seeded simulation paired with analytical closed-form verification (Gaussian/Uniform PDFs, a^|k| decay, Wiener-Khinchin PSD, Q(√(2Eb/N0))) turns random uncertainty into predictable engineering margins.',
+                },
+              ].map((card) => (
+                <div
+                  key={card.title}
+                  className="bg-[#0F1624] border border-slate-800 rounded-lg p-5 space-y-2"
+                >
+                  <h3 className="text-sm font-semibold text-cyan-300">{card.title}</h3>
+                  <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">{card.detail}</p>
+                </div>
+              ))}
+            </div>
+          ),
+        },
+      ];
+
+      return unifiedSlides;
     }
 
     // Unified 15-slide Group Presentation (3 intro + 10 inv + 2 closing)

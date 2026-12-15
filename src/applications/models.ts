@@ -509,3 +509,176 @@ export interface DigitalCommAppParams {
 export function simulateDigitalCommunication(params: DigitalCommAppParams): CommSimResult {
   return runDigitalCommSimulation(params);
 }
+
+// ============================================================================
+// 6. SENSOR SIGNAL FREQUENCY-DOMAIN & UNWANTED COMPONENT ANALYZER (INV 04)
+// ============================================================================
+export type SensorNoiseProfile = 'white' | 'uniform' | 'correlated';
+
+export interface SensorFreqAnalysisParams {
+  sensorSignalFreqHz: number;
+  sensorHarmonicAmp: number;
+  noiseProfile: SensorNoiseProfile;
+  noiseStd: number;
+  correlationA: number;
+  interferenceEnabled: boolean;
+  interferenceFreqHz: number;
+  interferenceAmp: number;
+  fs: number;
+  nperseg: number;
+  numSamples: number;
+  windowType: WindowType;
+  overlapRatio: number;
+  bandMinHz?: number;
+  bandMaxHz?: number;
+  seed: number;
+}
+
+export interface SensorFreqAnalysisOutput {
+  time: number[];
+  cleanSensor: number[];
+  noisySensor: number[];
+  noiseComponent: number[];
+  welchPsd: WelchPsdResult;
+  amplitudeSpectrum: AmplitudeSpectrumPoint[];
+  stats: StatisticalSummary;
+  signalPower: number;
+  noisePower: number;
+  interferencePower: number;
+  snrDb: number;
+  sinrDb: number;
+  bandPower: number;
+  bandPowerSharePct: number;
+  topPeaks: SpectralPeak[];
+}
+
+export function simulateSensorFrequencyAnalysis(
+  params: SensorFreqAnalysisParams,
+): SensorFreqAnalysisOutput {
+  const {
+    sensorSignalFreqHz,
+    sensorHarmonicAmp,
+    noiseProfile,
+    noiseStd,
+    correlationA,
+    interferenceEnabled,
+    interferenceFreqHz,
+    interferenceAmp,
+    fs,
+    nperseg,
+    numSamples,
+    windowType,
+    overlapRatio,
+    bandMinHz = 0,
+    bandMaxHz = fs / 2,
+    seed,
+  } = params;
+
+  const safeVar = Math.max(0, noiseStd * noiseStd);
+  const effA = noiseProfile === 'correlated' ? Math.max(-0.95, Math.min(0.95, correlationA)) : 0;
+  const innovVar = safeVar * (1 - effA * effA);
+
+  const noiseComponent =
+    noiseProfile === 'correlated'
+      ? generateAR1Signal({
+          length: numSamples,
+          a: effA,
+          innovationVariance: innovVar,
+          seed,
+          steadyStateInit: true,
+        })
+      : generateRandomSignal({
+          distribution: noiseProfile === 'uniform' ? 'uniform' : 'gaussian',
+          length: numSamples,
+          mean: 0,
+          variance: safeVar,
+          seed,
+        });
+
+  const time = new Array<number>(numSamples);
+  const cleanSensor = new Array<number>(numSamples);
+  const noisySensor = new Array<number>(numSamples);
+
+  let sigPowSum = 0;
+  let noisePowSum = 0;
+  let intPowSum = 0;
+  let distPowSum = 0;
+
+  for (let i = 0; i < numSamples; i++) {
+    const t = i / fs;
+    time[i] = t;
+    const clean =
+      0.85 * Math.sin(2 * Math.PI * sensorSignalFreqHz * t) +
+      sensorHarmonicAmp * Math.sin(2 * Math.PI * (2 * sensorSignalFreqHz) * t + 0.35);
+    const tone = interferenceEnabled
+      ? interferenceAmp * Math.sin(2 * Math.PI * interferenceFreqHz * t + 0.2)
+      : 0;
+    const dist = noiseComponent[i] + tone;
+    cleanSensor[i] = clean;
+    noisySensor[i] = clean + dist;
+
+    sigPowSum += clean * clean;
+    noisePowSum += noiseComponent[i] * noiseComponent[i];
+    intPowSum += tone * tone;
+    distPowSum += dist * dist;
+  }
+
+  const signalPower = sigPowSum / Math.max(1, numSamples);
+  const noisePower = noisePowSum / Math.max(1, numSamples);
+  const interferencePower = intPowSum / Math.max(1, numSamples);
+  const distPower = distPowSum / Math.max(1, numSamples);
+
+  const snrDb =
+    signalPower <= 1e-12
+      ? -Infinity
+      : noisePower <= 1e-12
+        ? Infinity
+        : 10 * Math.log10(signalPower / noisePower);
+  const sinrDb =
+    signalPower <= 1e-12
+      ? -Infinity
+      : distPower <= 1e-12
+        ? Infinity
+        : 10 * Math.log10(signalPower / distPower);
+
+  const welchPsd = computeWelchPsd(
+    noisySensor,
+    fs,
+    nperseg,
+    overlapRatio,
+    undefined,
+    windowType,
+  );
+  const amplitudeSpectrum = computeAmplitudeSpectrum(
+    noisySensor,
+    fs,
+    Math.min(1024, numSamples),
+    windowType,
+  );
+  const stats = computeStatistics(noisySensor);
+  const bandPower = computeBandPower(welchPsd.points, welchPsd.df, bandMinHz, bandMaxHz);
+  const bandPowerSharePct =
+    welchPsd.totalIntegratedPower > 1e-15
+      ? (bandPower / welchPsd.totalIntegratedPower) * 100
+      : 0;
+  const topPeaks = extractSpectralPeaks(welchPsd.points, 5, 2);
+
+  return {
+    time,
+    cleanSensor,
+    noisySensor,
+    noiseComponent,
+    welchPsd,
+    amplitudeSpectrum,
+    stats,
+    signalPower,
+    noisePower,
+    interferencePower,
+    snrDb,
+    sinrDb,
+    bandPower,
+    bandPowerSharePct,
+    topPeaks,
+  };
+}
+

@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowRight, Film, Image as ImageIcon, Radio } from 'lucide-react';
+import { ArrowRight, Film, Image as ImageIcon, Radio, Volume2 } from 'lucide-react';
 import { simulateDigitalCommunication } from '../../applications/models';
 import { InvestigatorSpec } from '../../data/investigators';
 import {
@@ -10,26 +10,34 @@ import {
 } from '../../dsp';
 import {
   applyImageNoise,
+  AudioBufferData,
+  AudioTransmissionResult,
   computeImageDifferenceRgba,
   formatImageSnrDb,
   formatPsnrDb,
+  formatSnrDb,
+  generateSyntheticAudio,
   generateSyntheticTestImage,
   generateSyntheticVideoFrames,
   ImageBufferData,
   ImageTransmissionResult,
   MEDIA_LIMITS,
+  SyntheticAudioPreset,
   SyntheticImagePreset,
+  transmitAudioOverAwgn,
   transmitImageOverAwgn,
   transmitVideoFramesOverAwgn,
   VideoFrameData,
   VideoTransmissionResult,
 } from '../../dsp/multimedia';
 import {
+  runAudioTransmissionAsync,
   runImageTransmissionAsync,
   runVideoTransmissionAsync,
 } from '../../dsp/multimediaClient';
 import { useExperimentState } from '../../hooks/useExperimentState';
 import {
+  decodeUploadedAudioFile,
   decodeUploadedImageFile,
   downloadBlob,
   extractVideoFramesFromFile,
@@ -48,6 +56,7 @@ import {
 import { ExperimentControlBar, PendingResultsBanner } from '../ExperimentControlBar';
 import { LiveEquationBinding } from '../engineering/EquationsGuideGrid';
 import { ComparisonAnalysis, InvestigatorLayout, NumericalRow } from '../InvestigatorLayout';
+import { AudioPlayerBar } from '../multimedia/AudioPlayerBar';
 import { ImageCanvasPair } from '../multimedia/ImageCanvasPair';
 import { MediaUploadDropzone } from '../multimedia/MediaUploadDropzone';
 import { VideoFrameComparer } from '../multimedia/VideoFrameComparer';
@@ -59,9 +68,10 @@ interface Props {
   investigatorName: string;
   onUpdateName: (name: string) => void;
   onOpenPresentation: () => void;
+  onOpenUnifiedPresentation?: () => void;
 }
 
-type Inv5AppMode = 'comm' | 'image' | 'video';
+type Inv5AppMode = 'comm' | 'image' | 'video' | 'audio';
 
 interface Inv5CommParams {
   presetId: string;
@@ -103,6 +113,19 @@ interface Inv5VideoParams {
   seedB: number;
 }
 
+interface Inv5AudioParams {
+  presetId: string;
+  audioSource: SyntheticAudioPreset | 'uploaded';
+  uploadVersion: number;
+  durationSec: number;
+  modulationA: ModulationScheme;
+  snrA: number;
+  seedA: number;
+  modulationB: ModulationScheme;
+  snrB: number;
+  seedB: number;
+}
+
 interface ImageLabBundle {
   params: Inv5ImageParams;
   sourceLabel: string;
@@ -120,6 +143,15 @@ interface VideoLabBundle {
   sourceLabel: string;
   resA: VideoTransmissionResult;
   resB: VideoTransmissionResult;
+  labelA: string;
+  labelB: string;
+}
+
+interface AudioLabBundle {
+  params: Inv5AudioParams;
+  sourceLabel: string;
+  resA: AudioTransmissionResult;
+  resB: AudioTransmissionResult;
   labelA: string;
   labelB: string;
 }
@@ -164,6 +196,19 @@ const DEFAULT_VIDEO_PARAMS: Inv5VideoParams = {
   seedB: 702,
 };
 
+const DEFAULT_AUDIO_PARAMS: Inv5AudioParams = {
+  presetId: 'aud_snr_compare',
+  audioSource: 'speech_formant',
+  uploadVersion: 0,
+  durationSec: 1.5,
+  modulationA: 'bpsk',
+  snrA: 9.0,
+  seedA: 801,
+  modulationB: 'bpsk',
+  snrB: 2.5,
+  seedB: 802,
+};
+
 const BASELINE_SYNTH_IMAGE = generateSyntheticTestImage(64, 64, 'calibration_chart');
 const BASELINE_SYNTH_VIDEO = generateSyntheticVideoFrames(
   18,
@@ -171,6 +216,7 @@ const BASELINE_SYNTH_VIDEO = generateSyntheticVideoFrames(
   MEDIA_LIMITS.video.transmissionWidth,
   MEDIA_LIMITS.video.transmissionHeight,
 );
+const BASELINE_SYNTH_AUDIO = generateSyntheticAudio('speech_formant', 8000, 1.5, 800);
 
 function buildInitialImageBundle(): ImageLabBundle {
   const resA = transmitImageOverAwgn(BASELINE_SYNTH_IMAGE, {
@@ -214,6 +260,29 @@ function buildInitialVideoBundle(): VideoLabBundle {
     resB,
     labelA: `Cond A (${DEFAULT_VIDEO_PARAMS.modulationA.toUpperCase()} ${DEFAULT_VIDEO_PARAMS.snrA.toFixed(1)} dB)`,
     labelB: `Cond B (${DEFAULT_VIDEO_PARAMS.modulationB.toUpperCase()} ${DEFAULT_VIDEO_PARAMS.snrB.toFixed(1)} dB)`,
+  };
+}
+
+function buildInitialAudioBundle(): AudioLabBundle {
+  const resA = transmitAudioOverAwgn(BASELINE_SYNTH_AUDIO, {
+    modulation: DEFAULT_AUDIO_PARAMS.modulationA,
+    snrDb: DEFAULT_AUDIO_PARAMS.snrA,
+    seed: DEFAULT_AUDIO_PARAMS.seedA,
+    maxSamples: 12000,
+  });
+  const resB = transmitAudioOverAwgn(BASELINE_SYNTH_AUDIO, {
+    modulation: DEFAULT_AUDIO_PARAMS.modulationB,
+    snrDb: DEFAULT_AUDIO_PARAMS.snrB,
+    seed: DEFAULT_AUDIO_PARAMS.seedB,
+    maxSamples: 12000,
+  });
+  return {
+    params: DEFAULT_AUDIO_PARAMS,
+    sourceLabel: BASELINE_SYNTH_AUDIO.label,
+    resA,
+    resB,
+    labelA: `Cond A (${DEFAULT_AUDIO_PARAMS.modulationA.toUpperCase()} ${DEFAULT_AUDIO_PARAMS.snrA.toFixed(1)} dB)`,
+    labelB: `Cond B (${DEFAULT_AUDIO_PARAMS.modulationB.toUpperCase()} ${DEFAULT_AUDIO_PARAMS.snrB.toFixed(1)} dB)`,
   };
 }
 
@@ -293,6 +362,7 @@ export const Investigator05: React.FC<Props> = ({
   investigatorName,
   onUpdateName,
   onOpenPresentation,
+  onOpenUnifiedPresentation,
 }) => {
   const [appMode, setAppMode] = useState<Inv5AppMode>('comm');
 
@@ -300,11 +370,13 @@ export const Investigator05: React.FC<Props> = ({
   const commCtrl = useExperimentState<Inv5CommParams>(DEFAULT_COMM_PARAMS, false);
   const imgCtrl = useExperimentState<Inv5ImageParams>(DEFAULT_IMAGE_PARAMS, false);
   const vidCtrl = useExperimentState<Inv5VideoParams>(DEFAULT_VIDEO_PARAMS, false);
+  const audCtrl = useExperimentState<Inv5AudioParams>(DEFAULT_AUDIO_PARAMS, false);
 
   const commDraft = commCtrl.draft;
   const commExec = commCtrl.executed;
   const imgDraft = imgCtrl.draft;
   const vidDraft = vidCtrl.draft;
+  const audDraft = audCtrl.draft;
 
   // --- Uploaded Media State (Immutable source copies preserved separately) ---
   const [uploadedImage, setUploadedImage] = useState<ImageBufferData | null>(null);
@@ -323,14 +395,23 @@ export const Investigator05: React.FC<Props> = ({
   const [vidUploadNotice, setVidUploadNotice] = useState<string | null>(null);
   const [vidWorkerError, setVidWorkerError] = useState<string | null>(null);
 
+  const [uploadedAudio, setUploadedAudio] = useState<AudioBufferData | null>(null);
+  const [audUploadLoading, setAudUploadLoading] = useState(false);
+  const [audUploadError, setAudUploadError] = useState<string | null>(null);
+  const [audUploadNotice, setAudUploadNotice] = useState<string | null>(null);
+  const [audWorkerError, setAudWorkerError] = useState<string | null>(null);
+
   const [imageBundle, setImageBundle] = useState<ImageLabBundle>(() => buildInitialImageBundle());
   const [videoBundle, setVideoBundle] = useState<VideoLabBundle>(() => buildInitialVideoBundle());
+  const [audioBundle, setAudioBundle] = useState<AudioLabBundle>(() => buildInitialAudioBundle());
 
   // Sequence cancellation & single-dispatch tracking for async Web Workers
   const imgRunSeqRef = useRef(0);
   const imgLastDispatchedRef = useRef<Inv5ImageParams | null>(null);
   const vidRunSeqRef = useRef(0);
   const vidLastDispatchedRef = useRef<Inv5VideoParams | null>(null);
+  const audRunSeqRef = useRef(0);
+  const audLastDispatchedRef = useRef<Inv5AudioParams | null>(null);
   const pendingCommScenarioRef = useRef(false);
 
   useEffect(() => {
@@ -546,6 +627,73 @@ export const Investigator05: React.FC<Props> = ({
     void executeVideoLab(vidCtrl.draft);
   }, [appMode, vidCtrl.autoRun, vidCtrl.draft, videoBundle.params, executeVideoLab]);
 
+  // --- Audio Lab Async Execution ---
+  const resolveAudioSource = useCallback(
+    (targetParams: Inv5AudioParams, overrideAudio?: AudioBufferData | null): AudioBufferData => {
+      if (targetParams.audioSource === 'uploaded') {
+        const buf = overrideAudio ?? uploadedAudio;
+        if (buf) return buf;
+      }
+      const preset: SyntheticAudioPreset =
+        targetParams.audioSource === 'uploaded' ? 'speech_formant' : targetParams.audioSource;
+      return generateSyntheticAudio(preset, 8000, targetParams.durationSec, 800);
+    },
+    [uploadedAudio],
+  );
+
+  const executeAudioLab = useCallback(
+    async (targetParams: Inv5AudioParams, overrideAudio?: AudioBufferData | null) => {
+      audLastDispatchedRef.current = targetParams;
+      const reqId = ++audRunSeqRef.current;
+      const asyncToken = audCtrl.beginAsyncRun();
+      setAudWorkerError(null);
+
+      try {
+        const sourceAudio = resolveAudioSource(targetParams, overrideAudio);
+        const maxSamples = 12000;
+        const [resA, resB] = await Promise.all([
+          runAudioTransmissionAsync(sourceAudio, {
+            modulation: targetParams.modulationA,
+            snrDb: targetParams.snrA,
+            seed: targetParams.seedA,
+            maxSamples,
+          }),
+          runAudioTransmissionAsync(sourceAudio, {
+            modulation: targetParams.modulationB,
+            snrDb: targetParams.snrB,
+            seed: targetParams.seedB,
+            maxSamples,
+          }),
+        ]);
+
+        if (audRunSeqRef.current !== reqId) return;
+
+        setAudioBundle({
+          params: targetParams,
+          sourceLabel: sourceAudio.label,
+          resA,
+          resB,
+          labelA: `Cond A (${targetParams.modulationA.toUpperCase()} ${targetParams.snrA.toFixed(1)} dB)`,
+          labelB: `Cond B (${targetParams.modulationB.toUpperCase()} ${targetParams.snrB.toFixed(1)} dB)`,
+        });
+        audCtrl.finishAsyncRun(asyncToken, targetParams);
+      } catch (err) {
+        if (audRunSeqRef.current !== reqId) return;
+        audCtrl.cancelAsyncRun();
+        setAudWorkerError(err instanceof Error ? err.message : 'Audio transmission simulation failed.');
+      }
+    },
+    [audCtrl, resolveAudioSource],
+  );
+
+  useEffect(() => {
+    if (appMode !== 'audio' || !audCtrl.autoRun) return;
+    if (audLastDispatchedRef.current === audCtrl.draft || audioBundle.params === audCtrl.draft) {
+      return;
+    }
+    void executeAudioLab(audCtrl.draft);
+  }, [appMode, audCtrl.autoRun, audCtrl.draft, audioBundle.params, executeAudioLab]);
+
   // --- Upload Handlers ---
   const handleImageFileSelected = async (file: File) => {
     setImgUploadLoading(true);
@@ -616,6 +764,32 @@ export const Investigator05: React.FC<Props> = ({
     }
   };
 
+  const handleAudioFileSelected = async (file: File) => {
+    setAudUploadLoading(true);
+    setAudUploadError(null);
+    setAudUploadNotice(null);
+    try {
+      const decoded = await decodeUploadedAudioFile(file);
+      setUploadedAudio(decoded.audio);
+      const nextParams: Inv5AudioParams = {
+        ...audDraft,
+        presetId: 'custom_audio',
+        audioSource: 'uploaded',
+        uploadVersion: audDraft.uploadVersion + 1,
+      };
+      audCtrl.updateDraft(nextParams);
+      const analyzedCount = Math.min(decoded.audio.samples.length, 12000);
+      setAudUploadNotice(
+        `Loaded "${file.name}" (${decoded.audio.sampleRate} Hz). Transmitting first ${analyzedCount.toLocaleString()} samples (${(analyzedCount * 16).toLocaleString()} PCM bits) over AWGN.${decoded.notice ? ` ${decoded.notice}` : ''}`,
+      );
+      await executeAudioLab(nextParams, decoded.audio);
+    } catch (err) {
+      setAudUploadError(err instanceof Error ? err.message : 'Failed to decode uploaded audio.');
+    } finally {
+      setAudUploadLoading(false);
+    }
+  };
+
   // --- Scenario Presets (A–F) ---
   const triggerCommScenario = (next: Inv5CommParams) => {
     setAppMode('comm');
@@ -625,7 +799,7 @@ export const Investigator05: React.FC<Props> = ({
     commCtrl.updateDraft(next);
   };
 
-  const runScenarioPreset = (scenario: 'A' | 'B' | 'C' | 'D' | 'E' | 'F') => {
+  const runScenarioPreset = (scenario: 'A' | 'B' | 'C' | 'D' | 'E' | 'F' | 'G') => {
     if (scenario === 'A') {
       triggerCommScenario({
         ...DEFAULT_COMM_PARAMS,
@@ -708,6 +882,20 @@ export const Investigator05: React.FC<Props> = ({
         seedA: 530,
         seedB: 531,
       });
+    } else if (scenario === 'G') {
+      setAppMode('audio');
+      const next: Inv5AudioParams = {
+        ...audDraft,
+        presetId: 'aud_snr_compare',
+        modulationA: 'bpsk',
+        snrA: 9.0,
+        seedA: 801,
+        modulationB: 'bpsk',
+        snrB: 2.5,
+        seedB: 802,
+      };
+      audCtrl.updateDraft(next);
+      void executeAudioLab(next);
     }
   };
 
@@ -715,6 +903,7 @@ export const Investigator05: React.FC<Props> = ({
     commCtrl.restoreDefaults();
     imgCtrl.restoreDefaults();
     vidCtrl.restoreDefaults();
+    audCtrl.restoreDefaults();
     setUploadedImage(null);
     setUploadedVideoFrames(null);
     setUploadedVideoLabel(null);
@@ -722,12 +911,16 @@ export const Investigator05: React.FC<Props> = ({
       if (prev) URL.revokeObjectURL(prev);
       return null;
     });
+    setUploadedAudio(null);
     setImgUploadError(null);
     setImgUploadNotice(null);
     setVidUploadError(null);
     setVidUploadNotice(null);
+    setAudUploadError(null);
+    setAudUploadNotice(null);
     setImageBundle(buildInitialImageBundle());
     setVideoBundle(buildInitialVideoBundle());
+    setAudioBundle(buildInitialAudioBundle());
   };
 
   const handleExportActiveJson = () => {
@@ -821,7 +1014,7 @@ export const Investigator05: React.FC<Props> = ({
           { type: 'application/json' },
         ),
       );
-    } else {
+    } else if (appMode === 'video') {
       downloadBlob(
         'inv05_video_awgn_transmission.json',
         new Blob(
@@ -853,6 +1046,55 @@ export const Investigator05: React.FC<Props> = ({
                   totalBits: videoBundle.resB.totalBits,
                   totalBitErrors: videoBundle.resB.totalBitErrors,
                   frameMetrics: videoBundle.resB.frameMetrics,
+                },
+              },
+              null,
+              2,
+            ),
+          ],
+          { type: 'application/json' },
+        ),
+      );
+    } else {
+      downloadBlob(
+        'inv05_audio_awgn_transmission.json',
+        new Blob(
+          [
+            JSON.stringify(
+              {
+                investigation: 'Investigator 05 — Audio Transmission over AWGN',
+                runNumber: audCtrl.runNumber,
+                source: audioBundle.sourceLabel,
+                parameters: audioBundle.params,
+                conditionA: {
+                  sampleRate: audioBundle.resA.sampleRate,
+                  analyzedSamples: audioBundle.resA.analyzedSamples,
+                  corruptedSamples: audioBundle.resA.corruptedSamples,
+                  snrDb: audioBundle.resA.snrDb,
+                  psnrDb: audioBundle.resA.psnrDb,
+                  mse: audioBundle.resA.mse,
+                  rmse: audioBundle.resA.rmse,
+                  bitErrors: audioBundle.resA.comm.bitErrors,
+                  totalBits: audioBundle.resA.comm.totalBits,
+                  empiricalBer: audioBundle.resA.comm.empiricalBer,
+                  theoreticalBer: audioBundle.resA.comm.theoreticalBer,
+                  empiricalSer: audioBundle.resA.comm.empiricalSer,
+                  constellationStats: audioBundle.resA.comm.constellationStats,
+                },
+                conditionB: {
+                  sampleRate: audioBundle.resB.sampleRate,
+                  analyzedSamples: audioBundle.resB.analyzedSamples,
+                  corruptedSamples: audioBundle.resB.corruptedSamples,
+                  snrDb: audioBundle.resB.snrDb,
+                  psnrDb: audioBundle.resB.psnrDb,
+                  mse: audioBundle.resB.mse,
+                  rmse: audioBundle.resB.rmse,
+                  bitErrors: audioBundle.resB.comm.bitErrors,
+                  totalBits: audioBundle.resB.comm.totalBits,
+                  empiricalBer: audioBundle.resB.comm.empiricalBer,
+                  theoreticalBer: audioBundle.resB.comm.theoreticalBer,
+                  empiricalSer: audioBundle.resB.comm.empiricalSer,
+                  constellationStats: audioBundle.resB.comm.constellationStats,
                 },
               },
               null,
@@ -1084,7 +1326,7 @@ export const Investigator05: React.FC<Props> = ({
 
   // --- Accessible Switcher & Scenarios Header Slot ---
   const handleTabKeyDown = (e: React.KeyboardEvent, idx: number) => {
-    const order: Inv5AppMode[] = ['comm', 'image', 'video'];
+    const order: Inv5AppMode[] = ['comm', 'image', 'video', 'audio'];
     let nextMode: Inv5AppMode | null = null;
     if (e.key === 'ArrowRight') {
       nextMode = order[(idx + 1) % order.length];
@@ -1127,6 +1369,11 @@ export const Investigator05: React.FC<Props> = ({
               label: '3. Video Transmission Lab',
               icon: Film,
             },
+            {
+              id: 'audio' as const,
+              label: '4. Audio Transmission Lab',
+              icon: Volume2,
+            },
           ].map((tab, idx) => {
             const active = appMode === tab.id;
             const Icon = tab.icon;
@@ -1157,7 +1404,7 @@ export const Investigator05: React.FC<Props> = ({
         </span>
       </div>
 
-      {/* Interactive Experiments A–F Quick Launcher */}
+      {/* Interactive Experiments A–G Quick Launcher */}
       <div className="bg-[#080D18] border border-slate-800 rounded-lg px-3.5 py-2.5 flex flex-wrap items-center gap-2 text-xs">
         <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 mr-1">
           Interactive Experiments:
@@ -1169,6 +1416,7 @@ export const Investigator05: React.FC<Props> = ({
           { id: 'D' as const, label: 'D: Image Low vs High SNR' },
           { id: 'E' as const, label: 'E: Video Low vs High SNR' },
           { id: 'F' as const, label: 'F: Theory vs Simulated BER' },
+          { id: 'G' as const, label: 'G: Audio Low vs High SNR' },
         ].map((exp) => (
           <button
             key={exp.id}
@@ -2114,6 +2362,286 @@ export const Investigator05: React.FC<Props> = ({
     </div>
   );
 
+  // --- Tab 4 Controls & Plots (Audio Transmission Lab) ---
+  const audioApplicationControls = (
+    <div className="space-y-4 text-xs">
+      <div className="space-y-1.5">
+        <label htmlFor="inv5-aud-source" className="block text-slate-300 font-medium">
+          Audio Signal Source (16-Bit PCM Payload)
+        </label>
+        <select
+          id="inv5-aud-source"
+          value={audDraft.audioSource === 'uploaded' && !uploadedAudio ? 'speech_formant' : audDraft.audioSource}
+          onChange={(e) =>
+            audCtrl.updateDraft({
+              presetId: 'custom',
+              audioSource: e.target.value as Inv5AudioParams['audioSource'],
+            })
+          }
+          className="w-full bg-[#080D18] border border-slate-700 rounded px-2.5 py-1.5 text-slate-100"
+        >
+          <option value="speech_formant">Synthetic Speech-Like Formant Signal</option>
+          <option value="harmonic">Synthetic Musical Harmonic Chord (220 Hz)</option>
+          <option value="chirp">Synthetic Frequency Chirp Sweep</option>
+          {uploadedAudio && <option value="uploaded">Uploaded: {uploadedAudio.label}</option>}
+        </select>
+      </div>
+
+      <MediaUploadDropzone
+        label="Upload WAV / MP3 / OGG / M4A Audio"
+        accept=".wav,.mp3,.ogg,.m4a,.aac,.webm,audio/*"
+        hint="Max 20 MB · First 12,000 samples (192,000 16-bit PCM bits) transmitted over AWGN"
+        onFileSelected={handleAudioFileSelected}
+        loading={audUploadLoading}
+        error={audUploadError}
+        notice={audUploadNotice}
+      />
+
+      {audDraft.audioSource !== 'uploaded' && (
+        <div className="space-y-1">
+          <div className="flex justify-between">
+            <label htmlFor="inv5-aud-dur" className="text-slate-300">
+              Clip Duration (at 8 kHz)
+            </label>
+            <span className="font-mono tabular-nums text-cyan-300">{audDraft.durationSec.toFixed(1)} s</span>
+          </div>
+          <input
+            id="inv5-aud-dur"
+            type="range"
+            min={0.5}
+            max={1.5}
+            step={0.25}
+            value={audDraft.durationSec}
+            onChange={(e) =>
+              audCtrl.updateDraft({ presetId: 'custom', durationSec: Number(e.target.value) })
+            }
+            className="w-full"
+          />
+        </div>
+      )}
+
+      {/* Condition A Audio Channel */}
+      <div className="pt-2 border-t border-slate-800 space-y-2.5">
+        <div className="text-[11px] font-semibold uppercase tracking-wider text-cyan-300">
+          Condition A Channel Settings
+        </div>
+        <div className="grid grid-cols-2 gap-1.5 bg-[#080D18] p-1 rounded-md border border-slate-800">
+          {(['bpsk', 'qpsk'] as const).map((m) => (
+            <button
+              key={m}
+              type="button"
+              onClick={() => audCtrl.updateDraft({ presetId: 'custom', modulationA: m })}
+              className={`py-1 rounded text-[11px] font-medium uppercase ${
+                audDraft.modulationA === m
+                  ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/40'
+                  : 'text-slate-400 hover:text-slate-200'
+              }`}
+            >
+              {m}
+            </button>
+          ))}
+        </div>
+        <div className="space-y-1">
+          <div className="flex justify-between">
+            <label htmlFor="inv5-aud-snra" className="text-slate-300">
+              Cond A SNR (Eb/N0)
+            </label>
+            <span className="font-mono tabular-nums text-cyan-300">{audDraft.snrA.toFixed(1)} dB</span>
+          </div>
+          <input
+            id="inv5-aud-snra"
+            type="range"
+            min={0}
+            max={12}
+            step={0.5}
+            value={audDraft.snrA}
+            onChange={(e) => audCtrl.updateDraft({ presetId: 'custom', snrA: Number(e.target.value) })}
+            className="w-full"
+          />
+        </div>
+      </div>
+
+      {/* Condition B Audio Channel */}
+      <div className="pt-2 border-t border-slate-800 space-y-2.5">
+        <div className="text-[11px] font-semibold uppercase tracking-wider text-amber-300">
+          Condition B Channel Settings
+        </div>
+        <div className="grid grid-cols-2 gap-1.5 bg-[#080D18] p-1 rounded-md border border-slate-800">
+          {(['bpsk', 'qpsk'] as const).map((m) => (
+            <button
+              key={m}
+              type="button"
+              onClick={() => audCtrl.updateDraft({ presetId: 'custom', modulationB: m })}
+              className={`py-1 rounded text-[11px] font-medium uppercase ${
+                audDraft.modulationB === m
+                  ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40'
+                  : 'text-slate-400 hover:text-slate-200'
+              }`}
+            >
+              {m}
+            </button>
+          ))}
+        </div>
+        <div className="space-y-1">
+          <div className="flex justify-between">
+            <label htmlFor="inv5-aud-snrb" className="text-slate-300">
+              Cond B SNR (Eb/N0)
+            </label>
+            <span className="font-mono tabular-nums text-amber-300">{audDraft.snrB.toFixed(1)} dB</span>
+          </div>
+          <input
+            id="inv5-aud-snrb"
+            type="range"
+            min={0}
+            max={12}
+            step={0.5}
+            value={audDraft.snrB}
+            onChange={(e) => audCtrl.updateDraft({ presetId: 'custom', snrB: Number(e.target.value) })}
+            className="w-full"
+          />
+        </div>
+        <div className="grid grid-cols-2 gap-2">
+          <div>
+            <label htmlFor="inv5-aud-seeda" className="block text-[11px] text-slate-400 mb-0.5">
+              Seed A
+            </label>
+            <input
+              id="inv5-aud-seeda"
+              type="number"
+              value={audDraft.seedA}
+              onChange={(e) =>
+                audCtrl.updateDraft({ presetId: 'custom', seedA: Number(e.target.value) || 1 })
+              }
+              className="w-full bg-[#080D18] border border-slate-700 rounded px-2 py-1 font-mono text-slate-100"
+            />
+          </div>
+          <div>
+            <label htmlFor="inv5-aud-seedb" className="block text-[11px] text-slate-400 mb-0.5">
+              Seed B
+            </label>
+            <input
+              id="inv5-aud-seedb"
+              type="number"
+              value={audDraft.seedB}
+              onChange={(e) =>
+                audCtrl.updateDraft({ presetId: 'custom', seedB: Number(e.target.value) || 1 })
+              }
+              className="w-full bg-[#080D18] border border-slate-700 rounded px-2 py-1 font-mono text-slate-100"
+            />
+          </div>
+        </div>
+      </div>
+
+      {audWorkerError && (
+        <div role="alert" className="bg-rose-950/40 border border-rose-500/40 rounded px-3 py-2 text-xs text-rose-200">
+          {audWorkerError}
+        </div>
+      )}
+
+      <ExperimentControlBar
+        status={audCtrl.status}
+        runNumber={audCtrl.runNumber}
+        isDirty={audCtrl.isDirty}
+        autoRun={audCtrl.autoRun}
+        onToggleAutoRun={audCtrl.setAutoRun}
+        onRun={() => void executeAudioLab(audDraft)}
+        onCancel={() => {
+          audRunSeqRef.current += 1;
+          audCtrl.cancelOrRevert();
+        }}
+        onRestoreDefaults={() => {
+          audCtrl.restoreDefaults();
+          void executeAudioLab(DEFAULT_AUDIO_PARAMS);
+        }}
+        onExportJson={handleExportActiveJson}
+      />
+    </div>
+  );
+
+  const audioTracks = useMemo(
+    () => [
+      {
+        id: 'tx_orig',
+        label: `Original TX (${audioBundle.sourceLabel})`,
+        samples: audioBundle.resA.txSamples,
+        sampleRate: audioBundle.resA.sampleRate,
+        filename: 'inv05_audio_original_tx.wav',
+        accent: 'emerald' as const,
+      },
+      {
+        id: 'rx_cond_a',
+        label: `Received ${audioBundle.labelA}`,
+        samples: audioBundle.resA.rxSamples,
+        sampleRate: audioBundle.resA.sampleRate,
+        filename: 'inv05_audio_rx_cond_a.wav',
+        accent: 'cyan' as const,
+      },
+      {
+        id: 'rx_cond_b',
+        label: `Received ${audioBundle.labelB}`,
+        samples: audioBundle.resB.rxSamples,
+        sampleRate: audioBundle.resB.sampleRate,
+        filename: 'inv05_audio_rx_cond_b.wav',
+        accent: 'amber' as const,
+      },
+    ],
+    [audioBundle],
+  );
+
+  const audioApplicationPlots = (
+    <div className="space-y-4">
+      <div className="bg-[#080D18] border border-slate-800 rounded-lg px-3.5 py-2.5 text-[11px] text-slate-300 flex flex-wrap items-center justify-between gap-2">
+        <span>
+          <strong className="text-slate-100">16-Bit PCM Audio Link:</strong>{' '}
+          {audioBundle.resA.analyzedSamples.toLocaleString()} samples @ {audioBundle.resA.sampleRate} Hz (
+          {audioBundle.resA.comm.totalBits.toLocaleString()} bits) → AWGN in Web Worker → Reconstructed WAV
+        </span>
+        <span className="font-mono text-slate-400">
+          MSB flips cause full-scale ±0.5/±1.0 pops
+        </span>
+      </div>
+
+      <AudioPlayerBar tracks={audioTracks} />
+
+      <LineSeriesPlot
+        title={`Original TX vs. Received Cond B Waveform (${audioBundle.labelB})`}
+        xLabel="Time (s)"
+        yLabel="Amplitude (FS)"
+        series={[
+          {
+            id: 'audTx',
+            label: 'Original TX Audio',
+            color: '#10B981',
+            strokeWidth: 1.5,
+            points: audioBundle.resA.txWaveformPts,
+          },
+          {
+            id: 'audRxB',
+            label: `Received ${audioBundle.labelB}`,
+            color: '#F59E0B',
+            points: audioBundle.resB.rxWaveformPts,
+          },
+        ]}
+        testId="inv5-audio-waveform-plot"
+      />
+
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <ConstellationPlot
+          title={`Audio Cond A: ${audioBundle.params.modulationA.toUpperCase()} @ ${audioBundle.params.snrA.toFixed(1)} dB`}
+          points={audioBundle.resA.comm.constellation}
+          modulation={audioBundle.params.modulationA}
+          testId="inv5-aud-constellation-a"
+        />
+        <ConstellationPlot
+          title={`Audio Cond B: ${audioBundle.params.modulationB.toUpperCase()} @ ${audioBundle.params.snrB.toFixed(1)} dB`}
+          points={audioBundle.resB.comm.constellation}
+          modulation={audioBundle.params.modulationB}
+          testId="inv5-aud-constellation-b"
+        />
+      </div>
+    </div>
+  );
+
   // --- Active Metrics, Labels, Comparison Analysis & Direct Answers ---
   const activeMeta = useMemo<{
     applicationTitle: string;
@@ -2316,76 +2844,159 @@ export const Investigator05: React.FC<Props> = ({
       };
     }
 
-    // Video mode
-    const a = videoBundle.resA;
-    const b = videoBundle.resB;
+    if (appMode === 'video') {
+      const a = videoBundle.resA;
+      const b = videoBundle.resB;
+      const rows: NumericalRow[] = [
+        {
+          metric: 'Video Payload & Dimensions',
+          theoretical: `${a.txFrames.length} frames @ ${a.fps} FPS`,
+          conditionA: `${a.width}×${a.height} (${a.totalBits.toLocaleString()} bits)`,
+          conditionB: `${b.width}×${b.height} (${b.totalBits.toLocaleString()} bits)`,
+          unit: 'sequence',
+        },
+        {
+          metric: 'Aggregate Bit Errors & BER',
+          theoretical: `A: ${a.theoreticalBer.toExponential(2)} | B: ${b.theoreticalBer.toExponential(2)}`,
+          conditionA: formatObservedBer(a.totalBitErrors, a.totalBits, a.theoreticalBer),
+          conditionB: formatObservedBer(b.totalBitErrors, b.totalBits, b.theoreticalBer),
+          unit: 'ratio',
+        },
+        {
+          metric: 'Aggregate Symbol Error Rate (SER)',
+          theoretical: `A: ${theoreticalSerAwgn(videoBundle.params.modulationA, videoBundle.params.snrA).toExponential(2)} | B: ${theoreticalSerAwgn(videoBundle.params.modulationB, videoBundle.params.snrB).toExponential(2)}`,
+          conditionA: `${a.meanSer.toExponential(3)} (${a.totalSymbolErrors} sym err)`,
+          conditionB: `${b.meanSer.toExponential(3)} (${b.totalSymbolErrors} sym err)`,
+          unit: 'ratio',
+        },
+        {
+          metric: 'Mean Frame PSNR (Finite Frames)',
+          theoretical: '+Inf (lossless)',
+          conditionA: formatPsnrDb(a.meanPsnrDb),
+          conditionB: formatPsnrDb(b.meanPsnrDb),
+          unit: 'dB',
+        },
+        {
+          metric: 'PSNR Range Across Frames (Min .. Max)',
+          theoretical: 'Constant channel',
+          conditionA: `${formatPsnrDb(a.minPsnrDb)} .. ${formatPsnrDb(a.maxPsnrDb)}`,
+          conditionB: `${formatPsnrDb(b.minPsnrDb)} .. ${formatPsnrDb(b.maxPsnrDb)}`,
+          unit: 'dB',
+        },
+      ];
+
+      return {
+        applicationTitle: 'Video Frame Sequence Transmission Laboratory (AWGN)',
+        conditionALabel: videoBundle.labelA,
+        conditionBLabel: videoBundle.labelB,
+        numericalRows: rows,
+        comparisonAnalysis: {
+          whatChanged: `${videoBundle.labelA} sent ${a.txFrames.length} frames with ${a.totalBitErrors.toLocaleString()} bit errors (avg PSNR = ${formatPsnrDb(a.meanPsnrDb)} dB), while ${videoBundle.labelB} had ${b.totalBitErrors.toLocaleString()} bit errors (avg PSNR = ${formatPsnrDb(b.meanPsnrDb)} dB).`,
+          whyItChanged:
+            'Each video frame sends raw RGB pixel bits separately through random AWGN noise, so frame clarity wobbles slightly around the channel error rate from frame to frame.',
+          mathProperty:
+            'Sending each frame on its own keeps bit errors localized to single frames instead of freezing or smearing later video frames.',
+          engineeringConclusion:
+            'Compressed video streams (like H.264) need strong FEC and packet recovery because even one corrupted frame header can break many frames in a row.',
+          whatToInvestigateNext:
+            'Step through the video frames or compare Min vs. Max frame PSNR to see how random noise bursts vary over time.',
+          whatEngineerShouldDo:
+            b.meanPsnrDb < 28
+              ? 'Increase Cond B SNR to ≥ 8 dB so frame-to-frame RGB sparkles disappear across playback.'
+              : 'Notice how Gray-QPSK doubles video throughput at the same Eb/N0 once SNR clears ~8 dB.',
+        },
+        interpretationText: `Across ${a.txFrames.length} frames of "${videoBundle.sourceLabel}", Cond A averaged ${formatPsnrDb(a.meanPsnrDb)} dB PSNR and Cond B averaged ${formatPsnrDb(b.meanPsnrDb)} dB PSNR.`,
+        directAnswerText: `Lowering SNR across a video stream raises bit errors on every frame: Cond A held ${formatPsnrDb(a.meanPsnrDb)} dB average PSNR while Cond B dropped to ${formatPsnrDb(b.meanPsnrDb)} dB with flashing RGB pixel speckles.`,
+        appBanner: vidCtrl.isDirty ? (
+          <PendingResultsBanner
+            runNumber={vidCtrl.runNumber}
+            onRun={() => void executeVideoLab(vidDraft)}
+            onRevert={() => {
+              vidRunSeqRef.current += 1;
+              vidCtrl.cancelOrRevert();
+            }}
+          />
+        ) : undefined,
+      };
+    }
+
+    // Audio mode
+    const a = audioBundle.resA;
+    const b = audioBundle.resB;
     const rows: NumericalRow[] = [
       {
-        metric: 'Video Payload & Dimensions',
-        theoretical: `${a.txFrames.length} frames @ ${a.fps} FPS`,
-        conditionA: `${a.width}×${a.height} (${a.totalBits.toLocaleString()} bits)`,
-        conditionB: `${b.width}×${b.height} (${b.totalBits.toLocaleString()} bits)`,
-        unit: 'sequence',
+        metric: 'Audio PCM Payload',
+        theoretical: '16 bits/sample (MSB first)',
+        conditionA: `${a.analyzedSamples.toLocaleString()} smp (${a.comm.totalBits.toLocaleString()} b)`,
+        conditionB: `${b.analyzedSamples.toLocaleString()} smp (${b.comm.totalBits.toLocaleString()} b)`,
+        unit: 'stream',
       },
       {
-        metric: 'Aggregate Bit Errors & BER',
-        theoretical: `A: ${a.theoreticalBer.toExponential(2)} | B: ${b.theoreticalBer.toExponential(2)}`,
-        conditionA: formatObservedBer(a.totalBitErrors, a.totalBits, a.theoreticalBer),
-        conditionB: formatObservedBer(b.totalBitErrors, b.totalBits, b.theoreticalBer),
+        metric: 'Channel Bit Errors & Empirical BER',
+        theoretical: `A: ${a.comm.theoreticalBer.toExponential(2)} | B: ${b.comm.theoreticalBer.toExponential(2)}`,
+        conditionA: formatObservedBer(a.comm.bitErrors, a.comm.totalBits, a.comm.theoreticalBer),
+        conditionB: formatObservedBer(b.comm.bitErrors, b.comm.totalBits, b.comm.theoreticalBer),
         unit: 'ratio',
       },
       {
-        metric: 'Aggregate Symbol Error Rate (SER)',
-        theoretical: `A: ${theoreticalSerAwgn(videoBundle.params.modulationA, videoBundle.params.snrA).toExponential(2)} | B: ${theoreticalSerAwgn(videoBundle.params.modulationB, videoBundle.params.snrB).toExponential(2)}`,
-        conditionA: `${a.meanSer.toExponential(3)} (${a.totalSymbolErrors} sym err)`,
-        conditionB: `${b.meanSer.toExponential(3)} (${b.totalSymbolErrors} sym err)`,
-        unit: 'ratio',
+        metric: 'Corrupted Audio Samples (out of total)',
+        theoretical: 'Any flipped PCM bit alters sample',
+        conditionA: `${a.corruptedSamples.toLocaleString()} / ${a.analyzedSamples.toLocaleString()}`,
+        conditionB: `${b.corruptedSamples.toLocaleString()} / ${b.analyzedSamples.toLocaleString()}`,
+        unit: 'samples',
       },
       {
-        metric: 'Mean Frame PSNR (Finite Frames)',
+        metric: 'Reconstructed Audio SNR',
         theoretical: '+Inf (lossless)',
-        conditionA: formatPsnrDb(a.meanPsnrDb),
-        conditionB: formatPsnrDb(b.meanPsnrDb),
+        conditionA: formatSnrDb(a.snrDb),
+        conditionB: formatSnrDb(b.snrDb),
         unit: 'dB',
       },
       {
-        metric: 'PSNR Range Across Frames (Min .. Max)',
-        theoretical: 'Constant channel',
-        conditionA: `${formatPsnrDb(a.minPsnrDb)} .. ${formatPsnrDb(a.maxPsnrDb)}`,
-        conditionB: `${formatPsnrDb(b.minPsnrDb)} .. ${formatPsnrDb(b.maxPsnrDb)}`,
+        metric: 'Waveform MSE / RMSE',
+        theoretical: '0 (lossless)',
+        conditionA: `MSE=${a.mse.toExponential(2)} | RMSE=${a.rmse.toFixed(4)}`,
+        conditionB: `MSE=${b.mse.toExponential(2)} | RMSE=${b.rmse.toFixed(4)}`,
+        unit: 'FS',
+      },
+      {
+        metric: 'Audio Peak Signal-to-Noise Ratio (PSNR)',
+        theoretical: '+Inf (lossless)',
+        conditionA: formatPsnrDb(a.psnrDb),
+        conditionB: formatPsnrDb(b.psnrDb),
         unit: 'dB',
       },
     ];
 
     return {
-      applicationTitle: 'Video Frame Sequence Transmission Laboratory (AWGN)',
-      conditionALabel: videoBundle.labelA,
-      conditionBLabel: videoBundle.labelB,
+      applicationTitle: 'Audio Bitstream Transmission Laboratory (16-Bit PCM over AWGN)',
+      conditionALabel: audioBundle.labelA,
+      conditionBLabel: audioBundle.labelB,
       numericalRows: rows,
       comparisonAnalysis: {
-        whatChanged: `${videoBundle.labelA} sent ${a.txFrames.length} frames with ${a.totalBitErrors.toLocaleString()} bit errors (avg PSNR = ${formatPsnrDb(a.meanPsnrDb)} dB), while ${videoBundle.labelB} had ${b.totalBitErrors.toLocaleString()} bit errors (avg PSNR = ${formatPsnrDb(b.meanPsnrDb)} dB).`,
+        whatChanged: `${audioBundle.labelA} sent ${a.comm.totalBits.toLocaleString()} PCM audio bits with ${a.comm.bitErrors.toLocaleString()} errors (Audio SNR = ${formatSnrDb(a.snrDb)} dB), whereas ${audioBundle.labelB} suffered ${b.comm.bitErrors.toLocaleString()} errors (Audio SNR = ${formatSnrDb(b.snrDb)} dB).`,
         whyItChanged:
-          'Each video frame sends raw RGB pixel bits separately through random AWGN noise, so frame clarity wobbles slightly around the channel error rate from frame to frame.',
+          'Each 16-bit audio sample transmits its sign/top bits first down to its smallest bit. Flipping an upper bit creates a huge ±0.5 or ±1.0 full-scale click spike on the waveform.',
         mathProperty:
-          'Sending each frame on its own keeps bit errors localized to single frames instead of freezing or smearing later video frames.',
+          'In uncoded PCM, MSB flips inject large impulse outliers so waveform MSE scales sharply with BER rather than sounding like smooth low-level hiss.',
         engineeringConclusion:
-          'Compressed video streams (like H.264) need strong FEC and packet recovery because even one corrupted frame header can break many frames in a row.',
+          'Real wireless voice/audio radios protect compressed AAC/Opus frames with FEC and CRC concealment so bit errors do not trigger harsh audible clicks.',
         whatToInvestigateNext:
-          'Step through the video frames or compare Min vs. Max frame PSNR to see how random noise bursts vary over time.',
+          'Press Play on Original TX, Cond A, and Cond B to hear the exact difference between clean audio and impulsive MSB bit-flip clicks.',
         whatEngineerShouldDo:
-          b.meanPsnrDb < 28
-            ? 'Increase Cond B SNR to ≥ 8 dB so frame-to-frame RGB sparkles disappear across playback.'
-            : 'Notice how Gray-QPSK doubles video throughput at the same Eb/N0 once SNR clears ~8 dB.',
+          b.snrDb < 35
+            ? 'Increase Cond B Eb/N0 to ≥ 8.5 dB so BER drops below 10⁻⁴ and impulsive clicks disappear.'
+            : 'Compare BPSK vs. Gray-QPSK at ≥ 8.5 dB to confirm QPSK doubles audio bitrate at matched audio SNR.',
       },
-      interpretationText: `Across ${a.txFrames.length} frames of "${videoBundle.sourceLabel}", Cond A averaged ${formatPsnrDb(a.meanPsnrDb)} dB PSNR and Cond B averaged ${formatPsnrDb(b.meanPsnrDb)} dB PSNR.`,
-      directAnswerText: `Lowering SNR across a video stream raises bit errors on every frame: Cond A held ${formatPsnrDb(a.meanPsnrDb)} dB average PSNR while Cond B dropped to ${formatPsnrDb(b.meanPsnrDb)} dB with flashing RGB pixel speckles.`,
-      appBanner: vidCtrl.isDirty ? (
+      interpretationText: `On "${audioBundle.sourceLabel}" (${a.analyzedSamples.toLocaleString()} samples @ ${a.sampleRate} Hz), Cond A held Audio SNR = ${formatSnrDb(a.snrDb)} dB (${a.corruptedSamples} corrupted samples) vs. Cond B = ${formatSnrDb(b.snrDb)} dB (${b.corruptedSamples} corrupted samples).`,
+      directAnswerText: `Lowering channel SNR flips high-order 16-bit PCM bits into sharp waveform spikes: ${audioBundle.labelA} preserved ${formatSnrDb(a.snrDb)} dB audio SNR, whereas ${audioBundle.labelB} dropped to ${formatSnrDb(b.snrDb)} dB with ${b.corruptedSamples.toLocaleString()} corrupted audio samples.`,
+      appBanner: audCtrl.isDirty ? (
         <PendingResultsBanner
-          runNumber={vidCtrl.runNumber}
-          onRun={() => void executeVideoLab(vidDraft)}
+          runNumber={audCtrl.runNumber}
+          onRun={() => void executeAudioLab(audDraft)}
           onRevert={() => {
-            vidRunSeqRef.current += 1;
-            vidCtrl.cancelOrRevert();
+            audRunSeqRef.current += 1;
+            audCtrl.cancelOrRevert();
           }}
         />
       ) : undefined,
@@ -2403,6 +3014,10 @@ export const Investigator05: React.FC<Props> = ({
     vidCtrl,
     vidDraft,
     executeVideoLab,
+    audioBundle,
+    audCtrl,
+    audDraft,
+    executeAudioLab,
   ]);
 
   const commPendingBanner = commCtrl.isDirty ? (
@@ -2440,16 +3055,29 @@ export const Investigator05: React.FC<Props> = ({
         imgPsnrB: imageBundle.resB.quality.psnrDb,
       });
     }
+    if (appMode === 'video') {
+      return evaluateInv5Alerts({
+        mode: 'video',
+        snrA: videoBundle.params.snrA,
+        snrB: videoBundle.params.snrB,
+        modA: videoBundle.params.modulationA,
+        modB: videoBundle.params.modulationB,
+        vidMeanPsnrA: videoBundle.resA.meanPsnrDb,
+        vidMeanPsnrB: videoBundle.resB.meanPsnrDb,
+      });
+    }
     return evaluateInv5Alerts({
-      mode: 'video',
-      snrA: videoBundle.params.snrA,
-      snrB: videoBundle.params.snrB,
-      modA: videoBundle.params.modulationA,
-      modB: videoBundle.params.modulationB,
-      vidMeanPsnrA: videoBundle.resA.meanPsnrDb,
-      vidMeanPsnrB: videoBundle.resB.meanPsnrDb,
+      mode: 'audio',
+      snrA: audioBundle.params.snrA,
+      snrB: audioBundle.params.snrB,
+      modA: audioBundle.params.modulationA,
+      modB: audioBundle.params.modulationB,
+      audioSnrADb: audioBundle.resA.snrDb,
+      audioSnrBDb: audioBundle.resB.snrDb,
+      audioCorruptedSamplesB: audioBundle.resB.corruptedSamples,
+      audioTotalSamples: audioBundle.resB.analyzedSamples,
     });
-  }, [appMode, commExec, commSim, imageBundle, videoBundle]);
+  }, [appMode, commExec, commSim, imageBundle, videoBundle, audioBundle]);
 
   const handleApplyAdjustment = useCallback(
     (adj: ProposedAdjustment) => {
@@ -2464,11 +3092,17 @@ export const Investigator05: React.FC<Props> = ({
         void executeImageLab(next);
         return;
       }
-      const next = { ...vidDraft, presetId: 'custom', ...(adj.patch as Partial<Inv5VideoParams>) };
-      vidCtrl.updateDraft(next);
-      void executeVideoLab(next);
+      if (appMode === 'video') {
+        const next = { ...vidDraft, presetId: 'custom', ...(adj.patch as Partial<Inv5VideoParams>) };
+        vidCtrl.updateDraft(next);
+        void executeVideoLab(next);
+        return;
+      }
+      const next = { ...audDraft, presetId: 'custom', ...(adj.patch as Partial<Inv5AudioParams>) };
+      audCtrl.updateDraft(next);
+      void executeAudioLab(next);
     },
-    [appMode, commCtrl, imgDraft, imgCtrl, executeImageLab, vidDraft, vidCtrl, executeVideoLab],
+    [appMode, commCtrl, imgDraft, imgCtrl, executeImageLab, vidDraft, vidCtrl, executeVideoLab, audDraft, audCtrl, executeAudioLab],
   );
 
   const handleApplyChallengePatch = useCallback(
@@ -2484,11 +3118,17 @@ export const Investigator05: React.FC<Props> = ({
         void executeImageLab(next);
         return;
       }
-      const next = { ...vidDraft, presetId: 'custom', ...(patch as Partial<Inv5VideoParams>) };
-      vidCtrl.updateDraft(next);
-      void executeVideoLab(next);
+      if (appMode === 'video') {
+        const next = { ...vidDraft, presetId: 'custom', ...(patch as Partial<Inv5VideoParams>) };
+        vidCtrl.updateDraft(next);
+        void executeVideoLab(next);
+        return;
+      }
+      const next = { ...audDraft, presetId: 'custom', ...(patch as Partial<Inv5AudioParams>) };
+      audCtrl.updateDraft(next);
+      void executeAudioLab(next);
     },
-    [appMode, commCtrl, imgDraft, imgCtrl, executeImageLab, vidDraft, vidCtrl, executeVideoLab],
+    [appMode, commCtrl, imgDraft, imgCtrl, executeImageLab, vidDraft, vidCtrl, executeVideoLab, audDraft, audCtrl, executeAudioLab],
   );
 
   const liveEquationBindings: LiveEquationBinding[] = useMemo(() => {
@@ -2504,7 +3144,7 @@ export const Investigator05: React.FC<Props> = ({
         },
         {
           equationId: 'pcm-image-mse',
-          liveSummary: `Open the Image or Video tabs to watch [[math:\\mathbb{E}[\\text{MSE}] \\approx 21{,}845\\cdot P_b]] turn flipped MSBs into colored pixel speckles.`,
+          liveSummary: `Open Image, Video, or Audio tabs to watch [[math:\\mathbb{E}[\\text{MSE}] \\approx 21{,}845\\cdot P_b]] turn flipped MSBs into pixel speckles or PCM clicks.`,
         },
       ];
     }
@@ -2524,21 +3164,37 @@ export const Investigator05: React.FC<Props> = ({
         },
       ];
     }
+    if (appMode === 'video') {
+      return [
+        {
+          equationId: 'awgn-noise-cal',
+          liveSummary: `Video Cond A (${videoBundle.params.snrA.toFixed(1)} dB) vs Cond B (${videoBundle.params.snrB.toFixed(1)} dB) over ${videoBundle.resA.txFrames.length} frames.`,
+        },
+        {
+          equationId: 'theoretical-ber',
+          liveSummary: `Cond A BER = ${formatObservedBer(videoBundle.resA.totalBitErrors, videoBundle.resA.totalBits, videoBundle.resA.theoreticalBer)} | Cond B BER = ${formatObservedBer(videoBundle.resB.totalBitErrors, videoBundle.resB.totalBits, videoBundle.resB.theoreticalBer)}.`,
+        },
+        {
+          equationId: 'pcm-image-mse',
+          liveSummary: `Average Frame PSNR: Cond A = ${formatPsnrDb(videoBundle.resA.meanPsnrDb)} dB vs Cond B = ${formatPsnrDb(videoBundle.resB.meanPsnrDb)} dB.`,
+        },
+      ];
+    }
     return [
       {
         equationId: 'awgn-noise-cal',
-        liveSummary: `Video Cond A (${videoBundle.params.snrA.toFixed(1)} dB) vs Cond B (${videoBundle.params.snrB.toFixed(1)} dB) over ${videoBundle.resA.txFrames.length} frames.`,
+        liveSummary: `Audio Cond A (${audioBundle.params.snrA.toFixed(1)} dB, ${audioBundle.params.modulationA.toUpperCase()}) vs Cond B (${audioBundle.params.snrB.toFixed(1)} dB, ${audioBundle.params.modulationB.toUpperCase()}).`,
       },
       {
         equationId: 'theoretical-ber',
-        liveSummary: `Cond A BER = ${formatObservedBer(videoBundle.resA.totalBitErrors, videoBundle.resA.totalBits, videoBundle.resA.theoreticalBer)} | Cond B BER = ${formatObservedBer(videoBundle.resB.totalBitErrors, videoBundle.resB.totalBits, videoBundle.resB.theoreticalBer)}.`,
+        liveSummary: `Cond A BER = ${formatObservedBer(audioBundle.resA.comm.bitErrors, audioBundle.resA.comm.totalBits, audioBundle.resA.comm.theoreticalBer)} | Cond B BER = ${formatObservedBer(audioBundle.resB.comm.bitErrors, audioBundle.resB.comm.totalBits, audioBundle.resB.comm.theoreticalBer)}.`,
       },
       {
         equationId: 'pcm-image-mse',
-        liveSummary: `Average Frame PSNR: Cond A = ${formatPsnrDb(videoBundle.resA.meanPsnrDb)} dB vs Cond B = ${formatPsnrDb(videoBundle.resB.meanPsnrDb)} dB.`,
+        liveSummary: `Audio SNR: Cond A = ${formatSnrDb(audioBundle.resA.snrDb)} dB (${audioBundle.resA.corruptedSamples} smp err) | Cond B = ${formatSnrDb(audioBundle.resB.snrDb)} dB (${audioBundle.resB.corruptedSamples} smp err).`,
       },
     ];
-  }, [appMode, commExec, commSim, imageBundle, videoBundle]);
+  }, [appMode, commExec, commSim, imageBundle, videoBundle, audioBundle]);
 
   const comparativeDecision: ComparativeDecision = useMemo(() => {
     if (appMode === 'comm') {
@@ -2561,15 +3217,25 @@ export const Investigator05: React.FC<Props> = ({
         sensitivityToChange: 'High-bit (MSB) flips drive almost all visible speckles; pushing BER below 10⁻⁴ makes the image look clean again.',
       };
     }
-    const aWins = videoBundle.resA.meanPsnrDb >= videoBundle.resB.meanPsnrDb;
+    if (appMode === 'video') {
+      const aWins = videoBundle.resA.meanPsnrDb >= videoBundle.resB.meanPsnrDb;
+      return {
+        objective: 'Keep every video frame steady and clear across the link',
+        winnerLabel: `${aWins ? videoBundle.labelA : videoBundle.labelB} kept higher average video clarity (${formatPsnrDb(Math.max(videoBundle.resA.meanPsnrDb, videoBundle.resB.meanPsnrDb))} dB vs ${formatPsnrDb(Math.min(videoBundle.resA.meanPsnrDb, videoBundle.resB.meanPsnrDb))} dB).`,
+        supportingMetrics: `Cond A range = ${formatPsnrDb(videoBundle.resA.minPsnrDb)}..${formatPsnrDb(videoBundle.resA.maxPsnrDb)} dB | Cond B range = ${formatPsnrDb(videoBundle.resB.minPsnrDb)}..${formatPsnrDb(videoBundle.resB.maxPsnrDb)} dB`,
+        limitations: 'Frames are sent independently without MP4 inter-frame prediction so you can see direct channel BER clearly.',
+        sensitivityToChange: 'Even a moderate SNR drop adds constant flashing speckles across every frame.',
+      };
+    }
+    const aWins = audioBundle.resA.snrDb >= audioBundle.resB.snrDb;
     return {
-      objective: 'Keep every video frame steady and clear across the link',
-      winnerLabel: `${aWins ? videoBundle.labelA : videoBundle.labelB} kept higher average video clarity (${formatPsnrDb(Math.max(videoBundle.resA.meanPsnrDb, videoBundle.resB.meanPsnrDb))} dB vs ${formatPsnrDb(Math.min(videoBundle.resA.meanPsnrDb, videoBundle.resB.meanPsnrDb))} dB).`,
-      supportingMetrics: `Cond A range = ${formatPsnrDb(videoBundle.resA.minPsnrDb)}..${formatPsnrDb(videoBundle.resA.maxPsnrDb)} dB | Cond B range = ${formatPsnrDb(videoBundle.resB.minPsnrDb)}..${formatPsnrDb(videoBundle.resB.maxPsnrDb)} dB`,
-      limitations: 'Frames are sent independently without MP4 inter-frame prediction so you can see direct channel BER clearly.',
-      sensitivityToChange: 'Even a moderate SNR drop adds constant flashing speckles across every frame.',
+      objective: 'Keep reconstructed 16-bit PCM speech/audio clean without harsh MSB clicks',
+      winnerLabel: `${aWins ? audioBundle.labelA : audioBundle.labelB} preserved higher audio clarity (SNR = ${formatSnrDb(Math.max(audioBundle.resA.snrDb, audioBundle.resB.snrDb))} dB vs ${formatSnrDb(Math.min(audioBundle.resA.snrDb, audioBundle.resB.snrDb))} dB).`,
+      supportingMetrics: `Cond A corrupted samples = ${audioBundle.resA.corruptedSamples.toLocaleString()} | Cond B corrupted samples = ${audioBundle.resB.corruptedSamples.toLocaleString()}`,
+      limitations: 'Uncoded 16-bit PCM transmission over baseband AWGN without Opus compression or forward error correction.',
+      sensitivityToChange: 'Below ~6 dB Eb/N0, upper PCM bit flips inject ±0.5/±1.0 full-scale clicks that ruin audio SNR immediately.',
     };
-  }, [appMode, commExec, commSim, imageBundle, videoBundle]);
+  }, [appMode, commExec, commSim, imageBundle, videoBundle, audioBundle]);
 
   const resultsEvidence: ResultsEvidenceData = useMemo(() => {
     if (appMode === 'comm') {
@@ -2670,53 +3336,102 @@ export const Investigator05: React.FC<Props> = ({
       };
     }
 
-    const a = videoBundle.resA;
-    const b = videoBundle.resB;
+    if (appMode === 'video') {
+      const a = videoBundle.resA;
+      const b = videoBundle.resB;
+      return {
+        items: [
+          {
+            metric: 'Aggregate Stream Bit Errors & BER',
+            measuredValue: `Cond A: ${formatObservedBer(a.totalBitErrors, a.totalBits, a.theoreticalBer)} · Cond B: ${formatObservedBer(b.totalBitErrors, b.totalBits, b.theoreticalBer)}`,
+            whatItMeasures:
+              `Combined channel bit errors across all [[math:F = ${a.txFrames.length}]] frames (${a.totalBits.toLocaleString()} bits total).`,
+            whatChangedAndWhy:
+              `Changing link parameters shifted total stream errors from ${a.totalBitErrors.toLocaleString()} in Cond A to ${b.totalBitErrors.toLocaleString()} in Cond B.`,
+            engineeringMeaning:
+              'Tracks total video link health across sustained playback rather than trusting a single clean frame.',
+          },
+          {
+            metric: 'Mean Frame PSNR & Min–Max Variation',
+            measuredValue: `Cond A: ${formatPsnrDb(a.meanPsnrDb)} dB (${formatPsnrDb(a.minPsnrDb)}..${formatPsnrDb(a.maxPsnrDb)}) · Cond B: ${formatPsnrDb(b.meanPsnrDb)} dB (${formatPsnrDb(b.minPsnrDb)}..${formatPsnrDb(b.maxPsnrDb)})`,
+            whatItMeasures:
+              'Average per-frame fidelity plus frame-to-frame random fluctuation caused by finite sample noise variance.',
+            whatChangedAndWhy:
+              'Each frame encounters an independent AWGN noise draw, so PSNR varies slightly from frame to frame around the average [[math:P_b]] distortion level.',
+            engineeringMeaning:
+              'Frame-level Min PSNR catches sudden flicker drops that clip-wide averages might hide.',
+          },
+          {
+            metric: 'Frame-Independent Uncoded Modulation',
+            measuredValue: `${videoBundle.params.modulationA.toUpperCase()} (${videoBundle.params.snrA.toFixed(1)} dB) vs ${videoBundle.params.modulationB.toUpperCase()} (${videoBundle.params.snrB.toFixed(1)} dB) @ ${a.fps} FPS`,
+            whatItMeasures:
+              'Direct RGB frame transmission efficiency (1 vs 2 bits/sym) without temporal inter-frame prediction error cascades.',
+            whatChangedAndWhy:
+              'Sending frames independently keeps random speckles localized to single frames instead of freezing downstream video frames.',
+            engineeringMeaning:
+              'Shows baseline uncoded channel vulnerability before H.264/HEVC compression multiplies header sensitivity.',
+          },
+        ],
+        canConclude: [
+          `Across ${a.txFrames.length} frames of "${videoBundle.sourceLabel}", Cond A held ${formatPsnrDb(a.meanPsnrDb)} dB average PSNR vs ${formatPsnrDb(b.meanPsnrDb)} dB for Cond B.`,
+          'Per-frame BER fluctuates around theoretical [[math:Q(\\sqrt{2E_b/N_0})]] due to random AWGN draws, causing flashing RGB speckles below ~8 dB.',
+          'Independent frame transmission isolates bit flips to single frames rather than propagating glitches forward.',
+        ],
+        cannotConclude: [
+          'Cannot extrapolate isolated single-frame speckles to predict how compressed H.264/HEVC streams freeze or smear across motion-predicted P/B frames.',
+          'Cannot treat synchronized HTML5 canvas frame playback as an encoded MP4/WebM container bitstream.',
+          'Cannot guarantee real-time streaming reliability without ARQ packet retransmission and forward error correction.',
+        ],
+      };
+    }
+
+    const a = audioBundle.resA;
+    const b = audioBundle.resB;
     return {
       items: [
         {
-          metric: 'Aggregate Stream Bit Errors & BER',
-          measuredValue: `Cond A: ${formatObservedBer(a.totalBitErrors, a.totalBits, a.theoreticalBer)} · Cond B: ${formatObservedBer(b.totalBitErrors, b.totalBits, b.theoreticalBer)}`,
+          metric: 'Audio Bitstream Errors & BER',
+          measuredValue: `Cond A: ${formatObservedBer(a.comm.bitErrors, a.comm.totalBits, a.comm.theoreticalBer)} · Cond B: ${formatObservedBer(b.comm.bitErrors, b.comm.totalBits, b.comm.theoreticalBer)}`,
           whatItMeasures:
-            `Combined channel bit errors across all [[math:F = ${a.txFrames.length}]] frames (${a.totalBits.toLocaleString()} bits total).`,
+            'Total flipped bits across the 16-bit offset-binary PCM audio stream compared with [[math:Q(\\sqrt{2E_b/N_0})]].',
           whatChangedAndWhy:
-            `Changing link parameters shifted total stream errors from ${a.totalBitErrors.toLocaleString()} in Cond A to ${b.totalBitErrors.toLocaleString()} in Cond B.`,
+            `Moving SNR from ${audioBundle.params.snrA.toFixed(1)} dB to ${audioBundle.params.snrB.toFixed(1)} dB shifted channel flips from ${a.comm.bitErrors.toLocaleString()} to ${b.comm.bitErrors.toLocaleString()} bits.`,
           engineeringMeaning:
-            'Tracks total video link health across sustained playback rather than trusting a single clean frame.',
+            'Shows how channel bit errors directly corrupt discrete audio sample words.',
         },
         {
-          metric: 'Mean Frame PSNR & Min–Max Variation',
-          measuredValue: `Cond A: ${formatPsnrDb(a.meanPsnrDb)} dB (${formatPsnrDb(a.minPsnrDb)}..${formatPsnrDb(a.maxPsnrDb)}) · Cond B: ${formatPsnrDb(b.meanPsnrDb)} dB (${formatPsnrDb(b.minPsnrDb)}..${formatPsnrDb(b.maxPsnrDb)})`,
+          metric: 'Reconstructed Audio SNR & Waveform MSE',
+          measuredValue: `Cond A: ${formatSnrDb(a.snrDb)} dB (MSE ${a.mse.toExponential(2)}) · Cond B: ${formatSnrDb(b.snrDb)} dB (MSE ${b.mse.toExponential(2)})`,
           whatItMeasures:
-            'Average per-frame fidelity plus frame-to-frame random fluctuation caused by finite sample noise variance.',
+            'Ratio of clean audio signal power to reconstruction error power [[math:\\text{SNR} = 10\\log_{10}(\\sum x_{\\text{tx}}^2 / \\sum(x_{\\text{rx}}-x_{\\text{tx}})^2)]].',
           whatChangedAndWhy:
-            'Each frame encounters an independent AWGN noise draw, so PSNR varies slightly from frame to frame around the average [[math:P_b]] distortion level.',
+            'Flipping high-order PCM bits (sign/MSB) injects ±0.5 to ±1.0 full-scale impulse spikes that dominate waveform MSE and drop audio SNR sharply.',
           engineeringMeaning:
-            'Frame-level Min PSNR catches sudden flicker drops that clip-wide averages might hide.',
+            'Explains why uncoded wireless digital audio sounds clicky rather than softly hissy under weak SNR.',
         },
         {
-          metric: 'Frame-Independent Uncoded Modulation',
-          measuredValue: `${videoBundle.params.modulationA.toUpperCase()} (${videoBundle.params.snrA.toFixed(1)} dB) vs ${videoBundle.params.modulationB.toUpperCase()} (${videoBundle.params.snrB.toFixed(1)} dB) @ ${a.fps} FPS`,
+          metric: 'Corrupted Samples & Audible Click Rate',
+          measuredValue: `Cond A: ${a.corruptedSamples.toLocaleString()} smp · Cond B: ${b.corruptedSamples.toLocaleString()} smp (out of ${a.analyzedSamples.toLocaleString()})`,
           whatItMeasures:
-            'Direct RGB frame transmission efficiency (1 vs 2 bits/sym) without temporal inter-frame prediction error cascades.',
+            'Count of reconstructed PCM audio samples containing at least one flipped bit.',
           whatChangedAndWhy:
-            'Sending frames independently keeps random speckles localized to single frames instead of freezing downstream video frames.',
+            'Even small BER touches hundreds of 16-bit audio samples across a 1.5 s speech burst.',
           engineeringMeaning:
-            'Shows baseline uncoded channel vulnerability before H.264/HEVC compression multiplies header sensitivity.',
+            'Demonstrates why Bluetooth/Wi-Fi audio links layer FEC, CRC checks, and packet loss concealment over raw physical modulation.',
         },
       ],
       canConclude: [
-        `Across ${a.txFrames.length} frames of "${videoBundle.sourceLabel}", Cond A held ${formatPsnrDb(a.meanPsnrDb)} dB average PSNR vs ${formatPsnrDb(b.meanPsnrDb)} dB for Cond B.`,
-        'Per-frame BER fluctuates around theoretical [[math:Q(\\sqrt{2E_b/N_0})]] due to random AWGN draws, causing flashing RGB speckles below ~8 dB.',
-        'Independent frame transmission isolates bit flips to single frames rather than propagating glitches forward.',
+        `On "${audioBundle.sourceLabel}", Cond A kept Audio SNR = ${formatSnrDb(a.snrDb)} dB vs ${formatSnrDb(b.snrDb)} dB on Cond B.`,
+        'Upper 16-bit PCM bit flips produce full-scale impulsive waveform pops rather than gentle wideband noise.',
+        'Gray-QPSK doubles PCM audio throughput over BPSK at equal [[math:E_b/N_0]] with comparable reconstructed audio SNR.',
       ],
       cannotConclude: [
-        'Cannot extrapolate isolated single-frame speckles to predict how compressed H.264/HEVC streams freeze or smear across motion-predicted P/B frames.',
-        'Cannot treat synchronized HTML5 canvas frame playback as an encoded MP4/WebM container bitstream.',
-        'Cannot guarantee real-time streaming reliability without ARQ packet retransmission and forward error correction.',
+        'Cannot assume compressed Opus/MP3 streams degrade smoothly with isolated pops—broken frame headers drop whole audio frames.',
+        'Cannot ignore FEC and packet concealment when deploying real wireless microphones or digital voice channels below 7 dB.',
+        'Cannot judge full-clip intelligibility on very short uncoded segments without listening to MSB spike frequency.',
       ],
     };
-  }, [appMode, commSim, commExec, imageBundle, videoBundle]);
+  }, [appMode, commSim, commExec, imageBundle, videoBundle, audioBundle]);
 
   const finalAnswer: FinalInvestigationAnswerData = useMemo(() => {
     if (appMode === 'comm') {
@@ -2767,28 +3482,52 @@ export const Investigator05: React.FC<Props> = ({
       };
     }
 
-    const a = videoBundle.resA;
-    const b = videoBundle.resB;
+    if (appMode === 'video') {
+      const a = videoBundle.resA;
+      const b = videoBundle.resB;
+      return {
+        question:
+          'How does channel SNR impact frame-by-frame bit errors and PSNR consistency across a streaming digital video sequence?',
+        whatWeDid: `We transmitted ${a.txFrames.length} RGB frames (${a.width}×${a.height} px @ ${a.fps} FPS, ${a.totalBits.toLocaleString()} bits) comparing ${videoBundle.labelA} vs ${videoBundle.labelB} over AWGN.`,
+        whatWeObserved: `Condition A held ${formatPsnrDb(a.meanPsnrDb)} dB mean PSNR (range ${formatPsnrDb(a.minPsnrDb)}..${formatPsnrDb(a.maxPsnrDb)} dB, ${a.totalBitErrors.toLocaleString()} bit errors), while Condition B yielded ${formatPsnrDb(b.meanPsnrDb)} dB mean PSNR (range ${formatPsnrDb(b.minPsnrDb)}..${formatPsnrDb(b.maxPsnrDb)} dB, ${b.totalBitErrors.toLocaleString()} bit errors).`,
+        whyItHappened:
+          'Each video frame undergoes independent AWGN draws over raw 24-bit RGB payloads, causing per-frame BER and PSNR to fluctuate statistically around [[math:P_b = Q(\\sqrt{2E_b/N_0})]] while MSB bit flips flash bright RGB sparkles across playback.',
+        whatResultsMean:
+          'Tracking mean plus minimum frame PSNR exposes worst-case flicker moments and establishes the link margin required for clean streaming.',
+        recommendation:
+          b.meanPsnrDb < 28
+            ? 'Raise link SNR ≥ 8 dB (or enable packet FEC/retransmission in real codecs) to eliminate flashing MSB speckles across all frames.'
+            : 'Maintain ≥ 8 dB margin and use Gray-QPSK to double frame throughput without losing per-frame PSNR stability.',
+        limitations:
+          'Independent uncompressed frame sequence rendered via canvas (not a compressed MP4/H.264 stream with motion-compensated inter-frame propagation).',
+        finalConclusion: `Across ${a.txFrames.length} video frames, preserving SNR margin prevents flashing RGB speckles: ${videoBundle.labelA} sustained ${formatPsnrDb(a.meanPsnrDb)} dB mean PSNR versus ${formatPsnrDb(b.meanPsnrDb)} dB on ${videoBundle.labelB}.`,
+        supportingFormulaLatex: String.raw`\overline{\text{PSNR}} = \frac{1}{F}\sum_{t=1}^{F} 10\log_{10}\!\left(\frac{255^2}{\text{MSE}_t}\right), \qquad P_b = Q\!\left(\sqrt{\frac{2E_b}{N_0}}\right)`,
+        supportingFormulaCaption: 'Frame-by-frame AWGN noise fluctuates around expected Q-function BER, driving temporal PSNR jitter.',
+      };
+    }
+
+    const a = audioBundle.resA;
+    const b = audioBundle.resB;
     return {
       question:
-        'How does channel SNR impact frame-by-frame bit errors and PSNR consistency across a streaming digital video sequence?',
-      whatWeDid: `We transmitted ${a.txFrames.length} RGB frames (${a.width}×${a.height} px @ ${a.fps} FPS, ${a.totalBits.toLocaleString()} bits) comparing ${videoBundle.labelA} vs ${videoBundle.labelB} over AWGN.`,
-      whatWeObserved: `Condition A held ${formatPsnrDb(a.meanPsnrDb)} dB mean PSNR (range ${formatPsnrDb(a.minPsnrDb)}..${formatPsnrDb(a.maxPsnrDb)} dB, ${a.totalBitErrors.toLocaleString()} bit errors), while Condition B yielded ${formatPsnrDb(b.meanPsnrDb)} dB mean PSNR (range ${formatPsnrDb(b.minPsnrDb)}..${formatPsnrDb(b.maxPsnrDb)} dB, ${b.totalBitErrors.toLocaleString()} bit errors).`,
+        'How do AWGN channel noise and modulation scheme affect reconstructed PCM audio SNR, waveform pops, and listening clarity?',
+      whatWeDid: `We quantized "${audioBundle.sourceLabel}" (${a.analyzedSamples.toLocaleString()} samples @ ${a.sampleRate} Hz, ${a.comm.totalBits.toLocaleString()} bits) into 16-bit offset-binary PCM and transmitted it under ${audioBundle.labelA} vs ${audioBundle.labelB} in a Web Worker.`,
+      whatWeObserved: `Condition A recorded ${a.comm.bitErrors.toLocaleString()} bit errors (${a.corruptedSamples.toLocaleString()} altered samples, Audio SNR = ${formatSnrDb(a.snrDb)} dB), whereas Condition B suffered ${b.comm.bitErrors.toLocaleString()} bit errors (${b.corruptedSamples.toLocaleString()} altered samples, Audio SNR = ${formatSnrDb(b.snrDb)} dB).`,
       whyItHappened:
-        'Each video frame undergoes independent AWGN draws over raw 24-bit RGB payloads, causing per-frame BER and PSNR to fluctuate statistically around [[math:P_b = Q(\\sqrt{2E_b/N_0})]] while MSB bit flips flash bright RGB sparkles across playback.',
+        'Because 16-bit PCM places sign and most-significant amplitude weights in upper bits, channel bit flips at low [[math:E_b/N_0]] create sudden ±0.5 to ±1.0 full-scale spikes that sound like sharp pops and collapse audio SNR.',
       whatResultsMean:
-        'Tracking mean plus minimum frame PSNR exposes worst-case flicker moments and establishes the link margin required for clean streaming.',
+        'Audio playback makes raw digital bit errors immediately audible while showing why wireless voice links rely on FEC and packet concealment.',
       recommendation:
-        b.meanPsnrDb < 28
-          ? 'Raise link SNR ≥ 8 dB (or enable packet FEC/retransmission in real codecs) to eliminate flashing MSB speckles across all frames.'
-          : 'Maintain ≥ 8 dB margin and use Gray-QPSK to double frame throughput without losing per-frame PSNR stability.',
+        b.snrDb < 35
+          ? 'Raise channel SNR to ≥ 8.5 dB (or protect upper PCM bits with FEC) so BER falls below 10⁻⁴ and sharp clicks disappear.'
+          : 'Maintain ≥ 8.5 dB margin and select Gray-QPSK to send twice as much audio per symbol without hurting SNR.',
       limitations:
-        'Independent uncompressed frame sequence rendered via canvas (not a compressed MP4/H.264 stream with motion-compensated inter-frame propagation).',
-      finalConclusion: `Across ${a.txFrames.length} video frames, preserving SNR margin prevents flashing RGB speckles: ${videoBundle.labelA} sustained ${formatPsnrDb(a.meanPsnrDb)} dB mean PSNR versus ${formatPsnrDb(b.meanPsnrDb)} dB on ${videoBundle.labelB}.`,
-      supportingFormulaLatex: String.raw`\overline{\text{PSNR}} = \frac{1}{F}\sum_{t=1}^{F} 10\log_{10}\!\left(\frac{255^2}{\text{MSE}_t}\right), \qquad P_b = Q\!\left(\sqrt{\frac{2E_b}{N_0}}\right)`,
-      supportingFormulaCaption: 'Frame-by-frame AWGN noise fluctuates around expected Q-function BER, driving temporal PSNR jitter.',
+        'Uncoded 16-bit PCM simulation clipped to 12,000 samples without Opus compression, CRC framing, or error correction.',
+      finalConclusion: `Uncoded AWGN bit flips in upper 16-bit PCM positions inject impulsive clicks that collapse audio quality: ${audioBundle.labelA} held ${formatSnrDb(a.snrDb)} dB audio SNR while ${audioBundle.labelB} dropped to ${formatSnrDb(b.snrDb)} dB.`,
+      supportingFormulaLatex: String.raw`\text{SNR}_{\text{audio}} = 10\log_{10}\!\left(\frac{\sum x_{\text{tx}}[n]^2}{\sum (x_{\text{rx}}[n] - x_{\text{tx}}[n])^2}\right)`,
+      supportingFormulaCaption: 'Upper-bit PCM errors dominate denominator MSE, driving sharp audio SNR drops below ~6 dB.',
     };
-  }, [appMode, commSim, commExec, imageBundle, videoBundle]);
+  }, [appMode, commSim, commExec, imageBundle, videoBundle, audioBundle]);
 
   return (
     <InvestigatorLayout
@@ -2796,6 +3535,7 @@ export const Investigator05: React.FC<Props> = ({
       investigatorName={investigatorName}
       onUpdateName={onUpdateName}
       onOpenPresentation={onOpenPresentation}
+      onOpenUnifiedPresentation={onOpenUnifiedPresentation}
       onReset={handleResetAll}
       activeAppBriefKey={appMode}
       alerts={stage7Alerts}
@@ -2814,7 +3554,9 @@ export const Investigator05: React.FC<Props> = ({
           ? commApplicationControls
           : appMode === 'image'
             ? imageApplicationControls
-            : videoApplicationControls
+            : appMode === 'video'
+              ? videoApplicationControls
+              : audioApplicationControls
       }
       applicationBanner={activeMeta.appBanner}
       applicationWorkbench={
@@ -2825,70 +3567,90 @@ export const Investigator05: React.FC<Props> = ({
               ? commExec.modulationA
               : appMode === 'image'
                 ? imageBundle.params.modulationA
-                : videoBundle.params.modulationA
+                : appMode === 'video'
+                  ? videoBundle.params.modulationA
+                  : audioBundle.params.modulationA
           }
           modulationB={
             appMode === 'comm'
               ? commExec.modulationB
               : appMode === 'image'
                 ? imageBundle.params.modulationB
-                : videoBundle.params.modulationB
+                : appMode === 'video'
+                  ? videoBundle.params.modulationB
+                  : audioBundle.params.modulationB
           }
           snrA={
             appMode === 'comm'
               ? commExec.snrA
               : appMode === 'image'
                 ? imageBundle.params.snrA
-                : videoBundle.params.snrA
+                : appMode === 'video'
+                  ? videoBundle.params.snrA
+                  : audioBundle.params.snrA
           }
           snrB={
             appMode === 'comm'
               ? commExec.snrB
               : appMode === 'image'
                 ? imageBundle.params.snrB
-                : videoBundle.params.snrB
+                : appMode === 'video'
+                  ? videoBundle.params.snrB
+                  : audioBundle.params.snrB
           }
           noiseVarA={
             appMode === 'comm'
               ? commSim.condA.noiseVariancePerDim
               : appMode === 'image'
                 ? imageBundle.resA.comm.noiseVariancePerDim
-                : 1 / (2 * Math.pow(10, videoBundle.params.snrA / 10))
+                : appMode === 'audio'
+                  ? audioBundle.resA.comm.noiseVariancePerDim
+                  : 1 / (2 * Math.pow(10, videoBundle.params.snrA / 10))
           }
           noiseVarB={
             appMode === 'comm'
               ? commSim.condB.noiseVariancePerDim
               : appMode === 'image'
                 ? imageBundle.resB.comm.noiseVariancePerDim
-                : 1 / (2 * Math.pow(10, videoBundle.params.snrB / 10))
+                : appMode === 'audio'
+                  ? audioBundle.resB.comm.noiseVariancePerDim
+                  : 1 / (2 * Math.pow(10, videoBundle.params.snrB / 10))
           }
           evmPctA={
             appMode === 'comm'
               ? commSim.condA.constellationStats.rmsEvmPct
               : appMode === 'image'
                 ? imageBundle.resA.comm.constellationStats.rmsEvmPct
-                : 100 / Math.sqrt(2 * Math.pow(10, videoBundle.params.snrA / 10))
+                : appMode === 'audio'
+                  ? audioBundle.resA.comm.constellationStats.rmsEvmPct
+                  : 100 / Math.sqrt(2 * Math.pow(10, videoBundle.params.snrA / 10))
           }
           evmPctB={
             appMode === 'comm'
               ? commSim.condB.constellationStats.rmsEvmPct
               : appMode === 'image'
                 ? imageBundle.resB.comm.constellationStats.rmsEvmPct
-                : 100 / Math.sqrt(2 * Math.pow(10, videoBundle.params.snrB / 10))
+                : appMode === 'audio'
+                  ? audioBundle.resB.comm.constellationStats.rmsEvmPct
+                  : 100 / Math.sqrt(2 * Math.pow(10, videoBundle.params.snrB / 10))
           }
           berSummaryA={
             appMode === 'comm'
               ? formatObservedBer(commSim.condA.bitErrors, commSim.condA.numBits, commSim.condA.theoreticalBer)
               : appMode === 'image'
                 ? formatObservedBer(imageBundle.resA.comm.bitErrors, imageBundle.resA.comm.totalBits, imageBundle.resA.comm.theoreticalBer)
-                : formatObservedBer(videoBundle.resA.totalBitErrors, videoBundle.resA.totalBits, videoBundle.resA.theoreticalBer)
+                : appMode === 'video'
+                  ? formatObservedBer(videoBundle.resA.totalBitErrors, videoBundle.resA.totalBits, videoBundle.resA.theoreticalBer)
+                  : formatObservedBer(audioBundle.resA.comm.bitErrors, audioBundle.resA.comm.totalBits, audioBundle.resA.comm.theoreticalBer)
           }
           berSummaryB={
             appMode === 'comm'
               ? formatObservedBer(commSim.condB.bitErrors, commSim.condB.numBits, commSim.condB.theoreticalBer)
               : appMode === 'image'
                 ? formatObservedBer(imageBundle.resB.comm.bitErrors, imageBundle.resB.comm.totalBits, imageBundle.resB.comm.theoreticalBer)
-                : formatObservedBer(videoBundle.resB.totalBitErrors, videoBundle.resB.totalBits, videoBundle.resB.theoreticalBer)
+                : appMode === 'video'
+                  ? formatObservedBer(videoBundle.resB.totalBitErrors, videoBundle.resB.totalBits, videoBundle.resB.theoreticalBer)
+                  : formatObservedBer(audioBundle.resB.comm.bitErrors, audioBundle.resB.comm.totalBits, audioBundle.resB.comm.theoreticalBer)
           }
           txBitsSample={appMode === 'comm' ? commSim.condA.txBits : undefined}
           rxBitsSampleA={appMode === 'comm' ? commSim.condA.rxBits : undefined}
@@ -2898,14 +3660,18 @@ export const Investigator05: React.FC<Props> = ({
               ? `MSE = ${imageBundle.resA.quality.mse.toFixed(1)} · PSNR = ${formatPsnrDb(imageBundle.resA.quality.psnrDb)} dB`
               : appMode === 'video'
                 ? `Mean PSNR = ${formatPsnrDb(videoBundle.resA.meanPsnrDb)} dB`
-                : undefined
+                : appMode === 'audio'
+                  ? `Audio SNR = ${formatSnrDb(audioBundle.resA.snrDb)} dB`
+                  : undefined
           }
           mediaQualitySummaryB={
             appMode === 'image'
               ? `MSE = ${imageBundle.resB.quality.mse.toFixed(1)} · PSNR = ${formatPsnrDb(imageBundle.resB.quality.psnrDb)} dB`
               : appMode === 'video'
                 ? `Mean PSNR = ${formatPsnrDb(videoBundle.resB.meanPsnrDb)} dB`
-                : undefined
+                : appMode === 'audio'
+                  ? `Audio SNR = ${formatSnrDb(audioBundle.resB.snrDb)} dB`
+                  : undefined
           }
           onApplyChallengePatch={handleApplyChallengePatch}
         />
@@ -2915,7 +3681,9 @@ export const Investigator05: React.FC<Props> = ({
           ? commApplicationPlots
           : appMode === 'image'
             ? imageApplicationPlots
-            : videoApplicationPlots
+            : appMode === 'video'
+              ? videoApplicationPlots
+              : audioApplicationPlots
       }
       numericalRows={activeMeta.numericalRows}
       conditionALabel={activeMeta.conditionALabel}
@@ -2923,7 +3691,7 @@ export const Investigator05: React.FC<Props> = ({
       comparisonAnalysis={activeMeta.comparisonAnalysis}
       interpretationText={activeMeta.interpretationText}
       directAnswerText={activeMeta.directAnswerText}
-      disclaimer="This simulator models uncoded BPSK and Gray-QPSK links over Gaussian channel noise without error-correction coding (FEC) or video compression."
+      disclaimer="This simulator models uncoded BPSK and Gray-QPSK links over Gaussian channel noise without error-correction coding (FEC), audio codecs, or video compression."
     />
   );
 };

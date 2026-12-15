@@ -17,6 +17,7 @@ export interface InvestigatorSpec {
   title: string;
   shortTitle: string;
   applicationTitle: string;
+  assignedApplications: string[];
   problemStatement: string;
   investigationQuestion: string;
   objectives: string[];
@@ -34,7 +35,12 @@ export const INVESTIGATORS: InvestigatorSpec[] = [
     defaultName: 'Investigator 01',
     title: 'Random Signal Generation & Realization Variability',
     shortTitle: 'Signal Generation',
-    applicationTitle: 'Medical Sensor Measurement Simulator',
+    applicationTitle: 'Audio, Electronic & Sensor Noise Generation',
+    assignedApplications: [
+      'Audio signal generation and realistic speech-like signals',
+      'Random noise generation in electronic and sensor systems',
+      'Simulation of random disturbances in measurement systems',
+    ],
     problemStatement:
       'Physical sensors never measure an exact ground-truth waveform; electronic thermal noise, quantization, and environmental disturbances superimpose random fluctuations onto every sample. Engineers must separate deterministic sensor behavior from stochastic noise models.',
     investigationQuestion:
@@ -82,7 +88,12 @@ export const INVESTIGATORS: InvestigatorSpec[] = [
     defaultName: 'Investigator 02',
     title: 'Statistical Properties & Probability Distributions',
     shortTitle: 'Statistical Properties',
-    applicationTitle: 'Industrial Temperature Monitoring Simulator',
+    applicationTitle: 'Image Noise, Camera Sensors & Measurement Stats',
+    assignedApplications: [
+      'Image noise and camera sensor noise',
+      'Statistical analysis of noisy images',
+      'Noise characterization in measurement systems',
+    ],
     problemStatement:
       'In industrial process control, engineers estimate mean operating temperature and variability from finite sensor logs. Short observation windows suffer from large estimation variance, while non-stationary drift or step changes violate stationary averaging assumptions.',
     investigationQuestion:
@@ -130,7 +141,13 @@ export const INVESTIGATORS: InvestigatorSpec[] = [
     defaultName: 'Investigator 03',
     title: 'Autocorrelation Analysis & Temporal Dependence',
     shortTitle: 'Autocorrelation Analysis',
-    applicationTitle: 'Industrial Machine Vibration Simulator',
+    applicationTitle: 'Audio Pitch, Speech, Vibration & Video Periodicity',
+    assignedApplications: [
+      'Audio pitch and periodicity detection',
+      'Speech signal analysis',
+      'Machine vibration and periodic signal detection',
+      'Temporal patterns in video sequences',
+    ],
     problemStatement:
       'Rotating machinery and physical inertia introduce memory between consecutive measurements. Time-domain waveforms alone make it hard to separate pure random vibration from persistent temporal correlation or hidden periodic oscillations.',
     investigationQuestion:
@@ -178,7 +195,13 @@ export const INVESTIGATORS: InvestigatorSpec[] = [
     defaultName: 'Investigator 04',
     title: 'Power Spectral Density & Frequency-Domain Power',
     shortTitle: 'Power Spectral Density',
-    applicationTitle: 'Wireless Communication Interference Analyzer',
+    applicationTitle: 'Audio, Interference & Sensor Frequency Analysis',
+    assignedApplications: [
+      'Audio frequency analysis',
+      'Identification of unwanted frequency components',
+      'Wireless interference analysis',
+      'Frequency-domain analysis of sensor signals',
+    ],
     problemStatement:
       'Wireless receivers must detect desired signals amid broadband thermal noise, colored interference, and narrowband jamming tones. Engineers need properly scaled frequency-domain power estimates to locate spectral bottlenecks and noise floors.',
     investigationQuestion:
@@ -221,7 +244,13 @@ export const INVESTIGATORS: InvestigatorSpec[] = [
     defaultName: 'Investigator 05',
     title: 'Independent Investigation: Digital Communication Under Random Noise',
     shortTitle: 'Digital Communication',
-    applicationTitle: 'Digital Communication System Simulator',
+    applicationTitle: 'Wireless Audio, Image, Video & Digital Link Comm',
+    assignedApplications: [
+      'Audio transmission through noisy channels',
+      'Image transmission and reconstruction',
+      'Video transmission through noisy communication channels',
+      'Wireless digital communication',
+    ],
     problemStatement:
       'Every wireless and wired link transmits discrete digital symbols across physical channels corrupted by Additive White Gaussian Noise (AWGN). System architects must quantify how Signal-to-Noise Ratio (Eb/N0) governs Bit Error Rate (BER) reliability.',
     investigationQuestion:

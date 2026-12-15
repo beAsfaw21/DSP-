@@ -115,6 +115,7 @@ export default function App() {
           onUpdateName={updateName}
           onOpenGroupPresentation={() => setPresentation({ mode: 'group' })}
           onOpenInvestigatorPresentation={(id) => setPresentation({ mode: 'investigator', investigatorId: id })}
+          onOpenUnifiedPresentation={() => setPresentation({ mode: 'unified_applications' })}
         />
       );
     }
@@ -125,7 +126,12 @@ export default function App() {
       return <EngineeringGalleryView investigatorNames={investigatorNames} onNavigate={navigate} />;
     }
     if (activeRoute === 'conclusions') {
-      return <FinalConclusionsView onOpenGroupPresentation={() => setPresentation({ mode: 'group' })} />;
+      return (
+        <FinalConclusionsView
+          onOpenGroupPresentation={() => setPresentation({ mode: 'group' })}
+          onOpenUnifiedPresentation={() => setPresentation({ mode: 'unified_applications' })}
+        />
+      );
     }
     if (activeRoute === 'references') {
       return <ReferencesDocumentationView investigatorNames={investigatorNames} onUpdateName={updateName} />;
@@ -143,7 +149,12 @@ export default function App() {
     if (activeRoute === 'inv02') return <Investigator02 {...commonProps} />;
     if (activeRoute === 'inv03') return <Investigator03 {...commonProps} />;
     if (activeRoute === 'inv04') return <Investigator04 {...commonProps} />;
-    return <Investigator05 {...commonProps} />;
+    return (
+      <Investigator05
+        {...commonProps}
+        onOpenUnifiedPresentation={() => setPresentation({ mode: 'unified_applications' })}
+      />
+    );
   };
 
   return (

@@ -49,6 +49,8 @@ export interface Inv1AlertInput {
   audioNoiseMean?: number;
   audioNoiseChoice?: 'gaussian' | 'uniform' | 'correlated';
   audioArCoef?: number;
+  audioFundamentalHz?: number;
+  audioSignalAmp?: number;
   audioSnrADb?: number;
   audioSnrBDb?: number;
 }
@@ -180,7 +182,7 @@ export function evaluateInv1Alerts(input: Inv1AlertInput): EngineeringAlert[] {
         id: 'inv1-audio-low-snr',
         severity: 'warning',
         title: 'Heavy Noise Masks the Audio and Risks Speaker Clipping',
-        parametersInvolved: 'Noise Strength (σ), Measured Audio SNR',
+        parametersInvolved: 'Noise Strength (σ), Signal Amplitude, Measured Audio SNR',
         selectedValue: `σ = ${std.toFixed(2)} FS (lowest SNR = ${minSnr.toFixed(1)} dB)`,
         documentedThreshold: 'Clean listening range: SNR ≥ 6.0 dB, σ < 0.25 FS',
         whyProblematic:
@@ -192,6 +194,27 @@ export function evaluateInv1Alerts(input: Inv1AlertInput): EngineeringAlert[] {
           patch: { audioNoiseStd: 0.1 },
           whyItHelps: 'Boosts audio SNR by over 6 dB so the original sound stands out cleanly.',
           tradeOffs: 'Makes subtle differences between Gaussian and Uniform noise quieter to hear.',
+        },
+      });
+    }
+
+    if ((input.audioSignalAmp ?? 1) <= 0.18) {
+      alerts.push({
+        id: 'inv1-audio-weak-source',
+        severity: 'caution',
+        title: 'Low Signal Amplitude Drops Audio SNR Even Under Moderate Noise',
+        parametersInvolved: 'Source Amplitude (A_sig)',
+        selectedValue: `A_sig = ${(input.audioSignalAmp ?? 1).toFixed(2)} FS`,
+        documentedThreshold: 'Clear playback margin: A_sig ≥ 0.30 FS',
+        whyProblematic:
+          'Shrinking clean signal amplitude cuts signal power by A_sig², letting minor electronic hiss dominate.',
+        observedEvidence: `Condition A SNR = ${snrA.toFixed(1)} dB, Condition B SNR = ${snrB.toFixed(1)} dB.`,
+        proposedAdjustment: {
+          label: 'Restore Signal Amplitude to 0.75 FS',
+          scope: 'app',
+          patch: { audioSignalAmp: 0.75 },
+          whyItHelps: 'Raises clean source power without reducing background noise.',
+          tradeOffs: 'Louder playback volume.',
         },
       });
     }
@@ -353,7 +376,7 @@ export function evaluateInv2Alerts(input: Inv2AlertInput): EngineeringAlert[] {
 // ============================================================================
 
 export interface Inv3AlertInput {
-  mode: 'vibration' | 'audio';
+  mode: 'vibration' | 'audio' | 'video';
   corrA: number;
   thN: number;
   maxLag: number;
@@ -366,6 +389,11 @@ export interface Inv3AlertInput {
   audioPitchReliableB?: boolean;
   audioSnrBDb?: number;
   audioSourceMode?: string;
+  videoFeatureMode?: string;
+  videoPeriodicReliable?: boolean;
+  videoNumFrames?: number;
+  videoMaxLag?: number;
+  videoNoiseStd?: number;
 }
 
 export function evaluateInv3Alerts(input: Inv3AlertInput): EngineeringAlert[] {
@@ -429,7 +457,7 @@ export function evaluateInv3Alerts(input: Inv3AlertInput): EngineeringAlert[] {
         observedEvidence: `Simulated shaft repeats at f₀ = ${(rpm / 60).toFixed(1)} Hz in Condition B.`,
       });
     }
-  } else {
+  } else if (input.mode === 'audio') {
     const pitchReliableB = input.audioPitchReliableB ?? true;
     const snrB = input.audioSnrBDb ?? 10;
     const src = input.audioSourceMode ?? 'harmonic';
@@ -466,6 +494,68 @@ export function evaluateInv3Alerts(input: Inv3AlertInput): EngineeringAlert[] {
         observedEvidence: 'Open Investigator 04 STFT Spectrogram to watch a chirp climb in frequency over time.',
       });
     }
+  } else {
+    const vFrames = input.videoNumFrames ?? 60;
+    const vLag = input.videoMaxLag ?? 36;
+    const vNoise = input.videoNoiseStd ?? 6;
+    const vFeat = input.videoFeatureMode ?? 'roi_luma';
+    const vReliable = input.videoPeriodicReliable ?? true;
+
+    if (vLag < 18) {
+      alerts.push({
+        id: 'inv3-video-short-lag',
+        severity: 'caution',
+        title: 'Video Max Lag Is Too Short to Capture Full Motion Cycles',
+        parametersInvolved: 'Video Max Lag (frames)',
+        selectedValue: `Max Lag = ${vLag} frames (clip length = ${vFrames} frames)`,
+        documentedThreshold: 'Recommended Max Lag ≥ 24 frames to cover ≥ 1 full period',
+        whyProblematic:
+          'Slow periodic motion in 12–15 fps video takes 15–30 frames per repeat. A tiny lag window cuts off the repeating peak.',
+        observedEvidence: `Only ${vLag} frames of temporal lag are scanned.`,
+        proposedAdjustment: {
+          label: 'Widen Video Max Lag to 36 Frames',
+          scope: 'app',
+          patch: { maxLag: 36 },
+          whyItHelps: 'Reveals multiple repeating cycles across the clip.',
+          tradeOffs: 'Slightly fewer overlapping pairs at the right-most lags.',
+        },
+      });
+    }
+
+    if (vNoise >= 18 || (!vReliable && vFeat !== 'ar1_drift')) {
+      alerts.push({
+        id: 'inv3-video-noise-masked',
+        severity: 'warning',
+        title: 'Temporal Pixel Noise Is Masking Video Periodicity',
+        parametersInvolved: 'Video Temporal Noise Std, Feature Mode',
+        selectedValue: `Pixel noise σ = ${vNoise.toFixed(0)} levels (${vFeat})`,
+        documentedThreshold: 'Clear temporal peak requires σ < 18 levels or high-contrast cyclic ROI',
+        whyProblematic:
+          'Heavy frame-to-frame pixel noise inflates zero-lag variance R[0] and pushes repeating cycle peaks inside the ±1.96/√N white-noise band.',
+        observedEvidence: `Condition B (${vFeat}) fell below reliable temporal cycle detection.`,
+        proposedAdjustment: {
+          label: 'Lower Temporal Video Noise to σ = 5',
+          scope: 'app',
+          patch: { noiseStd: 5 },
+          whyItHelps: 'Restores clear repeating peaks at the video cycle period.',
+          tradeOffs: 'Simulates cleaner camera exposure.',
+        },
+      });
+    }
+
+    if (vFeat === 'ar1_drift') {
+      alerts.push({
+        id: 'inv3-video-ar1-drift',
+        severity: 'info',
+        title: 'AR(1) Lighting Drift Shows Memory Without True Periodicity',
+        parametersInvolved: 'Condition B Video Feature (AR(1) Drift)',
+        selectedValue: 'AR(1) correlated temporal flicker',
+        documentedThreshold: 'Periodic motion rebounds above ±1.96/√N at k_p, 2k_p; AR(1) decays monotonically',
+        whyProblematic:
+          'Smooth lighting flicker creates high lag-1 correlation ρ[1] > 0.5, which must not be confused with repeating mechanical or scene cycles.',
+        observedEvidence: 'Look for a single smooth ramp downward vs. Condition A repeating periodic peaks.',
+      });
+    }
   }
 
   return alerts;
@@ -476,7 +566,7 @@ export function evaluateInv3Alerts(input: Inv3AlertInput): EngineeringAlert[] {
 // ============================================================================
 
 export interface Inv4AlertInput {
-  mode: 'wireless' | 'audio';
+  mode: 'wireless' | 'audio' | 'sensor';
   thFs: number;
   thNperseg: number;
   rxFs?: number;
@@ -496,6 +586,14 @@ export interface Inv4AlertInput {
   audioFs?: number;
   audioIntEnabledB?: boolean;
   audioIntFreqB?: number;
+  sensorFs?: number;
+  sensorNperseg?: number;
+  sensorWindow?: WindowType;
+  sensorK?: number;
+  sensorIntEnabled?: boolean;
+  sensorIntFreqHz?: number;
+  sensorSignalFreqHz?: number;
+  sensorSinrDb?: number;
 }
 
 export function evaluateInv4Alerts(input: Inv4AlertInput): EngineeringAlert[] {
@@ -610,7 +708,7 @@ export function evaluateInv4Alerts(input: Inv4AlertInput): EngineeringAlert[] {
         observedEvidence: `Power budget confirms heavy interference dominance (SINR = ${sinr.toFixed(2)} dB).`,
       });
     }
-  } else {
+  } else if (input.mode === 'audio') {
     const winA = input.audioWindowA ?? 'hann';
     const winB = input.audioWindowB ?? 'hann';
     const dfB = (input.audioFs ?? 16000) / Math.max(1, input.audioNpersegB ?? 512);
@@ -650,6 +748,94 @@ export function evaluateInv4Alerts(input: Inv4AlertInput): EngineeringAlert[] {
         },
       });
     }
+  } else {
+    const fs = input.sensorFs ?? 500;
+    const nyquist = fs / 2;
+    const nperseg = input.sensorNperseg ?? 256;
+    const df = fs / Math.max(1, nperseg);
+    const kSeg = input.sensorK ?? 8;
+    const win = input.sensorWindow ?? 'hann';
+    const sigHz = input.sensorSignalFreqHz ?? 24;
+    const intHz = input.sensorIntFreqHz ?? 60;
+    const intEnabled = input.sensorIntEnabled ?? true;
+    const sinr = input.sensorSinrDb ?? 8;
+
+    if (sigHz >= nyquist || (intEnabled && intHz >= nyquist)) {
+      alerts.push({
+        id: 'inv4-sensor-nyquist',
+        severity: 'invalid',
+        title: 'Sensor Signal or Unwanted Tone Exceeds Nyquist Limit (fs / 2)',
+        parametersInvolved: 'Sensor Signal Hz, Interference Hz, Sampling Rate (fs)',
+        selectedValue: `Signal = ${sigHz} Hz, Interference = ${intHz} Hz (Nyquist = ${nyquist} Hz)`,
+        documentedThreshold: 'Must keep all frequency components strictly below fs / 2',
+        whyProblematic:
+          'Frequencies at or above fs/2 fold back (alias) onto wrong lower frequencies in the sensor spectrum.',
+        observedEvidence: `At fs = ${fs} Hz, frequencies above ${nyquist} Hz cannot be separated cleanly.`,
+        proposedAdjustment: {
+          label: 'Clamp Tones Safely Inside [0, fs/2)',
+          scope: 'app',
+          patch: { signalFreqHz: Math.min(sigHz, Math.round(nyquist * 0.25)), interferenceFreqHz: Math.min(intHz, Math.round(nyquist * 0.55)) },
+          whyItHelps: 'Prevents aliasing artifacts in the Welch PSD.',
+          tradeOffs: 'Moves test frequency below Nyquist.',
+        },
+      });
+    }
+
+    if (win === 'rectangular') {
+      alerts.push({
+        id: 'inv4-sensor-rect-leakage',
+        severity: 'caution',
+        title: 'Rectangular Window Smears Strong Mains/Vibration Interference',
+        parametersInvolved: 'Sensor Window Type',
+        selectedValue: `Rectangular (Δf = ${df.toFixed(2)} Hz)`,
+        documentedThreshold: 'Use Hann taper to suppress -13 dB sidelobe leakage',
+        whyProblematic:
+          'Strong 50/60 Hz hum or off-bin vibration spills sideways across nearby frequency bins and can bury weak sensor harmonics.',
+        observedEvidence: `Un-tapered Rectangular edges currently spread energy across neighboring sensor bins.`,
+        proposedAdjustment: {
+          label: 'Switch Sensor Window to Hann',
+          scope: 'app',
+          patch: { windowType: 'hann' },
+          whyItHelps: 'Drops sidelobes below -31 dB so weak sensor frequencies stand out.',
+          tradeOffs: 'Slightly wider main peaks (1.5× bin width).',
+        },
+      });
+    }
+
+    if (kSeg < 4) {
+      alerts.push({
+        id: 'inv4-sensor-low-k',
+        severity: 'caution',
+        title: 'Too Few Sensor Welch Chunks (K < 4) Leaves Floor Noisy',
+        parametersInvolved: 'Sensor Segment Length (nperseg)',
+        selectedValue: `K = ${kSeg} chunks (nperseg = ${nperseg})`,
+        documentedThreshold: 'Recommended K ≥ 4 overlapping chunks',
+        whyProblematic:
+          'Few averaged FFT chunks leave large random spikes across the noise floor that look like fake sensor resonances.',
+        observedEvidence: `Welch averaged only ${kSeg} sensor chunks.`,
+        proposedAdjustment: {
+          label: 'Set Sensor nperseg = 256',
+          scope: 'app',
+          patch: { nperseg: 256 },
+          whyItHelps: 'Increases chunk count K for a smooth sensor noise baseline.',
+          tradeOffs: 'Coarser frequency step Δf.',
+        },
+      });
+    }
+
+    if (intEnabled && sinr < 2) {
+      alerts.push({
+        id: 'inv4-sensor-low-sinr',
+        severity: 'warning',
+        title: 'Unwanted Frequency Component Dominates Useful Sensor Power',
+        parametersInvolved: 'Interference Frequency, Interference Amplitude, Noise Std',
+        selectedValue: `Condition B SINR = ${sinr.toFixed(2)} dB`,
+        documentedThreshold: 'Healthy sensor margin: SINR ≥ 2.0 dB',
+        whyProblematic:
+          'Unwanted interference and broadband noise carry more power than the target physical sensor oscillation.',
+        observedEvidence: `Power budget shows interference at ${intHz} Hz dominates Condition B.`,
+      });
+    }
   }
 
   return alerts;
@@ -660,7 +846,7 @@ export function evaluateInv4Alerts(input: Inv4AlertInput): EngineeringAlert[] {
 // ============================================================================
 
 export interface Inv5AlertInput {
-  mode: 'comm' | 'image' | 'video';
+  mode: 'comm' | 'image' | 'video' | 'audio';
   snrA: number;
   snrB: number;
   modA: ModulationScheme;
@@ -675,6 +861,10 @@ export interface Inv5AlertInput {
   imgPsnrB?: number;
   vidMeanPsnrA?: number;
   vidMeanPsnrB?: number;
+  audioSnrADb?: number;
+  audioSnrBDb?: number;
+  audioCorruptedSamplesB?: number;
+  audioTotalSamples?: number;
 }
 
 export function evaluateInv5Alerts(input: Inv5AlertInput): EngineeringAlert[] {
@@ -692,13 +882,15 @@ export function evaluateInv5Alerts(input: Inv5AlertInput): EngineeringAlert[] {
       selectedValue: `Lowest Eb/N0 = ${minSnr.toFixed(1)} dB`,
       documentedThreshold: 'Uncoded clarity guideline: Eb/N0 ≥ 4.0 dB (BER < 1.3%)',
       whyProblematic:
-        'At 3 dB or lower without Error Correction (FEC), random noise frequently knocks symbols across the 0 line—flipping bits and creating bright speckles in images/video.',
+        'At 3 dB or lower without Error Correction (FEC), random noise frequently knocks symbols across the 0 line—flipping bits and creating bright speckles in images/video or loud clicks in PCM audio.',
       observedEvidence:
         input.mode === 'comm'
           ? `Cond A bit errors = ${input.bitErrorsA ?? 0}, Cond B bit errors = ${input.bitErrorsB ?? 0}.`
           : input.mode === 'image'
             ? `Reconstructed image PSNR drops to ${Number.isFinite(input.imgPsnrB ?? 99) ? (input.imgPsnrB ?? 0).toFixed(1) : 'Inf'} dB in Condition B.`
-            : `Video mean PSNR drops to ${Number.isFinite(input.vidMeanPsnrB ?? 99) ? (input.vidMeanPsnrB ?? 0).toFixed(1) : 'Inf'} dB in Condition B.`,
+            : input.mode === 'video'
+              ? `Video mean PSNR drops to ${Number.isFinite(input.vidMeanPsnrB ?? 99) ? (input.vidMeanPsnrB ?? 0).toFixed(1) : 'Inf'} dB in Condition B.`
+              : `Received audio SNR drops to ${Number.isFinite(input.audioSnrBDb ?? 99) ? (input.audioSnrBDb ?? 0).toFixed(1) : 'Inf'} dB (${input.audioCorruptedSamplesB ?? 0} corrupted samples in Cond B).`,
       proposedAdjustment: {
         label: `Boost ${lowSide} Eb/N0 to 7.0 dB`,
         scope: 'app',
@@ -766,20 +958,34 @@ export function evaluateInv5Alerts(input: Inv5AlertInput): EngineeringAlert[] {
       });
     }
   } else {
-    alerts.push({
-      id: 'inv5-uncoded-pcm-caution',
-      severity: 'info',
-      title: 'Uncoded Pixel Bytes Show Bright Speckles When Top Bits Flip',
-      parametersInvolved: 'Channel Protection (Raw Uncoded Bytes)',
-      selectedValue: `${input.mode === 'image' ? 'RGB Image' : 'RGB Video'} sent without Error Correction`,
-      documentedThreshold: 'Real wireless media links use compression + FEC to keep BER < 10⁻⁵',
-      whyProblematic:
-        'Each color value uses 8 bits with weights 128 down to 1. Flipping the top bit jumps brightness by 128 levels in one pixel.',
-      observedEvidence:
-        input.mode === 'image'
-          ? `Cond A PSNR = ${Number.isFinite(input.imgPsnrA ?? 99) ? (input.imgPsnrA ?? 0).toFixed(1) : 'Inf'} dB vs. Cond B PSNR = ${Number.isFinite(input.imgPsnrB ?? 99) ? (input.imgPsnrB ?? 0).toFixed(1) : 'Inf'} dB.`
-          : `Cond A mean PSNR = ${Number.isFinite(input.vidMeanPsnrA ?? 99) ? (input.vidMeanPsnrA ?? 0).toFixed(1) : 'Inf'} dB vs. Cond B mean PSNR = ${Number.isFinite(input.vidMeanPsnrB ?? 99) ? (input.vidMeanPsnrB ?? 0).toFixed(1) : 'Inf'} dB.`,
-    });
+    if (input.mode === 'audio') {
+      alerts.push({
+        id: 'inv5-uncoded-audio-pcm-caution',
+        severity: 'info',
+        title: 'Uncoded 16-Bit PCM Audio Turns Top-Bit Flips Into Sharp Clicks',
+        parametersInvolved: 'Channel Protection (16-Bit PCM Bit Weights)',
+        selectedValue: 'Raw 16-bit PCM audio bitstream sent without Error Correction',
+        documentedThreshold: 'Real voice/audio links pair AAC/Opus compression with FEC and interleaving',
+        whyProblematic:
+          'In 16-bit PCM, flipping the sign/top bit (MSB, weight 0.5 FS) creates a violent full-scale pop, whereas flipping lower bits sounds like quiet hiss.',
+        observedEvidence: `Cond A audio SNR = ${Number.isFinite(input.audioSnrADb ?? 99) ? (input.audioSnrADb ?? 0).toFixed(1) : 'Inf'} dB vs. Cond B audio SNR = ${Number.isFinite(input.audioSnrBDb ?? 99) ? (input.audioSnrBDb ?? 0).toFixed(1) : 'Inf'} dB.`,
+      });
+    } else {
+      alerts.push({
+        id: 'inv5-uncoded-pcm-caution',
+        severity: 'info',
+        title: 'Uncoded Pixel Bytes Show Bright Speckles When Top Bits Flip',
+        parametersInvolved: 'Channel Protection (Raw Uncoded Bytes)',
+        selectedValue: `${input.mode === 'image' ? 'RGB Image' : 'RGB Video'} sent without Error Correction`,
+        documentedThreshold: 'Real wireless media links use compression + FEC to keep BER < 10⁻⁵',
+        whyProblematic:
+          'Each color value uses 8 bits with weights 128 down to 1. Flipping the top bit jumps brightness by 128 levels in one pixel.',
+        observedEvidence:
+          input.mode === 'image'
+            ? `Cond A PSNR = ${Number.isFinite(input.imgPsnrA ?? 99) ? (input.imgPsnrA ?? 0).toFixed(1) : 'Inf'} dB vs. Cond B PSNR = ${Number.isFinite(input.imgPsnrB ?? 99) ? (input.imgPsnrB ?? 0).toFixed(1) : 'Inf'} dB.`
+            : `Cond A mean PSNR = ${Number.isFinite(input.vidMeanPsnrA ?? 99) ? (input.vidMeanPsnrA ?? 0).toFixed(1) : 'Inf'} dB vs. Cond B mean PSNR = ${Number.isFinite(input.vidMeanPsnrB ?? 99) ? (input.vidMeanPsnrB ?? 0).toFixed(1) : 'Inf'} dB.`,
+      });
+    }
   }
 
   return alerts;

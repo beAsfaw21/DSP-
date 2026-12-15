@@ -29,6 +29,7 @@ interface NavProps {
   onUpdateName: (id: InvestigatorId, name: string) => void;
   onOpenGroupPresentation: () => void;
   onOpenInvestigatorPresentation: (id: InvestigatorId) => void;
+  onOpenUnifiedPresentation?: () => void;
 }
 
 export const OverviewDashboard: React.FC<NavProps> = ({
@@ -36,6 +37,7 @@ export const OverviewDashboard: React.FC<NavProps> = ({
   visitedInvestigators,
   onNavigate,
   onOpenGroupPresentation,
+  onOpenUnifiedPresentation,
 }) => {
   const visitedCount = Object.values(visitedInvestigators).filter(Boolean).length;
 
@@ -79,6 +81,16 @@ export const OverviewDashboard: React.FC<NavProps> = ({
               <Presentation className="w-3.5 h-3.5 text-cyan-400" aria-hidden="true" />
               Launch Group Presentation
             </button>
+            {onOpenUnifiedPresentation && (
+              <button
+                type="button"
+                onClick={onOpenUnifiedPresentation}
+                className="inline-flex items-center gap-2 px-4 py-2.5 text-xs font-semibold bg-emerald-500/15 text-emerald-200 border border-emerald-500/40 rounded-md hover:border-emerald-400 transition-colors whitespace-nowrap shrink-0"
+              >
+                <Presentation className="w-3.5 h-3.5 text-emerald-400" aria-hidden="true" />
+                Present Unified Project (All 5)
+              </button>
+            )}
           </div>
         </div>
 
@@ -143,13 +155,20 @@ export const OverviewDashboard: React.FC<NavProps> = ({
                   <p className="text-xs text-cyan-200/90 leading-relaxed">
                     {inv.investigationQuestion}
                   </p>
-                  <div className="bg-[#070B14] border border-slate-800/90 rounded px-3 py-2 text-xs text-slate-300">
-                    <span className="text-slate-400">Engineering Rig: </span>
-                    <span className="text-slate-100 font-medium">{inv.applicationTitle}</span>
+                  <div className="bg-[#070B14] border border-slate-800/90 rounded px-3 py-2 text-xs text-slate-300 space-y-1.5">
+                    <div>
+                      <span className="text-slate-400">Assigned Applications: </span>
+                      <span className="text-slate-100 font-medium">{inv.applicationTitle}</span>
+                    </div>
+                    <ul className="space-y-0.5 text-[11px] text-slate-300 list-disc pl-4">
+                      {inv.assignedApplications.map((app) => (
+                        <li key={app}>{app}</li>
+                      ))}
+                    </ul>
                   </div>
                 </div>
 
-                <div className="pt-3 border-t border-slate-800 flex items-center justify-between">
+                <div className="pt-3 border-t border-slate-800 flex items-center justify-between gap-2">
                   <button
                     type="button"
                     onClick={() => onNavigate(inv.id)}
@@ -158,7 +177,17 @@ export const OverviewDashboard: React.FC<NavProps> = ({
                     Launch Workbench
                     <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
                   </button>
-                  <span className="text-xs font-mono text-slate-400">Cond A vs B</span>
+                  {inv.id === 'inv05' && onOpenUnifiedPresentation ? (
+                    <button
+                      type="button"
+                      onClick={onOpenUnifiedPresentation}
+                      className="text-[11px] font-semibold text-emerald-300 hover:text-emerald-200 transition-colors"
+                    >
+                      Unified Deck (All 5) →
+                    </button>
+                  ) : (
+                    <span className="text-xs font-mono text-slate-400">Cond A vs B</span>
+                  )}
                 </div>
               </article>
             );
@@ -539,12 +568,22 @@ export const EngineeringGalleryView: React.FC<{
           key={inv.id}
           className="bg-[#0F1624] border border-slate-800 rounded-lg p-5 flex flex-col justify-between gap-4"
         >
-          <div className="space-y-2">
+          <div className="space-y-2.5">
             <div className="text-xs text-slate-400">
               Application {inv.number} · {investigatorNames[inv.id]}
             </div>
             <h2 className="text-lg font-semibold text-slate-100">{inv.applicationTitle}</h2>
             <p className="text-sm text-slate-300 leading-relaxed">{inv.problemStatement}</p>
+            <div className="bg-[#080D18] border border-slate-800 rounded p-3 space-y-1">
+              <div className="text-[11px] font-semibold uppercase tracking-wider text-cyan-300">
+                Owned Applications ({inv.shortTitle})
+              </div>
+              <ul className="space-y-0.5 text-xs text-slate-300 list-disc pl-4">
+                {inv.assignedApplications.map((app) => (
+                  <li key={app}>{app}</li>
+                ))}
+              </ul>
+            </div>
           </div>
 
           <div className="pt-3 border-t border-slate-800 flex items-center justify-between">
@@ -564,9 +603,10 @@ export const EngineeringGalleryView: React.FC<{
   </div>
 );
 
-export const FinalConclusionsView: React.FC<{ onOpenGroupPresentation: () => void }> = ({
-  onOpenGroupPresentation,
-}) => (
+export const FinalConclusionsView: React.FC<{
+  onOpenGroupPresentation: () => void;
+  onOpenUnifiedPresentation?: () => void;
+}> = ({ onOpenGroupPresentation, onOpenUnifiedPresentation }) => (
   <div className="space-y-6 pb-12 max-w-5xl">
     <header className="border-b border-slate-800 pb-5 flex flex-wrap items-end justify-between gap-4">
       <div className="space-y-2">
@@ -575,14 +615,26 @@ export const FinalConclusionsView: React.FC<{ onOpenGroupPresentation: () => voi
           Final Engineering Conclusions
         </h1>
       </div>
-      <button
-        type="button"
-        onClick={onOpenGroupPresentation}
-        className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold bg-cyan-400 text-slate-950 rounded-md hover:bg-cyan-300 transition-colors"
-      >
-        <Presentation className="w-3.5 h-3.5" aria-hidden="true" />
-        Present Unified Story
-      </button>
+      <div className="flex flex-wrap items-center gap-2">
+        {onOpenUnifiedPresentation && (
+          <button
+            type="button"
+            onClick={onOpenUnifiedPresentation}
+            className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold bg-emerald-500/15 text-emerald-200 border border-emerald-500/40 rounded-md hover:border-emerald-400 transition-colors"
+          >
+            <Presentation className="w-3.5 h-3.5 text-emerald-400" aria-hidden="true" />
+            Present Unified Project (All 5)
+          </button>
+        )}
+        <button
+          type="button"
+          onClick={onOpenGroupPresentation}
+          className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold bg-cyan-400 text-slate-950 rounded-md hover:bg-cyan-300 transition-colors"
+        >
+          <Presentation className="w-3.5 h-3.5" aria-hidden="true" />
+          Present Unified Story
+        </button>
+      </div>
     </header>
 
     <div className="space-y-4">
