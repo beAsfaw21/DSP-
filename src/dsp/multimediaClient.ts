@@ -2,6 +2,7 @@ import {
   analyzeAudioFrequency,
   applyAudioNoise,
   applyImageNoise,
+  applyVideoNoiseComparison,
   AudioAutocorrelationParams,
   AudioAutocorrelationResult,
   AudioBufferData,
@@ -22,6 +23,8 @@ import {
   transmitImageOverAwgn,
   transmitVideoFramesOverAwgn,
   VideoFrameData,
+  VideoNoiseComparisonResult,
+  VideoNoiseParams,
   VideoTemporalAcfParams,
   VideoTemporalAcfResult,
   VideoTransmissionResult,
@@ -184,6 +187,17 @@ export function runAudioTransmissionAsync(
   return dispatchWorker(
     { type: 'audio_tx', source, params },
     () => transmitAudioOverAwgn(source, params),
+  );
+}
+
+export function runVideoNoiseComparisonAsync(
+  frames: VideoFrameData[],
+  fps: number,
+  params: VideoNoiseParams,
+): Promise<VideoNoiseComparisonResult> {
+  return dispatchWorker(
+    { type: 'video_noise', frames, fps, params },
+    () => applyVideoNoiseComparison(frames, fps, params),
   );
 }
 

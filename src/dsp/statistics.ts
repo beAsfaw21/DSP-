@@ -36,8 +36,37 @@ export interface ConvergencePoint {
   theoreticalSE: number;
 }
 
+/** Computes sample Pearson linear correlation r(a, b) across equal-length numeric arrays. */
+export function computePearsonCorrelation(
+  a: ArrayLike<number>,
+  b: ArrayLike<number>,
+): number {
+  const n = Math.min(a.length, b.length);
+  if (n < 2) return 0;
+  let sumA = 0;
+  let sumB = 0;
+  for (let i = 0; i < n; i++) {
+    sumA += a[i];
+    sumB += b[i];
+  }
+  const meanA = sumA / n;
+  const meanB = sumB / n;
+  let num = 0;
+  let denA = 0;
+  let denB = 0;
+  for (let i = 0; i < n; i++) {
+    const da = a[i] - meanA;
+    const db = b[i] - meanB;
+    num += da * db;
+    denA += da * da;
+    denB += db * db;
+  }
+  const denom = Math.sqrt(denA * denB);
+  return denom > 1e-15 ? num / denom : 0;
+}
+
 /** Computes sample mean, unbiased sample variance (ddof = 1), and higher-order moments. */
-export function computeStatistics(samples: readonly number[]): StatisticalSummary {
+export function computeStatistics(samples: ArrayLike<number>): StatisticalSummary {
   const n = samples.length;
   if (n === 0) {
     return {
@@ -99,7 +128,7 @@ export function computeStatistics(samples: readonly number[]): StatisticalSummar
  *   sum_k density_k * binWidth = 1.0
  */
 export function computeNormalizedHistogram(
-  samples: readonly number[],
+  samples: ArrayLike<number>,
   numBins: number,
   distribution: NoiseDistribution,
   theoreticalMean: number,

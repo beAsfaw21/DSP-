@@ -20,7 +20,14 @@ import {
   WelchPsdResult,
   WindowType,
 } from './psd';
-import { computeNormalizedHistogram, computeStatistics, HistogramBin, PdfCurvePoint, StatisticalSummary } from './statistics';
+import {
+  computeNormalizedHistogram,
+  computePearsonCorrelation,
+  computeStatistics,
+  HistogramBin,
+  PdfCurvePoint,
+  StatisticalSummary,
+} from './statistics';
 import { ConstellationStats, theoreticalSerAwgn } from './communication';
 import { ModulationScheme, NoiseDistribution } from './index';
 
@@ -100,6 +107,7 @@ export interface AudioNoiseResult {
   snrDb: number;
   expectedSnrDb: number;
   lag1Correlation: number;
+  clippedCount: number;
   histogram: { bins: HistogramBin[]; pdfCurve: PdfCurvePoint[]; binWidth: number };
 }
 
@@ -234,6 +242,7 @@ export function applyAudioNoise(
   let noisePowerSum = 0;
   let interferencePowerSum = 0;
   let totalDisturbancePowerSum = 0;
+  let clippedCount = 0;
 
   for (let i = 0; i < limit; i++) {
     let nVal: number;
@@ -260,6 +269,9 @@ export function applyAudioNoise(
     interferenceOnly[i] = tone;
     const disturbance = nVal + tone;
     const mixed = cleanSamples[i] + disturbance;
+    if (mixed < -1.0 || mixed > 1.0) {
+      clippedCount++;
+    }
     noisySamples[i] = Math.max(-1.0, Math.min(1.0, mixed));
     cleanPowerSum += cleanSamples[i] * cleanSamples[i];
     noisePowerSum += nVal * nVal;
@@ -330,6 +342,7 @@ export function applyAudioNoise(
     snrDb,
     expectedSnrDb,
     lag1Correlation,
+    clippedCount,
     histogram,
   };
 }
@@ -1782,6 +1795,375 @@ export function computeVideoTemporalAutocorrelation(
       : featureMode === 'ar1_drift'
         ? `Monotonic AR(1) temporal drift decays exponentially (ρ[1] = ${acf.lag1Correlation.toFixed(3)}) without a periodic cycle.`
         : 'No reliable repeating frame cycle stood above the random noise threshold.',
+  };
+}
+
+// ============================================================================
+// 4B. 2D+TIME VIDEO ADDITIVE NOISE COMPARISON (GAUSSIAN VS UNIFORM)
+// ============================================================================
+export type VideoTemporalNoiseModel = 'independent' | 'ar1_temporal' | 'static_pattern';
+
+export interface VideoNoiseParams {
+  noiseStd: number;
+  mean?: number;
+  temporalModel: VideoTemporalNoiseModel;
+  correlationA?: number;
+  seedGaussian: number;
+  seedUniform: number;
+}
+
+export interface VideoNoiseFrameMetric {
+  frameIndex: number;
+  timestampSec: number;
+  mse: number;
+  rmse: number;
+  psnrDb: number;
+  snrDb: number;
+  clippedChannels: number;
+}
+
+export interface VideoNoiseBranchResult {
+  distribution: NoiseDistribution;
+  frames: VideoFrameData[];
+  frameMetrics: VideoNoiseFrameMetric[];
+  aggregateMse: number;
+  aggregateRmse: number;
+  aggregatePsnrDb: number;
+  aggregateSnrDb: number;
+  totalClippedChannels: number;
+  totalChannels: number;
+  intendedNoiseStats: StatisticalSummary;
+  measuredNoiseStats: StatisticalSummary;
+  noisyLumaStats: StatisticalSummary;
+  realizedTemporalLag1Corr: number;
+  noiseHistogram: { bins: HistogramBin[]; pdfCurve: PdfCurvePoint[]; binWidth: number };
+  lumaHistogram: { bins: HistogramBin[]; pdfCurve: PdfCurvePoint[]; binWidth: number };
+  generatorLabel: string;
+  seedUsed: number;
+}
+
+export interface VideoNoiseComparisonResult {
+  width: number;
+  height: number;
+  fps: number;
+  numFrames: number;
+  temporalModel: VideoTemporalNoiseModel;
+  correlationA: number;
+  targetNoiseStd: number;
+  targetNoiseVariance: number;
+  meanOffset: number;
+  originalFrames: VideoFrameData[];
+  originalLumaStats: StatisticalSummary;
+  originalLumaHistogram: { bins: HistogramBin[]; pdfCurve: PdfCurvePoint[]; binWidth: number };
+  gaussian: VideoNoiseBranchResult;
+  uniform: VideoNoiseBranchResult;
+  crossNoiseCorrelation: number;
+}
+
+function buildVideoNoiseBranch(
+  originalFrames: readonly VideoFrameData[],
+  distribution: NoiseDistribution,
+  safeStd: number,
+  mean: number,
+  temporalModel: VideoTemporalNoiseModel,
+  clampedA: number,
+  seed: number,
+  generatorLabel: string,
+): { branch: VideoNoiseBranchResult; intendedNoise: Float32Array } {
+  const numFrames = originalFrames.length;
+  const width = originalFrames[0]?.width ?? 0;
+  const height = originalFrames[0]?.height ?? 0;
+  const pixelsPerFrame = width * height;
+  const channelsPerFrame = pixelsPerFrame * 3;
+  const totalChannels = numFrames * channelsPerFrame;
+  const totalPixels = numFrames * pixelsPerFrame;
+
+  const targetVar = safeStd * safeStd;
+  const innovStd = temporalModel === 'ar1_temporal'
+    ? Math.sqrt(targetVar * (1 - clampedA * clampedA))
+    : safeStd;
+  const { a: uMin, b: uMax } = uniformBoundsFromMoments(mean, targetVar);
+  const { a: uInnovMin, b: uInnovMax } = uniformBoundsFromMoments(0, innovStd * innovStd);
+  const { a: uZeroMin, b: uZeroMax } = uniformBoundsFromMoments(0, targetVar);
+
+  const rng = new SeededRNG(seed);
+  const drawZeroMean = (stdVal: number, uA: number, uB: number) =>
+    distribution === 'gaussian' ? rng.gaussian(0, stdVal) : rng.uniform(uA, uB);
+
+  const intendedNoise = new Float32Array(totalChannels);
+  const realizedNoise = new Float32Array(totalChannels);
+  const noisyLuma = new Float32Array(totalPixels);
+  const frames: VideoFrameData[] = [];
+  const frameMetrics: VideoNoiseFrameMetric[] = [];
+
+  // Persistent buffer for static_pattern or AR(1) temporal state across frames
+  const temporalState = temporalModel === 'independent' ? null : new Float32Array(channelsPerFrame);
+  if (temporalState) {
+    for (let c = 0; c < channelsPerFrame; c++) {
+      temporalState[c] = drawZeroMean(safeStd, uZeroMin, uZeroMax);
+    }
+  }
+
+  let totalErrSq = 0;
+  let totalSigSq = 0;
+  let totalClippedChannels = 0;
+
+  for (let f = 0; f < numFrames; f++) {
+    const src = originalFrames[f];
+    const outRgba = new Uint8ClampedArray(pixelsPerFrame * 4);
+    const frameOffset = f * channelsPerFrame;
+    const lumaOffset = f * pixelsPerFrame;
+    let frameErrSq = 0;
+    let frameSigSq = 0;
+    let frameClipped = 0;
+
+    for (let p = 0; p < pixelsPerFrame; p++) {
+      const o4 = p * 4;
+      const o3 = p * 3;
+      for (let ch = 0; ch < 3; ch++) {
+        const idx3 = o3 + ch;
+        let nVal: number;
+        if (temporalModel === 'independent') {
+          nVal = distribution === 'gaussian' ? rng.gaussian(mean, safeStd) : rng.uniform(uMin, uMax);
+        } else if (temporalModel === 'static_pattern') {
+          nVal = mean + temporalState![idx3];
+        } else {
+          // AR(1) temporal model across frames: frame 0 starts at stationary sample; t>=1 updates
+          if (f > 0) {
+            const innov = drawZeroMean(innovStd, uInnovMin, uInnovMax);
+            temporalState![idx3] = clampedA * temporalState![idx3] + innov;
+          }
+          nVal = mean + temporalState![idx3];
+        }
+
+        const origVal = src.rgba[o4 + ch];
+        const raw = origVal + nVal;
+        const rounded = Math.round(raw);
+        if (rounded < 0 || rounded > 255) {
+          frameClipped++;
+        }
+        const clamped = Math.max(0, Math.min(255, rounded));
+        outRgba[o4 + ch] = clamped;
+
+        const diff = clamped - origVal;
+        intendedNoise[frameOffset + idx3] = nVal;
+        realizedNoise[frameOffset + idx3] = diff;
+        frameErrSq += diff * diff;
+        frameSigSq += origVal * origVal;
+      }
+      outRgba[o4 + 3] = src.rgba[o4 + 3];
+      noisyLuma[lumaOffset + p] =
+        0.299 * outRgba[o4] + 0.587 * outRgba[o4 + 1] + 0.114 * outRgba[o4 + 2];
+    }
+
+    const frameMse = channelsPerFrame > 0 ? frameErrSq / channelsPerFrame : 0;
+    const frameRmse = Math.sqrt(frameMse);
+    const frameSigPower = channelsPerFrame > 0 ? frameSigSq / channelsPerFrame : 0;
+    const framePsnr = frameMse <= 1e-12 ? Infinity : 10 * Math.log10((255 * 255) / frameMse);
+    const frameSnr =
+      frameMse <= 1e-12
+        ? frameSigPower <= 1e-12
+          ? NaN
+          : Infinity
+        : frameSigPower <= 1e-12
+          ? -Infinity
+          : 10 * Math.log10(frameSigPower / frameMse);
+
+    frames.push({
+      frameIndex: src.frameIndex,
+      timestampSec: src.timestampSec,
+      width,
+      height,
+      rgba: outRgba,
+    });
+    frameMetrics.push({
+      frameIndex: src.frameIndex,
+      timestampSec: src.timestampSec,
+      mse: frameMse,
+      rmse: frameRmse,
+      psnrDb: framePsnr,
+      snrDb: frameSnr,
+      clippedChannels: frameClipped,
+    });
+
+    totalErrSq += frameErrSq;
+    totalSigSq += frameSigSq;
+    totalClippedChannels += frameClipped;
+  }
+
+  const aggregateMse = totalChannels > 0 ? totalErrSq / totalChannels : 0;
+  const aggregateRmse = Math.sqrt(aggregateMse);
+  const aggregateSigPower = totalChannels > 0 ? totalSigSq / totalChannels : 0;
+  const aggregatePsnrDb =
+    aggregateMse <= 1e-12 ? Infinity : 10 * Math.log10((255 * 255) / aggregateMse);
+  const aggregateSnrDb =
+    aggregateMse <= 1e-12
+      ? aggregateSigPower <= 1e-12
+        ? NaN
+        : Infinity
+      : aggregateSigPower <= 1e-12
+        ? -Infinity
+        : 10 * Math.log10(aggregateSigPower / aggregateMse);
+
+  const intendedNoiseStats = computeStatistics(intendedNoise);
+  const measuredNoiseStats = computeStatistics(realizedNoise);
+  const noisyLumaStats = computeStatistics(noisyLuma);
+
+  // Sample temporal lag-1 correlation across identical pixel channels between consecutive frames (t-1, t)
+  let covNum = 0;
+  let varPrev = 0;
+  let varCurr = 0;
+  if (numFrames > 1 && channelsPerFrame > 0) {
+    const mu = intendedNoiseStats.sampleMean;
+    for (let f = 1; f < numFrames; f++) {
+      const prevOff = (f - 1) * channelsPerFrame;
+      const curOff = f * channelsPerFrame;
+      for (let c = 0; c < channelsPerFrame; c++) {
+        const dp = intendedNoise[prevOff + c] - mu;
+        const dc = intendedNoise[curOff + c] - mu;
+        covNum += dp * dc;
+        varPrev += dp * dp;
+        varCurr += dc * dc;
+      }
+    }
+  }
+  const lagDenom = Math.sqrt(varPrev * varCurr);
+  const realizedTemporalLag1Corr = lagDenom > 1e-15 ? covNum / lagDenom : 0;
+
+  const noiseHistogram = computeNormalizedHistogram(
+    realizedNoise,
+    28,
+    distribution,
+    mean,
+    Math.max(targetVar, 1e-4),
+  );
+  const lumaHistogram = computeNormalizedHistogram(
+    noisyLuma,
+    32,
+    'gaussian',
+    noisyLumaStats.sampleMean,
+    Math.max(noisyLumaStats.unbiasedVariance, 1e-4),
+    [0, 255],
+  );
+
+  return {
+    branch: {
+      distribution,
+      frames,
+      frameMetrics,
+      aggregateMse,
+      aggregateRmse,
+      aggregatePsnrDb,
+      aggregateSnrDb,
+      totalClippedChannels,
+      totalChannels,
+      intendedNoiseStats,
+      measuredNoiseStats,
+      noisyLumaStats,
+      realizedTemporalLag1Corr,
+      noiseHistogram,
+      lumaHistogram,
+      generatorLabel,
+      seedUsed: seed,
+    },
+    intendedNoise,
+  };
+}
+
+/**
+ * Applies equal-variance Gaussian and Uniform additive 2D+time noise side by side
+ * to identical immutable source video frames under the chosen temporal correlation model.
+ */
+export function applyVideoNoiseComparison(
+  frames: readonly VideoFrameData[],
+  fps: number,
+  params: VideoNoiseParams,
+): VideoNoiseComparisonResult {
+  if (!frames || frames.length === 0) {
+    throw new Error('At least one video frame is required for noise comparison.');
+  }
+
+  const width = frames[0].width;
+  const height = frames[0].height;
+  const numFrames = frames.length;
+  const safeStd = Math.max(0, params.noiseStd);
+  const meanOffset = params.mean ?? 0;
+  const clampedA = Math.max(-0.95, Math.min(0.95, params.correlationA ?? 0.8));
+  const seedG = Math.round(params.seedGaussian);
+  const seedU =
+    Math.round(params.seedUniform) !== seedG ? Math.round(params.seedUniform) : seedG + 1009;
+
+  // Immutable defensive copy of source frames and original luminance extraction
+  const pixelsPerFrame = width * height;
+  const origLuma = new Float32Array(numFrames * pixelsPerFrame);
+  const originalFrames: VideoFrameData[] = frames.map((fr, f) => {
+    const copy = fr.rgba.slice();
+    const offset = f * pixelsPerFrame;
+    for (let p = 0; p < pixelsPerFrame; p++) {
+      const o4 = p * 4;
+      origLuma[offset + p] = 0.299 * copy[o4] + 0.587 * copy[o4 + 1] + 0.114 * copy[o4 + 2];
+    }
+    return {
+      frameIndex: fr.frameIndex,
+      timestampSec: fr.timestampSec,
+      width: fr.width,
+      height: fr.height,
+      rgba: copy,
+    };
+  });
+
+  const originalLumaStats = computeStatistics(origLuma);
+  const originalLumaHistogram = computeNormalizedHistogram(
+    origLuma,
+    32,
+    'gaussian',
+    originalLumaStats.sampleMean,
+    Math.max(originalLumaStats.unbiasedVariance, 1e-4),
+    [0, 255],
+  );
+
+  const gRes = buildVideoNoiseBranch(
+    originalFrames,
+    'gaussian',
+    safeStd,
+    meanOffset,
+    params.temporalModel,
+    clampedA,
+    seedG,
+    'Mulberry32 + Box-Muller N(μ, σ²)',
+  );
+  const uRes = buildVideoNoiseBranch(
+    originalFrames,
+    'uniform',
+    safeStd,
+    meanOffset,
+    params.temporalModel,
+    clampedA,
+    seedU,
+    'Mulberry32 + Inverse-CDF U(μ ± √3σ)',
+  );
+
+  const crossNoiseCorrelation = computePearsonCorrelation(
+    gRes.intendedNoise,
+    uRes.intendedNoise,
+  );
+
+  return {
+    width,
+    height,
+    fps: Math.max(1, fps),
+    numFrames,
+    temporalModel: params.temporalModel,
+    correlationA: clampedA,
+    targetNoiseStd: safeStd,
+    targetNoiseVariance: safeStd * safeStd,
+    meanOffset,
+    originalFrames,
+    originalLumaStats,
+    originalLumaHistogram,
+    gaussian: gRes.branch,
+    uniform: uRes.branch,
+    crossNoiseCorrelation,
   };
 }
 

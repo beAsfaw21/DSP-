@@ -4,6 +4,7 @@ import {
   analyzeAudioFrequency,
   applyAudioNoise,
   applyImageNoise,
+  applyVideoNoiseComparison,
   AudioBufferData,
   bitsToBytes,
   bytesToBits,
@@ -38,11 +39,12 @@ import {
   runImageTransmissionAsync,
   runSpectrogramAsync,
   runVideoAutocorrelationAsync,
+  runVideoNoiseComparisonAsync,
   runVideoTransmissionAsync,
 } from './multimediaClient';
 import { computeAutocorrelation } from './autocorrelation';
 import { generateAR1Signal } from './signalGeneration';
-import { computeStatistics } from './statistics';
+import { computePearsonCorrelation, computeStatistics } from './statistics';
 import { qFunction } from './prng';
 
 test('audio: known sine wave SNR, noise mean/variance, immutability, and waveform decimation', () => {
@@ -825,6 +827,112 @@ test('audio PCM AWGN transmission: preserves immutability and improves SNR/PSNR 
   assert.ok(highSnr.psnrDb > lowSnr.psnrDb || highSnr.psnrDb === Infinity);
   assert.ok(lowSnr.comm.empiricalBer > highSnr.comm.empiricalBer);
 });
+
+test('audio equal-variance Gaussian vs Uniform noise: clipping count, kurtosis separation, and independent RNG streams', () => {
+  const fs = 16000;
+  const audio = generateSyntheticAudio('harmonic', fs, 1.0, 101, {
+    fundamentalHz: 440,
+    amplitude: 0.75,
+  });
+
+  const std = 0.25;
+  const gauss = applyAudioNoise(audio, {
+    distribution: 'gaussian',
+    mean: 0,
+    noiseStd: std,
+    correlated: false,
+    correlationA: 0,
+    seed: 202,
+  });
+  const unif = applyAudioNoise(audio, {
+    distribution: 'uniform',
+    mean: 0,
+    noiseStd: std,
+    correlated: false,
+    correlationA: 0,
+    seed: 203,
+  });
+
+  // Variance and noise power match closely despite different fourth moments
+  assert.ok(Math.abs(gauss.noiseStats.unbiasedVariance - std * std) < 0.005);
+  assert.ok(Math.abs(unif.noiseStats.unbiasedVariance - std * std) < 0.005);
+  assert.ok(Math.abs(gauss.noisePower - unif.noisePower) < 0.005);
+
+  // Excess kurtosis clearly separates Gaussian (~0) from Uniform (~-1.2)
+  assert.ok(Math.abs(gauss.noiseStats.excessKurtosis) < 0.15);
+  assert.ok(Math.abs(unif.noiseStats.excessKurtosis - -1.2) < 0.12);
+
+  // Gaussian tails (> +/- 1.732 sigma) trigger more 0 dBFS peak clipping on 0.75-amplitude sine + sigma=0.25 noise
+  let expectedGaussClips = 0;
+  for (let i = 0; i < audio.samples.length; i++) {
+    const raw = audio.samples[i] + gauss.noiseOnly[i];
+    if (raw < -1.0 || raw > 1.0) expectedGaussClips++;
+  }
+  assert.equal(gauss.clippedCount, expectedGaussClips);
+  assert.ok(gauss.clippedCount >= unif.clippedCount);
+
+  // Cross-stream correlation is near zero
+  const corr = computePearsonCorrelation(gauss.noiseOnly, unif.noiseOnly);
+  assert.ok(Math.abs(corr) < 0.04, `Expected near-zero cross-stream correlation, got ${corr}`);
+});
+
+test('video noise comparison: immutability, seed separation, and temporal models (independent, AR(1), static)', async () => {
+  const frames = generateSyntheticVideoFrames(18, 12, 40, 30, 2);
+  const frame0Snap = frames[0].rgba.slice();
+
+  // 1. Independent frame-to-frame noise even if identical seeds are passed
+  const indep = applyVideoNoiseComparison(frames, 12, {
+    noiseStd: 18,
+    mean: 0,
+    temporalModel: 'independent',
+    correlationA: 0.85,
+    seedGaussian: 500,
+    seedUniform: 500,
+  });
+
+  // Source immutable and automatic seed separation applied
+  assert.deepEqual(frames[0].rgba, frame0Snap);
+  assert.notEqual(indep.gaussian.seedUsed, indep.uniform.seedUsed);
+  assert.ok(Math.abs(indep.crossNoiseCorrelation) < 0.05);
+
+  // Equal variance / PSNR / SNR across both branches, distinct excess kurtosis
+  assert.ok(Math.abs(indep.gaussian.intendedNoiseStats.unbiasedVariance - 324) < 12);
+  assert.ok(Math.abs(indep.uniform.intendedNoiseStats.unbiasedVariance - 324) < 12);
+  assert.ok(Math.abs(indep.gaussian.aggregatePsnrDb - indep.uniform.aggregatePsnrDb) < 0.35);
+  assert.ok(Math.abs(indep.gaussian.intendedNoiseStats.excessKurtosis) < 0.12);
+  assert.ok(Math.abs(indep.uniform.intendedNoiseStats.excessKurtosis - -1.2) < 0.1);
+  assert.ok(Math.abs(indep.gaussian.realizedTemporalLag1Corr) < 0.08);
+  assert.ok(Math.abs(indep.uniform.realizedTemporalLag1Corr) < 0.08);
+
+  // 2. AR(1) temporal noise preserves target marginal variance while producing positive lag-1 correlation
+  const ar1 = await runVideoNoiseComparisonAsync(frames, 12, {
+    noiseStd: 18,
+    mean: 0,
+    temporalModel: 'ar1_temporal',
+    correlationA: 0.85,
+    seedGaussian: 701,
+    seedUniform: 702,
+  });
+  assert.ok(ar1.gaussian.realizedTemporalLag1Corr > 0.72 && ar1.gaussian.realizedTemporalLag1Corr < 0.92);
+  assert.ok(ar1.uniform.realizedTemporalLag1Corr > 0.72 && ar1.uniform.realizedTemporalLag1Corr < 0.92);
+  assert.ok(Math.abs(ar1.gaussian.intendedNoiseStats.unbiasedVariance - 324) < 25);
+  assert.ok(Math.abs(ar1.uniform.intendedNoiseStats.unbiasedVariance - 324) < 25);
+
+  // 3. Static spatial FPN freezes exact spatial pattern across all frames (lag-1 ~ 1.0) while preserving marginal kurtosis
+  const staticRes = applyVideoNoiseComparison(frames, 12, {
+    noiseStd: 18,
+    mean: 0,
+    temporalModel: 'static_pattern',
+    correlationA: 0.85,
+    seedGaussian: 801,
+    seedUniform: 802,
+  });
+  assert.ok(staticRes.gaussian.realizedTemporalLag1Corr > 0.999);
+  assert.ok(staticRes.uniform.realizedTemporalLag1Corr > 0.999);
+  assert.ok(Math.abs(staticRes.gaussian.intendedNoiseStats.excessKurtosis) < 0.25);
+  assert.ok(Math.abs(staticRes.uniform.intendedNoiseStats.excessKurtosis - -1.2) < 0.18);
+});
+
 
 
 

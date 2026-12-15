@@ -5,6 +5,7 @@ import {
 import { InvestigatorSpec } from '../../data/investigators';
 import {
   computeNormalizedHistogram,
+  computePearsonCorrelation,
   computeStatistics,
   generateRandomSignal,
   NoiseDistribution,
@@ -101,6 +102,9 @@ interface AudioSimulationBundle {
   distB: NoiseDistribution;
   corrA: boolean;
   corrB: boolean;
+  seedUsedA: number;
+  seedUsedB: number;
+  crossNoiseCorr: number;
   cleanSpectrogram: SpectrogramResult;
   condASpectrogram: SpectrogramResult;
   condBSpectrogram: SpectrogramResult;
@@ -185,6 +189,7 @@ export const Investigator01: React.FC<Props> = ({
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [uploadNotice, setUploadNotice] = useState<string | null>(null);
   const [waveformView, setWaveformView] = useState<'full' | 'zoom'>('full');
+  const [waveformLayout, setWaveformLayout] = useState<'side_by_side' | 'overlay'>('side_by_side');
   const [specCompareTarget, setSpecCompareTarget] = useState<'condA' | 'condB'>('condA');
   const [audioWorkerError, setAudioWorkerError] = useState<string | null>(null);
 
@@ -239,6 +244,10 @@ export const Investigator01: React.FC<Props> = ({
         amplitude: DEFAULT_INV1_AUDIO.audioSignalAmp,
       },
     );
+    const initialSeedB =
+      DEFAULT_INV1_AUDIO.seedB !== DEFAULT_INV1_AUDIO.seedA
+        ? DEFAULT_INV1_AUDIO.seedB
+        : DEFAULT_INV1_AUDIO.seedA + 1009;
     const condA = applyAudioNoise(initialSource, {
       distribution: 'gaussian',
       mean: DEFAULT_INV1_AUDIO.audioNoiseMean,
@@ -254,7 +263,7 @@ export const Investigator01: React.FC<Props> = ({
       noiseStd: DEFAULT_INV1_AUDIO.audioNoiseStd,
       correlated: false,
       correlationA: DEFAULT_INV1_AUDIO.audioArCoef,
-      seed: DEFAULT_INV1_AUDIO.seedA,
+      seed: initialSeedB,
       maxSamples: initialSource.samples.length,
     });
     return {
@@ -268,6 +277,9 @@ export const Investigator01: React.FC<Props> = ({
       distB: 'uniform',
       corrA: false,
       corrB: false,
+      seedUsedA: DEFAULT_INV1_AUDIO.seedA,
+      seedUsedB: initialSeedB,
+      crossNoiseCorr: computePearsonCorrelation(condA.noiseOnly, condB.noiseOnly),
       cleanSpectrogram: computeSpectrogram(condA.cleanSamples, condA.sampleRate, 256, 128),
       condASpectrogram: computeSpectrogram(condA.noisySamples, condA.sampleRate, 256, 128),
       condBSpectrogram: computeSpectrogram(condB.noisySamples, condB.sampleRate, 256, 128),
@@ -299,7 +311,10 @@ export const Investigator01: React.FC<Props> = ({
         distB = distA === 'gaussian' ? 'uniform' : 'gaussian';
         corrA = false;
         corrB = false;
-        seedForB = targetParams.seedA;
+        seedForB =
+          targetParams.seedB !== targetParams.seedA
+            ? targetParams.seedB
+            : targetParams.seedA + 1009;
         labelA = `Cond A (${distA === 'gaussian' ? 'Gaussian' : 'Uniform'})`;
         labelB = `Cond B (${distB === 'gaussian' ? 'Gaussian' : 'Uniform'})`;
       } else if (targetParams.audioComparisonMode === 'realization') {
@@ -315,7 +330,10 @@ export const Investigator01: React.FC<Props> = ({
         distB = distA;
         corrA = false;
         corrB = true;
-        seedForB = targetParams.seedA;
+        seedForB =
+          targetParams.seedB !== targetParams.seedA
+            ? targetParams.seedB
+            : targetParams.seedA + 1009;
         labelA = `Cond A (White ${distA === 'gaussian' ? 'Gaussian' : 'Uniform'})`;
         labelB = `Cond B (AR(1) a=${targetParams.audioArCoef.toFixed(2)})`;
       }
@@ -361,6 +379,9 @@ export const Investigator01: React.FC<Props> = ({
           distB,
           corrA,
           corrB,
+          seedUsedA: targetParams.seedA,
+          seedUsedB: seedForB,
+          crossNoiseCorr: computePearsonCorrelation(condA.noiseOnly, condB.noiseOnly),
           cleanSpectrogram,
           condASpectrogram,
           condBSpectrogram,
@@ -685,9 +706,17 @@ export const Investigator01: React.FC<Props> = ({
         seedB: p.seedB,
       },
       results: {
+        crossNoiseCorrelation: audioBundle.crossNoiseCorr,
         conditionA: {
           label: audioBundle.labelA,
+          generator:
+            audioBundle.distA === 'gaussian'
+              ? 'Mulberry32 + Box-Muller'
+              : 'Mulberry32 + Inverse-CDF Uniform',
+          seedUsed: audioBundle.seedUsedA,
           noiseStats: audioBundle.condA.noiseStats,
+          noisePower: audioBundle.condA.noisePower,
+          clippedSamples: audioBundle.condA.clippedCount,
           noisySignalStats: audioBundle.condA.noisyStats,
           measuredSnrDb: audioBundle.condA.snrDb,
           expectedSnrDb: audioBundle.condA.expectedSnrDb,
@@ -695,7 +724,14 @@ export const Investigator01: React.FC<Props> = ({
         },
         conditionB: {
           label: audioBundle.labelB,
+          generator:
+            audioBundle.distB === 'gaussian'
+              ? 'Mulberry32 + Box-Muller'
+              : 'Mulberry32 + Inverse-CDF Uniform',
+          seedUsed: audioBundle.seedUsedB,
           noiseStats: audioBundle.condB.noiseStats,
+          noisePower: audioBundle.condB.noisePower,
+          clippedSamples: audioBundle.condB.clippedCount,
           noisySignalStats: audioBundle.condB.noisyStats,
           measuredSnrDb: audioBundle.condB.snrDb,
           expectedSnrDb: audioBundle.condB.expectedSnrDb,
@@ -774,11 +810,28 @@ export const Investigator01: React.FC<Props> = ({
       unit: 'FS^2',
     },
     {
-      metric: 'Noise Sample Std Dev (vs Target sigma)',
-      theoretical: audioExec.audioNoiseStd.toFixed(4),
-      conditionA: audioBundle.condA.noiseStats.sampleStd.toFixed(4),
-      conditionB: audioBundle.condB.noiseStats.sampleStd.toFixed(4),
-      unit: 'FS',
+      metric: 'Mean Noise Power E[n^2] = mu^2 + sigma^2',
+      theoretical: (
+        audioExec.audioNoiseMean * audioExec.audioNoiseMean +
+        audioExec.audioNoiseStd * audioExec.audioNoiseStd
+      ).toFixed(5),
+      conditionA: audioBundle.condA.noisePower.toFixed(5),
+      conditionB: audioBundle.condB.noisePower.toFixed(5),
+      unit: 'FS^2',
+    },
+    {
+      metric: 'Noise Excess Kurtosis (Full Kurtosis)',
+      theoretical: `${audioBundle.distA === 'gaussian' ? '0.000 (3.00)' : '-1.200 (1.80)'} / ${audioBundle.distB === 'gaussian' ? '0.000 (3.00)' : '-1.200 (1.80)'}`,
+      conditionA: `${audioBundle.condA.noiseStats.excessKurtosis.toFixed(3)} (${(audioBundle.condA.noiseStats.excessKurtosis + 3).toFixed(2)})`,
+      conditionB: `${audioBundle.condB.noiseStats.excessKurtosis.toFixed(3)} (${(audioBundle.condB.noiseStats.excessKurtosis + 3).toFixed(2)})`,
+      unit: 'shape',
+    },
+    {
+      metric: 'Clipped Samples (|x + n| > 1.0 FS)',
+      theoretical: '0 (<= 1.0 FS)',
+      conditionA: audioBundle.condA.clippedCount.toLocaleString(),
+      conditionB: audioBundle.condB.clippedCount.toLocaleString(),
+      unit: 'samples',
     },
     {
       metric: 'Lag-1 Temporal Noise Correlation rho[1]',
@@ -788,6 +841,13 @@ export const Investigator01: React.FC<Props> = ({
           : '0.000',
       conditionA: audioBundle.condA.lag1Correlation.toFixed(4),
       conditionB: audioBundle.condB.lag1Correlation.toFixed(4),
+      unit: 'ratio',
+    },
+    {
+      metric: 'Inter-Stream Correlation r(nA, nB)',
+      theoretical: '0.0000 (independent)',
+      conditionA: audioBundle.crossNoiseCorr.toFixed(4),
+      conditionB: audioBundle.crossNoiseCorr.toFixed(4),
       unit: 'ratio',
     },
     {
@@ -1575,7 +1635,30 @@ export const Investigator01: React.FC<Props> = ({
         <span className="text-[#172B4D] font-semibold">
           Waveform Resolution ({audioWaveforms.cleanPts.length.toLocaleString()} plotted pts max 2,000)
         </span>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setWaveformLayout('side_by_side')}
+            className={`px-3.5 py-2 rounded-lg text-[15px] font-semibold transition-colors ${
+              waveformLayout === 'side_by_side'
+                ? 'bg-[#0F766E] text-[#FFFFFF] shadow-xs'
+                : 'bg-[#FFFFFF] text-[#52647A] border border-[#DCE3EB] hover:text-[#172B4D]'
+            }`}
+          >
+            Side-by-Side (3 Panels)
+          </button>
+          <button
+            type="button"
+            onClick={() => setWaveformLayout('overlay')}
+            className={`px-3.5 py-2 rounded-lg text-[15px] font-semibold transition-colors ${
+              waveformLayout === 'overlay'
+                ? 'bg-[#0F766E] text-[#FFFFFF] shadow-xs'
+                : 'bg-[#FFFFFF] text-[#52647A] border border-[#DCE3EB] hover:text-[#172B4D]'
+            }`}
+          >
+            Overlay A vs B
+          </button>
+          <span className="text-[#CBD5E1] hidden sm:inline">|</span>
           <button
             type="button"
             onClick={() => setWaveformView('full')}
@@ -1585,7 +1668,7 @@ export const Investigator01: React.FC<Props> = ({
                 : 'bg-[#FFFFFF] text-[#52647A] border border-[#DCE3EB] hover:text-[#172B4D]'
             }`}
           >
-            Full Analyzed Clip ({audioBundle.condA.durationSec.toFixed(2)}s)
+            Full Clip ({audioBundle.condA.durationSec.toFixed(2)}s)
           </button>
           <button
             type="button"
@@ -1601,55 +1684,113 @@ export const Investigator01: React.FC<Props> = ({
         </div>
       </div>
 
-      <LineSeriesPlot
-        title={`Original Clean Audio Waveform (${audioBundle.sourceLabel})`}
-        xLabel="Time (s)"
-        yLabel="Amplitude (FS)"
-        height={210}
-        series={[
-          {
-            id: 'clean',
-            label: 'Original Signal',
-            color: '#15803D',
-            points: audioWaveforms.cleanPts,
-          },
-        ]}
-        testId="inv1-audio-clean-waveform"
-      />
+      {waveformLayout === 'side_by_side' ? (
+        <div
+          className="grid grid-cols-1 xl:grid-cols-3 gap-4"
+          data-testid="inv1-audio-side-by-side-waveforms"
+        >
+          <LineSeriesPlot
+            title={`Original (${audioBundle.sourceLabel})`}
+            xLabel="Time (s)"
+            yLabel="Amplitude (FS)"
+            height={215}
+            yDomain={[-1.05, 1.05]}
+            series={[
+              {
+                id: 'clean',
+                label: `Clean (RMS ${audioBundle.condA.cleanStats.sampleStd.toFixed(3)} FS)`,
+                color: '#15803D',
+                points: audioWaveforms.cleanPts,
+              },
+            ]}
+            testId="inv1-audio-clean-waveform"
+          />
+          <LineSeriesPlot
+            title={audioBundle.labelA}
+            xLabel="Time (s)"
+            yLabel="Amplitude (FS)"
+            height={215}
+            yDomain={[-1.05, 1.05]}
+            series={[
+              {
+                id: 'audio-condA',
+                label: `SNR ${formatSnrDb(audioBundle.condA.snrDb)} dB · P_n ${audioBundle.condA.noisePower.toFixed(4)}`,
+                color: '#175CD3',
+                points: audioWaveforms.condAPts,
+              },
+            ]}
+            testId="inv1-audio-cond-a-waveform"
+          />
+          <LineSeriesPlot
+            title={audioBundle.labelB}
+            xLabel="Time (s)"
+            yLabel="Amplitude (FS)"
+            height={215}
+            yDomain={[-1.05, 1.05]}
+            series={[
+              {
+                id: 'audio-condB',
+                label: `SNR ${formatSnrDb(audioBundle.condB.snrDb)} dB · P_n ${audioBundle.condB.noisePower.toFixed(4)}`,
+                color: '#B45309',
+                points: audioWaveforms.condBPts,
+              },
+            ]}
+            testId="inv1-audio-cond-b-waveform"
+          />
+        </div>
+      ) : (
+        <div className="space-y-4">
+          <LineSeriesPlot
+            title={`Original Clean Audio Waveform (${audioBundle.sourceLabel})`}
+            xLabel="Time (s)"
+            yLabel="Amplitude (FS)"
+            height={210}
+            series={[
+              {
+                id: 'clean',
+                label: 'Original Signal',
+                color: '#15803D',
+                points: audioWaveforms.cleanPts,
+              },
+            ]}
+            testId="inv1-audio-clean-waveform"
+          />
 
-      <LineSeriesPlot
-        title="Noisy Audio Waveforms (Condition A vs. Condition B)"
-        xLabel="Time (s)"
-        yLabel="Amplitude (FS)"
-        height={240}
-        series={[
-          ...(waveformView === 'zoom'
-            ? [
-                {
-                  id: 'ref-zoom',
-                  label: 'Original',
-                  color: '#15803D',
-                  strokeWidth: 2,
-                  points: audioWaveforms.cleanPts,
-                },
-              ]
-            : []),
-          {
-            id: 'audio-condA',
-            label: `${audioBundle.labelA} (SNR ${formatSnrDb(audioBundle.condA.snrDb)} dB)`,
-            color: '#175CD3',
-            points: audioWaveforms.condAPts,
-          },
-          {
-            id: 'audio-condB',
-            label: `${audioBundle.labelB} (SNR ${formatSnrDb(audioBundle.condB.snrDb)} dB)`,
-            color: '#B45309',
-            dashed: waveformView === 'zoom',
-            points: audioWaveforms.condBPts,
-          },
-        ]}
-        testId="inv1-audio-noisy-waveform"
-      />
+          <LineSeriesPlot
+            title="Noisy Audio Waveforms (Condition A vs. Condition B)"
+            xLabel="Time (s)"
+            yLabel="Amplitude (FS)"
+            height={240}
+            series={[
+              ...(waveformView === 'zoom'
+                ? [
+                    {
+                      id: 'ref-zoom',
+                      label: 'Original',
+                      color: '#15803D',
+                      strokeWidth: 2,
+                      points: audioWaveforms.cleanPts,
+                    },
+                  ]
+                : []),
+              {
+                id: 'audio-condA',
+                label: `${audioBundle.labelA} (SNR ${formatSnrDb(audioBundle.condA.snrDb)} dB)`,
+                color: '#175CD3',
+                points: audioWaveforms.condAPts,
+              },
+              {
+                id: 'audio-condB',
+                label: `${audioBundle.labelB} (SNR ${formatSnrDb(audioBundle.condB.snrDb)} dB)`,
+                color: '#B45309',
+                dashed: waveformView === 'zoom',
+                points: audioWaveforms.condBPts,
+              },
+            ]}
+            testId="inv1-audio-noisy-waveform"
+          />
+        </div>
+      )}
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
         <HistogramPdfPlot
@@ -1673,6 +1814,76 @@ export const Investigator01: React.FC<Props> = ({
           testId="inv1-audio-hist-b"
         />
       </div>
+
+      <section
+        className="bg-[#FFFFFF] border border-[#DCE3EB] rounded-xl p-4 sm:p-5 space-y-4 shadow-xs"
+        data-testid="inv1-audio-noise-comparison-card"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#DCE3EB] pb-3">
+          <div>
+            <h4 className="text-[17px] font-bold text-[#172B4D]">
+              Audio Statistical &amp; Perceptual Comparison (Same Source · Equal Target Variance σ² = {(audioExec.audioNoiseStd * audioExec.audioNoiseStd).toFixed(5)} FS²)
+            </h4>
+            <p className="text-[14px] text-[#52647A] mt-0.5">
+              Independent PRNG streams verify r(n_A, n_B) ={' '}
+              <span className="font-mono tabular-nums font-semibold text-[#172B4D]">
+                {audioBundle.crossNoiseCorr.toFixed(4)}
+              </span>{' '}
+              across {audioBundle.condA.cleanSamples.length.toLocaleString()} samples @ {audioBundle.condA.sampleRate} Hz.
+            </p>
+          </div>
+          <span className="font-mono tabular-nums text-[13px] px-2.5 py-1 rounded bg-[#F5F7FA] border border-[#DCE3EB] text-[#172B4D]">
+            Seeds: A={audioBundle.seedUsedA} · B={audioBundle.seedUsedB}
+          </span>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-[14px]">
+          <div className="bg-[#F8FAFC] border border-[#DCE3EB] rounded-lg p-3.5 space-y-1.5">
+            <div className="flex items-center justify-between">
+              <span className="font-semibold text-[#175CD3] text-[15px]">{audioBundle.labelA}</span>
+              <span className="font-mono text-[12px] text-[#52647A]">
+                {audioBundle.distA === 'gaussian' ? 'Mulberry32 + Box-Muller' : 'Mulberry32 + Inverse-CDF'}
+              </span>
+            </div>
+            <div className="grid grid-cols-2 gap-x-4 gap-y-1 font-mono tabular-nums text-[13px] text-[#172B4D]">
+              <span>Mean μ̂: {audioBundle.condA.noiseStats.sampleMean.toFixed(5)} FS</span>
+              <span>Var σ̂²: {audioBundle.condA.noiseStats.unbiasedVariance.toFixed(5)}</span>
+              <span>Noise Power: {audioBundle.condA.noisePower.toFixed(5)} FS²</span>
+              <span>SNR: {formatSnrDb(audioBundle.condA.snrDb)} dB</span>
+              <span>
+                Kurtosis: {(audioBundle.condA.noiseStats.excessKurtosis + 3).toFixed(2)} (ex{' '}
+                {audioBundle.condA.noiseStats.excessKurtosis.toFixed(3)})
+              </span>
+              <span>Clipped: {audioBundle.condA.clippedCount.toLocaleString()} samp</span>
+            </div>
+          </div>
+
+          <div className="bg-[#F8FAFC] border border-[#DCE3EB] rounded-lg p-3.5 space-y-1.5">
+            <div className="flex items-center justify-between">
+              <span className="font-semibold text-[#B45309] text-[15px]">{audioBundle.labelB}</span>
+              <span className="font-mono text-[12px] text-[#52647A]">
+                {audioBundle.distB === 'gaussian' ? 'Mulberry32 + Box-Muller' : 'Mulberry32 + Inverse-CDF'}
+              </span>
+            </div>
+            <div className="grid grid-cols-2 gap-x-4 gap-y-1 font-mono tabular-nums text-[13px] text-[#172B4D]">
+              <span>Mean μ̂: {audioBundle.condB.noiseStats.sampleMean.toFixed(5)} FS</span>
+              <span>Var σ̂²: {audioBundle.condB.noiseStats.unbiasedVariance.toFixed(5)}</span>
+              <span>Noise Power: {audioBundle.condB.noisePower.toFixed(5)} FS²</span>
+              <span>SNR: {formatSnrDb(audioBundle.condB.snrDb)} dB</span>
+              <span>
+                Kurtosis: {(audioBundle.condB.noiseStats.excessKurtosis + 3).toFixed(2)} (ex{' '}
+                {audioBundle.condB.noiseStats.excessKurtosis.toFixed(3)})
+              </span>
+              <span>Clipped: {audioBundle.condB.clippedCount.toLocaleString()} samp</span>
+            </div>
+          </div>
+        </div>
+
+        <div className="bg-[#F5F7FA] border border-[#DCE3EB] rounded-lg px-4 py-3 text-[14px] text-[#334155] leading-relaxed">
+          <strong className="text-[#172B4D]">Why Equal-Variance Gaussian &amp; Uniform Noise Sound Nearly Identical:</strong>{' '}
+          When noise variance σ² matches ({(audioExec.audioNoiseStd * audioExec.audioNoiseStd).toFixed(5)} FS²) and samples are white (ρ[1] ≈ 0), both distributions deliver identical average noise power P_n = μ² + σ², flat white PSD (2σ²/f_s), and essentially identical SNR. Inside the ear, cochlear critical-band filters integrate energy across many consecutive samples, causing the local envelope to approach Gaussian via the Central Limit Theorem and masking the fourth-moment kurtosis difference (3.00 vs 1.80). Subtle differences emerge mainly near full-scale ±1.0 FS headroom: Gaussian generates rare outer spikes (&gt; ±1.732σ) that trigger slightly more clipping, while Uniform places slightly more mass in the ±[1.2σ, 1.732σ] band—so neither distribution is universally louder or more audible.
+        </div>
+      </section>
 
       <div className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-3 bg-[#F5F7FA] border border-[#DCE3EB] rounded-xl px-4 py-3 text-[16px]">
@@ -2203,24 +2414,24 @@ export const Investigator01: React.FC<Props> = ({
           : {
               whatChanged:
                 audioExec.audioComparisonMode === 'dist'
-                  ? `Condition A adds ${audioBundle.distA} noise (shift = ${audioExec.audioNoiseMean.toFixed(2)}, spread = ${audioExec.audioNoiseStd.toFixed(2)}) to "${audioBundle.sourceLabel}", while Condition B adds ${audioBundle.distB} noise at the same strength.`
+                  ? `Condition A adds ${audioBundle.distA} noise (shift = ${audioExec.audioNoiseMean.toFixed(2)}, spread = ${audioExec.audioNoiseStd.toFixed(2)}, seed ${audioBundle.seedUsedA}) to "${audioBundle.sourceLabel}", while Condition B adds ${audioBundle.distB} noise at equal variance (seed ${audioBundle.seedUsedB}, cross-corr r = ${audioBundle.crossNoiseCorr.toFixed(3)}).`
                   : audioExec.audioComparisonMode === 'realization'
                     ? `Both tracks add ${audioExec.audioNoiseChoice} noise at equal strength ([[math:\\sigma = ${audioExec.audioNoiseStd.toFixed(2)}]]), changing only the random seed (${audioExec.seedA} vs ${audioExec.seedB}).`
                     : `Condition A adds hiss-like white ${audioBundle.distA} noise, while Condition B adds smooth AR(1) noise (a = ${audioExec.audioArCoef.toFixed(2)}) at the same overall loudness.`,
               whyItChanged:
                 audioExec.audioComparisonMode === 'dist'
-                  ? 'Gaussian noise produces occasional tall spikes past [[math:\\pm\\sqrt{3}\\,\\sigma]], while Uniform noise keeps every sample inside strict bounds.'
+                  ? 'Both tracks carry identical average noise power (P_n = μ² + σ²) and flat white spectra, so cochlear critical-band averaging makes them sound nearly indistinguishable even though kurtosis differs clearly (excess ≈ 0.0 vs -1.2) and Gaussian tails clip slightly earlier near ±1.0 FS.'
                   : audioExec.audioComparisonMode === 'realization'
                     ? 'A seed acts like a recipe ID: the same seed always plays back the exact same noise, while a new seed creates a fresh random wave with the same loudness.'
                     : `AR(1) memory ties neighboring samples together (lag-1 link = ${audioBundle.condB.lag1Correlation.toFixed(3)} vs ${audioBundle.condA.lag1Correlation.toFixed(3)}), making the noise sound darker and heavier in low frequencies.`,
               mathProperty:
-                'Total added noise power equals [[math:\\mu^2 + \\sigma^2]], so SNR drops whenever either DC offset [[math:\\mu]] or noise spread [[math:\\sigma]] grows.',
+                'Total added noise power equals [[math:\\mu^2 + \\sigma^2]], so SNR depends on variance rather than marginal distribution shape, while kurtosis [[math:\\kappa_{\\text{ex}}]] distinguishes Gaussian (0.0) from Uniform (-1.2).',
               engineeringConclusion:
-                'Audio quality depends on both loudness (SNR in dB) and noise texture: white noise hisses softly, correlated noise masks bass, and big Gaussian spikes risk speaker clipping.',
+                'White Gaussian and Uniform noise sound nearly identical at equal variance because auditory filtering averages local samples (CLT) and responds mainly to noise power and temporal correlation rather than kurtosis.',
               whatToInvestigateNext:
-                'Switch Comparison Mode to "White vs AR(1) Memory" and listen to both tracks to hear how correlation changes sound color at identical SNR.',
+                'Switch Comparison Mode to "White vs AR(1) Memory" and listen to both tracks to hear how temporal correlation changes sound color much more dramatically than distribution shape.',
               whatEngineerShouldDo:
-                'Keep DC mean at 0.0 and lower noise spread [[math:\\sigma]] so speech or musical tones stay cleanly above the background floor.',
+                'Use distribution histograms and kurtosis to verify clipping headroom, and use temporal correlation (ACF/PSD) when diagnosing audible hiss vs bass rumble.',
             }
       }
       interpretationText={

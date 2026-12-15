@@ -13,25 +13,31 @@ import {
 } from '../../dsp';
 import {
   applyAudioNoise,
+  applyVideoNoiseComparison,
   AudioAutocorrelationResult,
   AudioBufferData,
   AudioNoiseResult,
   computeAudioAutocorrelation,
   computeVideoTemporalAutocorrelation,
   decimateWaveformPoints,
+  formatImageSnrDb,
+  formatPsnrDb,
   formatSnrDb,
   generateSyntheticAudio,
   generateSyntheticVideoFrames,
   MEDIA_LIMITS,
   SyntheticAudioPreset,
   VideoFrameData,
+  VideoNoiseComparisonResult,
   VideoTemporalAcfResult,
   VideoTemporalFeatureMode,
+  VideoTemporalNoiseModel,
 } from '../../dsp/multimedia';
 import {
   runAudioAutocorrelationAsync,
   runAudioNoiseAsync,
   runVideoAutocorrelationAsync,
+  runVideoNoiseComparisonAsync,
 } from '../../dsp/multimediaClient';
 import { useExperimentState } from '../../hooks/useExperimentState';
 import {
@@ -54,6 +60,7 @@ import { LiveEquationBinding } from '../engineering/EquationsGuideGrid';
 import { InvestigatorLayout, NumericalRow } from '../InvestigatorLayout';
 import { AudioPlayerBar, AudioTrackInput } from '../multimedia/AudioPlayerBar';
 import { MediaUploadDropzone } from '../multimedia/MediaUploadDropzone';
+import { VideoNoiseComparer } from '../multimedia/VideoNoiseComparer';
 import { AutocorrelationStemPlot, LineSeriesPlot } from '../plots/ScientificPlot';
 import { MachineVibrationRig } from '../workbenches/MachineVibrationRig';
 
@@ -122,11 +129,14 @@ interface Inv3VideoParams {
   fps: number;
   numFrames: number;
   featureModeB: VideoTemporalFeatureMode;
+  temporalNoiseModel: VideoTemporalNoiseModel;
+  frameNoiseStd: number;
   noiseStd: number;
   arCoef: number;
   maxLag: number;
   normMode: AcfNormalization;
   seedA: number;
+  seedB: number;
   uploadVersion: number;
 }
 
@@ -136,6 +146,7 @@ interface VideoAcfBundle {
   frames: VideoFrameData[];
   condA: VideoTemporalAcfResult;
   condB: VideoTemporalAcfResult;
+  noiseComparison: VideoNoiseComparisonResult;
   acfComparison: ReturnType<typeof compareAcfEstimators>;
   labelA: string;
   labelB: string;
@@ -184,11 +195,14 @@ const DEFAULT_INV3_VIDEO: Inv3VideoParams = {
   fps: 12,
   numFrames: 60,
   featureModeB: 'roi_luma',
+  temporalNoiseModel: 'independent',
+  frameNoiseStd: 16,
   noiseStd: 5,
   arCoef: 0.85,
   maxLag: 36,
   normMode: 'biased',
   seedA: 801,
+  seedB: 902,
   uploadVersion: 0,
 };
 
@@ -606,12 +620,20 @@ export const Investigator03: React.FC<Props> = ({
       normalization: DEFAULT_INV3_VIDEO.normMode,
       seed: DEFAULT_INV3_VIDEO.seedA,
     });
+    const noiseComparison = applyVideoNoiseComparison(frames, DEFAULT_INV3_VIDEO.fps, {
+      noiseStd: DEFAULT_INV3_VIDEO.frameNoiseStd,
+      temporalModel: DEFAULT_INV3_VIDEO.temporalNoiseModel,
+      correlationA: DEFAULT_INV3_VIDEO.arCoef,
+      seedGaussian: DEFAULT_INV3_VIDEO.seedA,
+      seedUniform: DEFAULT_INV3_VIDEO.seedB,
+    });
     return {
       params: DEFAULT_INV3_VIDEO,
       sourceLabel: `Synthetic Cyclic Motion (${DEFAULT_INV3_VIDEO.cycles} cycles / ${DEFAULT_INV3_VIDEO.numFrames} frames)`,
       frames,
       condA,
       condB,
+      noiseComparison,
       acfComparison: compareAcfEstimators(condB.temporalTrace, DEFAULT_INV3_VIDEO.maxLag, DEFAULT_INV3_VIDEO.arCoef),
       labelA: 'Cond A (Clean ROI Brightness)',
       labelB: `Cond B (ROI Brightness, σ=${DEFAULT_INV3_VIDEO.noiseStd})`,
@@ -645,7 +667,7 @@ export const Investigator03: React.FC<Props> = ({
           ? (overrideLabel ?? uploadedVideoLabel ?? 'Uploaded Video')
           : `Synthetic Cyclic Motion (${targetParams.cycles} cycles / ${targetParams.numFrames} frames)`;
 
-        const [condA, condB] = await Promise.all([
+        const [condA, condB, noiseComparison] = await Promise.all([
           runVideoAutocorrelationAsync(frames, targetParams.fps, {
             featureMode: 'roi_luma',
             noiseStd: 0,
@@ -661,6 +683,13 @@ export const Investigator03: React.FC<Props> = ({
             maxLag: targetParams.maxLag,
             normalization: targetParams.normMode,
             seed: targetParams.seedA,
+          }),
+          runVideoNoiseComparisonAsync(frames, targetParams.fps, {
+            noiseStd: targetParams.frameNoiseStd,
+            temporalModel: targetParams.temporalNoiseModel,
+            correlationA: targetParams.arCoef,
+            seedGaussian: targetParams.seedA,
+            seedUniform: targetParams.seedB,
           }),
         ]);
 
@@ -679,6 +708,7 @@ export const Investigator03: React.FC<Props> = ({
           frames,
           condA,
           condB,
+          noiseComparison,
           acfComparison: compareAcfEstimators(
             condB.temporalTrace,
             Math.min(targetParams.maxLag, Math.max(2, frames.length - 2)),
@@ -692,7 +722,7 @@ export const Investigator03: React.FC<Props> = ({
       } catch (err) {
         if (vidRunSeqRef.current !== reqId) return;
         vidCtrl.cancelAsyncRun();
-        setVidWorkerError(err instanceof Error ? err.message : 'Video autocorrelation failed.');
+        setVidWorkerError(err instanceof Error ? err.message : 'Video analysis failed.');
       }
     },
     [vidCtrl, uploadedVideoFrames, uploadedVideoLabel],
@@ -993,13 +1023,14 @@ export const Investigator03: React.FC<Props> = ({
   };
 
   const handleExportVideoAcfJson = () => {
+    const nc = videoBundle.noiseComparison;
     downloadBlob(
       'inv03_video_temporal_autocorrelation.json',
       new Blob(
         [
           JSON.stringify(
             {
-              investigation: 'Investigator 03 — Video Temporal Autocorrelation Analysis',
+              investigation: 'Investigator 03 — Video Temporal Patterns & 2D+Time Noise Comparison',
               runNumber: vidCtrl.runNumber,
               source: videoBundle.sourceLabel,
               parameters: vidExec,
@@ -1021,6 +1052,34 @@ export const Investigator03: React.FC<Props> = ({
                   detectedPeriodFrames: videoBundle.condB.detectedPeriodFrames,
                   detectedFreqHz: videoBundle.condB.detectedFreqHz,
                   lag1Correlation: videoBundle.condB.acf.lag1Correlation,
+                },
+                videoNoiseComparison: {
+                  temporalModel: nc.temporalModel,
+                  targetNoiseStd: nc.targetNoiseStd,
+                  targetNoiseVariance: nc.targetNoiseVariance,
+                  crossNoiseCorrelation: nc.crossNoiseCorrelation,
+                  gaussian: {
+                    generator: nc.gaussian.generatorLabel,
+                    seedUsed: nc.gaussian.seedUsed,
+                    aggregateMse: nc.gaussian.aggregateMse,
+                    aggregateRmse: nc.gaussian.aggregateRmse,
+                    aggregatePsnrDb: nc.gaussian.aggregatePsnrDb,
+                    aggregateSnrDb: nc.gaussian.aggregateSnrDb,
+                    realizedTemporalLag1Corr: nc.gaussian.realizedTemporalLag1Corr,
+                    intendedNoiseStats: nc.gaussian.intendedNoiseStats,
+                    measuredNoiseStats: nc.gaussian.measuredNoiseStats,
+                  },
+                  uniform: {
+                    generator: nc.uniform.generatorLabel,
+                    seedUsed: nc.uniform.seedUsed,
+                    aggregateMse: nc.uniform.aggregateMse,
+                    aggregateRmse: nc.uniform.aggregateRmse,
+                    aggregatePsnrDb: nc.uniform.aggregatePsnrDb,
+                    aggregateSnrDb: nc.uniform.aggregateSnrDb,
+                    realizedTemporalLag1Corr: nc.uniform.realizedTemporalLag1Corr,
+                    intendedNoiseStats: nc.uniform.intendedNoiseStats,
+                    measuredNoiseStats: nc.uniform.measuredNoiseStats,
+                  },
                 },
               },
             },
@@ -1142,6 +1201,7 @@ export const Investigator03: React.FC<Props> = ({
   ];
 
   const vidExec = videoBundle.params;
+  const vidNoise = videoBundle.noiseComparison;
   const videoNumericalRows: NumericalRow[] = [
     {
       metric: 'Detected Video Cycle Period',
@@ -1176,10 +1236,63 @@ export const Investigator03: React.FC<Props> = ({
       unit: 'Hz',
     },
     {
-      metric: 'Lag-1 Temporal Correlation ρ[1]',
+      metric: 'ROI Trace Lag-1 Correlation ρ[1]',
       theoretical: vidExec.featureModeB === 'ar1_drift' ? `AR(1) a=${vidExec.arCoef.toFixed(2)}` : 'Smooth cycle',
       conditionA: videoBundle.condA.acf.lag1Correlation.toFixed(4),
       conditionB: videoBundle.condB.acf.lag1Correlation.toFixed(4),
+      unit: 'ratio',
+    },
+    {
+      metric: '2D+Time Noise Var (Gauss vs Unif)',
+      theoretical: `${vidNoise.targetNoiseVariance.toFixed(2)} lv^2`,
+      conditionA: `Gauss: ${vidNoise.gaussian.measuredNoiseStats.unbiasedVariance.toFixed(2)}`,
+      conditionB: `Unif: ${vidNoise.uniform.measuredNoiseStats.unbiasedVariance.toFixed(2)}`,
+      unit: 'lv^2',
+    },
+    {
+      metric: '2D+Time Noise Kurtosis (Excess / Full)',
+      theoretical:
+        vidNoise.temporalModel === 'ar1_temporal'
+          ? `0.00 / ${(-1.2 * ((1 - vidNoise.correlationA ** 2) / Math.max(1e-6, 1 + vidNoise.correlationA ** 2))).toFixed(2)}`
+          : '0.00 (3.0) / -1.20 (1.8)',
+      conditionA: `Gauss: ${vidNoise.gaussian.intendedNoiseStats.excessKurtosis.toFixed(3)} (${(vidNoise.gaussian.intendedNoiseStats.excessKurtosis + 3).toFixed(2)})`,
+      conditionB: `Unif: ${vidNoise.uniform.intendedNoiseStats.excessKurtosis.toFixed(3)} (${(vidNoise.uniform.intendedNoiseStats.excessKurtosis + 3).toFixed(2)})`,
+      unit: 'shape',
+    },
+    {
+      metric: '2D+Time Video PSNR (Gauss vs Unif)',
+      theoretical:
+        vidNoise.targetNoiseVariance > 0
+          ? `${(10 * Math.log10((255 * 255) / vidNoise.targetNoiseVariance)).toFixed(2)} dB`
+          : '+Inf',
+      conditionA: `Gauss: ${formatPsnrDb(vidNoise.gaussian.aggregatePsnrDb)}`,
+      conditionB: `Unif: ${formatPsnrDb(vidNoise.uniform.aggregatePsnrDb)}`,
+      unit: 'dB',
+    },
+    {
+      metric: '2D+Time Video SNR (Gauss vs Unif)',
+      theoretical: '+Inf (Zero Noise)',
+      conditionA: `Gauss: ${formatImageSnrDb(vidNoise.gaussian.aggregateSnrDb)}`,
+      conditionB: `Unif: ${formatImageSnrDb(vidNoise.uniform.aggregateSnrDb)}`,
+      unit: 'dB',
+    },
+    {
+      metric: 'Video Noise Temporal Lag-1 ρ_time[1]',
+      theoretical:
+        vidNoise.temporalModel === 'independent'
+          ? '0.000'
+          : vidNoise.temporalModel === 'static_pattern'
+            ? '1.000'
+            : `AR(1) ${vidNoise.correlationA.toFixed(2)}`,
+      conditionA: `Gauss: ${vidNoise.gaussian.realizedTemporalLag1Corr.toFixed(4)}`,
+      conditionB: `Unif: ${vidNoise.uniform.realizedTemporalLag1Corr.toFixed(4)}`,
+      unit: 'ratio',
+    },
+    {
+      metric: 'Cross-Stream Noise Corr r(n_G, n_U)',
+      theoretical: '0.0000 (independent)',
+      conditionA: vidNoise.crossNoiseCorrelation.toFixed(4),
+      conditionB: vidNoise.crossNoiseCorrelation.toFixed(4),
       unit: 'ratio',
     },
     {
@@ -2253,9 +2366,48 @@ export const Investigator03: React.FC<Props> = ({
       </div>
 
       <div className="space-y-1.5">
+        <label htmlFor="inv3-vid-temporal-noise" className="block text-[16px] text-[#172B4D] font-medium">
+          2D+Time Video Noise Temporal Model
+        </label>
+        <select
+          id="inv3-vid-temporal-noise"
+          value={vidDraft.temporalNoiseModel}
+          onChange={(e) =>
+            vidCtrl.updateDraft({ temporalNoiseModel: e.target.value as VideoTemporalNoiseModel })
+          }
+          className="w-full bg-[#FFFFFF] border border-[#DCE3EB] rounded-md px-3 py-2 text-[17px] text-[#172B4D]"
+        >
+          <option value="independent">Independent Per-Frame (White across time, ρ₁ ≈ 0)</option>
+          <option value="ar1_temporal">AR(1) Temporally Correlated Flicker (ρ₁ ≈ a)</option>
+          <option value="static_pattern">Static Fixed-Pattern Sensor Noise (ρ₁ = 1.0)</option>
+        </select>
+      </div>
+
+      <div className="space-y-1.5">
+        <div className="flex justify-between items-baseline">
+          <label htmlFor="inv3-vid-frame-noise" className="text-[16px] font-medium text-[#172B4D]">
+            Video Frame Pixel Noise (σ, Gauss vs Unif)
+          </label>
+          <span className="font-mono tabular-nums text-[16px] font-semibold text-[#175CD3]">
+            {vidDraft.frameNoiseStd} lv
+          </span>
+        </div>
+        <input
+          id="inv3-vid-frame-noise"
+          type="range"
+          min={0}
+          max={45}
+          step={1}
+          value={vidDraft.frameNoiseStd}
+          onChange={(e) => vidCtrl.updateDraft({ frameNoiseStd: Number(e.target.value) })}
+          className="w-full"
+        />
+      </div>
+
+      <div className="space-y-1.5">
         <div className="flex justify-between items-baseline">
           <label htmlFor="inv3-vid-noise" className="text-[16px] font-medium text-[#172B4D]">
-            Temporal Pixel Noise (σ)
+            ROI Trace Temporal Noise (σ_trace)
           </label>
           <span className="font-mono tabular-nums text-[16px] font-semibold text-[#175CD3]">{vidDraft.noiseStd} lv</span>
         </div>
@@ -2271,11 +2423,11 @@ export const Investigator03: React.FC<Props> = ({
         />
       </div>
 
-      {vidDraft.featureModeB === 'ar1_drift' && (
+      {(vidDraft.featureModeB === 'ar1_drift' || vidDraft.temporalNoiseModel === 'ar1_temporal') && (
         <div className="space-y-1.5">
           <div className="flex justify-between items-baseline">
             <label htmlFor="inv3-vid-ar" className="text-[16px] font-medium text-[#172B4D]">
-              AR(1) Drift Correlation (a)
+              AR(1) Temporal Correlation (a)
             </label>
             <span className="font-mono tabular-nums text-[16px] font-semibold text-[#B45309]">
               {vidDraft.arCoef.toFixed(2)}
@@ -2293,6 +2445,33 @@ export const Investigator03: React.FC<Props> = ({
           />
         </div>
       )}
+
+      <div className="grid grid-cols-2 gap-2.5">
+        <div className="space-y-1.5">
+          <label htmlFor="inv3-vid-seeda" className="block text-[16px] font-medium text-[#172B4D]">
+            Seed A (Gaussian)
+          </label>
+          <input
+            id="inv3-vid-seeda"
+            type="number"
+            value={vidDraft.seedA}
+            onChange={(e) => vidCtrl.updateDraft({ seedA: Number(e.target.value) || 1 })}
+            className="w-full bg-[#FFFFFF] border border-[#DCE3EB] rounded-md px-3 py-2 font-mono text-[17px] text-[#172B4D]"
+          />
+        </div>
+        <div className="space-y-1.5">
+          <label htmlFor="inv3-vid-seedb" className="block text-[16px] font-medium text-[#172B4D]">
+            Seed B (Uniform)
+          </label>
+          <input
+            id="inv3-vid-seedb"
+            type="number"
+            value={vidDraft.seedB}
+            onChange={(e) => vidCtrl.updateDraft({ seedB: Number(e.target.value) || 2 })}
+            className="w-full bg-[#FFFFFF] border border-[#DCE3EB] rounded-md px-3 py-2 font-mono text-[17px] text-[#172B4D]"
+          />
+        </div>
+      </div>
 
       <div className="space-y-1.5">
         <div className="flex justify-between items-baseline">
@@ -2361,7 +2540,13 @@ export const Investigator03: React.FC<Props> = ({
   );
 
   const videoApplicationPlots = (
-    <div className="space-y-4">
+    <div className="space-y-5">
+      <VideoNoiseComparer
+        result={videoBundle.noiseComparison}
+        sourceLabel={videoBundle.sourceLabel}
+        testId="inv3-video-noise-comparer"
+      />
+
       <div className="bg-[#FFFFFF] border border-[#DCE3EB] rounded-lg p-4 space-y-3 text-[16px] shadow-xs">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
@@ -2954,7 +3139,7 @@ export const Investigator03: React.FC<Props> = ({
           ? `Scenarios: ${vibExec.vibModeA} vs ${vibExec.vibModeB} · ${vibExec.rpm} RPM (${(vibExec.rpm / 60).toFixed(1)} Hz @ fs=600 Hz) · Periodic Amp = ${vibExec.periodicAmp.toFixed(2)} mm/s · Noise σ = ${vibExec.bgNoiseStd.toFixed(2)} mm/s · AR(1) a = ${vibExec.vibCorrA.toFixed(2)} · ACF: ${vibExec.normMode}`
           : appMode === 'audio'
             ? `Source: ${audioBundle.sourceLabel} · Compare: ${audioExec.compareMode} · Noise: ${audioExec.noiseChoice} (σ = ${audioExec.noiseStd.toFixed(2)} FS, a = ${audioExec.arCoef.toFixed(2)}) · Max Lag K = ${audioExec.maxLag} · Norm: ${audioExec.normMode} · N = ${audioBundle.acfA.analyzedLength.toLocaleString()}`
-            : `Source: ${videoBundle.sourceLabel} · Feature B: ${vidFeatureLabel} · FPS = ${videoBundle.condA.fps} · Frames = ${videoBundle.condA.numFrames} · Noise σ = ${vidExec.noiseStd} lv · Max Lag K = ${vidExec.maxLag} · Norm: ${vidExec.normMode}`
+            : `Source: ${videoBundle.sourceLabel} · Feature B: ${vidFeatureLabel} · Video Noise: ${vidExec.temporalNoiseModel} (σ=${vidExec.frameNoiseStd} lv) · FPS = ${videoBundle.condA.fps} · Frames = ${videoBundle.condA.numFrames} · Max Lag K = ${vidExec.maxLag} · Norm: ${vidExec.normMode}`
       }
       limitationsExtra={[
         'Unreliable pitch or cycle estimates (under low SNR, broadband nonperiodic noise, non-stationary chirps, or sub-threshold lag peaks) are explicitly marked Unreliable / Withheld rather than reported as guaranteed frequency estimates.',
@@ -3066,17 +3251,17 @@ export const Investigator03: React.FC<Props> = ({
                   'Use Biased (1/N) normalization for reliable pitch detection and keep max lag under roughly 25% of your clip length.',
               }
             : {
-                whatChanged: `${videoBundle.labelA} vs ${videoBundle.labelB} across ${videoBundle.condA.numFrames} frames of "${videoBundle.sourceLabel}".`,
+                whatChanged: `${videoBundle.labelA} vs ${videoBundle.labelB} across ${videoBundle.condA.numFrames} frames of "${videoBundle.sourceLabel}", plus synchronized Original | Gaussian | Uniform 2D+time noise frames (model: ${vidNoise.temporalModel}, σ = ${vidNoise.targetNoiseStd} lv).`,
                 whyItChanged:
-                  'Periodic ROI brightness and frame motion repeat at lag k_p frames, whereas frame-to-frame noise shrinks normalized stems and AR(1) flicker decays exponentially without rebounding.',
+                  `Equal-variance Gaussian and Uniform video noise share matching PSNR (${formatPsnrDb(vidNoise.gaussian.aggregatePsnrDb)} vs ${formatPsnrDb(vidNoise.uniform.aggregatePsnrDb)} dB) and look nearly identical under eye spatiotemporal pooling, while kurtosis (ex ${vidNoise.gaussian.intendedNoiseStats.excessKurtosis.toFixed(2)} vs ${vidNoise.uniform.intendedNoiseStats.excessKurtosis.toFixed(2)}) separates marginal shape and temporal correlation (ρ_time[1] = ${vidNoise.gaussian.realizedTemporalLag1Corr.toFixed(2)}) controls flicker vs. fixed patterns.`,
                 mathProperty:
-                  'Frame-rate conversion maps lag k_p to temporal frequency via [[math:f_{\\text{video}} = \\text{fps} / k_p]].',
+                  'Frame-rate conversion maps lag k_p to temporal frequency via [[math:f_{\\text{video}} = \\text{fps} / k_p]], while AR(1) temporal filtering preserves variance [[math:\\sigma^2]] and pushes Uniform kurtosis toward 0 via the Central Limit Theorem.',
                 engineeringConclusion:
-                  'Temporal autocorrelation tracks periodic visual behavior in video clips while cleanly separating real motion cycles from camera grain and drift.',
+                  'Temporal autocorrelation tracks periodic visual behavior in video clips while side-by-side frame noise inspection proves that temporal correlation alters visual annoyance far more than Gaussian vs. Uniform amplitude shape.',
                 whatToInvestigateNext:
-                  'Switch Condition B Feature to "AR(1) Correlated Lighting Drift" or raise Temporal Pixel Noise above 18 to test failure thresholds.',
+                  'Switch "2D+Time Video Noise Temporal Model" between Independent Per-Frame, AR(1) Temporally Correlated, and Static Fixed-Pattern while watching Play All 3.',
                 whatEngineerShouldDo:
-                  'Use an ROI tightly covering the oscillating region and keep max frame lag wide enough to cover 2 full cycles.',
+                  'Distinguish spatial distribution shape (histograms/kurtosis) from temporal frame persistence (lag-1 ρ_time[1]) before choosing spatial vs. temporal video denoising.',
               }
       }
       interpretationText={

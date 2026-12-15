@@ -5,6 +5,7 @@ import { InvestigatorSpec } from '../../data/investigators';
 import {
   compareVarianceEstimators,
   computeNormalizedHistogram,
+  computePearsonCorrelation,
   computeSampleSizeConvergence,
   computeStatistics,
   generateRandomSignal,
@@ -110,6 +111,7 @@ interface ImageSimulationBundle {
   stdB: number;
   seedA: number;
   seedB: number;
+  crossNoiseCorr: number;
   uploadedMetaSnapshot: UploadedImageMeta | null;
 }
 
@@ -211,10 +213,37 @@ export const Investigator02: React.FC<Props> = ({
     [imgDraft, resolveImageSource],
   );
 
+  function computeRgbaNoiseCorr(
+    orig: Uint8ClampedArray,
+    a: Uint8ClampedArray,
+    b: Uint8ClampedArray,
+  ): number {
+    const numPixels = Math.min(orig.length, a.length, b.length) >> 2;
+    const n = numPixels * 3;
+    if (n < 2) return 0;
+    const diffA = new Float32Array(n);
+    const diffB = new Float32Array(n);
+    for (let p = 0; p < numPixels; p++) {
+      const o4 = p * 4;
+      const o3 = p * 3;
+      diffA[o3] = a[o4] - orig[o4];
+      diffA[o3 + 1] = a[o4 + 1] - orig[o4 + 1];
+      diffA[o3 + 2] = a[o4 + 2] - orig[o4 + 2];
+      diffB[o3] = b[o4] - orig[o4];
+      diffB[o3 + 1] = b[o4 + 1] - orig[o4 + 1];
+      diffB[o3 + 2] = b[o4 + 2] - orig[o4 + 2];
+    }
+    return computePearsonCorrelation(diffA, diffB);
+  }
+
   const [imgBundle, setImgBundle] = useState<ImageSimulationBundle>(() => {
     const initImg = generateSyntheticTestImage(256, 256, 'calibration_chart');
-    const condA = applyImageNoise(initImg, 'gaussian', 18, 404, 0);
-    const condB = applyImageNoise(initImg, 'uniform', 18, 404, 0);
+    const initSeedB =
+      DEFAULT_INV2_IMG.imgSeedB !== DEFAULT_INV2_IMG.imgSeedA
+        ? DEFAULT_INV2_IMG.imgSeedB
+        : DEFAULT_INV2_IMG.imgSeedA + 1009;
+    const condA = applyImageNoise(initImg, 'gaussian', DEFAULT_INV2_IMG.imgNoiseStdA, DEFAULT_INV2_IMG.imgSeedA, 0);
+    const condB = applyImageNoise(initImg, 'uniform', DEFAULT_INV2_IMG.imgNoiseStdA, initSeedB, 0);
     return {
       params: DEFAULT_INV2_IMG,
       sourceLabel: initImg.label,
@@ -227,10 +256,11 @@ export const Investigator02: React.FC<Props> = ({
       labelB: 'Cond B (Uniform)',
       distA: 'gaussian',
       distB: 'uniform',
-      stdA: 18,
-      stdB: 18,
-      seedA: 404,
-      seedB: 404,
+      stdA: DEFAULT_INV2_IMG.imgNoiseStdA,
+      stdB: DEFAULT_INV2_IMG.imgNoiseStdA,
+      seedA: DEFAULT_INV2_IMG.imgSeedA,
+      seedB: initSeedB,
+      crossNoiseCorr: computeRgbaNoiseCorr(initImg.rgba, condA.noisyRgba, condB.noisyRgba),
       uploadedMetaSnapshot: null,
     };
   });
@@ -254,6 +284,10 @@ export const Investigator02: React.FC<Props> = ({
 
       if (targetParams.imgCompareMode === 'dist') {
         distB = targetParams.imgDistA === 'gaussian' ? 'uniform' : 'gaussian';
+        seedB =
+          targetParams.imgSeedB !== targetParams.imgSeedA
+            ? targetParams.imgSeedB
+            : targetParams.imgSeedA + 1009;
         labelA = `Cond A (${distA === 'gaussian' ? 'Gaussian' : 'Uniform'})`;
         labelB = `Cond B (${distB === 'gaussian' ? 'Gaussian' : 'Uniform'})`;
       } else if (targetParams.imgCompareMode === 'seed') {
@@ -262,6 +296,10 @@ export const Investigator02: React.FC<Props> = ({
         labelB = `Cond B (Seed ${seedB})`;
       } else {
         stdB = targetParams.imgNoiseStdB;
+        seedB =
+          targetParams.imgSeedB !== targetParams.imgSeedA
+            ? targetParams.imgSeedB
+            : targetParams.imgSeedA + 1009;
         labelA = `Cond A (sigma=${stdA})`;
         labelB = `Cond B (sigma=${stdB})`;
       }
@@ -291,6 +329,11 @@ export const Investigator02: React.FC<Props> = ({
           stdB,
           seedA,
           seedB,
+          crossNoiseCorr: computeRgbaNoiseCorr(
+            sourceSnapshot.rgba,
+            condA.noisyRgba,
+            condB.noisyRgba,
+          ),
           uploadedMetaSnapshot:
             targetParams.imgSourceMode === 'uploaded' ? metaSnapshot : null,
         });
@@ -469,9 +512,14 @@ export const Investigator02: React.FC<Props> = ({
         },
       },
       results: {
+        crossNoiseCorrelation: imgBundle.crossNoiseCorr,
         originalLuminanceStats: imgBundle.condA.originalLumaStats,
         conditionA: {
           label: imgBundle.labelA,
+          generator:
+            imgBundle.distA === 'gaussian'
+              ? 'Mulberry32 + Box-Muller'
+              : 'Mulberry32 + Inverse-CDF Uniform',
           noisyLuminanceStats: imgBundle.condA.noisyLumaStats,
           intendedNoiseStats: imgBundle.condA.intendedNoiseStats,
           realizedNoiseStats: imgBundle.condA.measuredNoiseStats,
@@ -483,6 +531,10 @@ export const Investigator02: React.FC<Props> = ({
         },
         conditionB: {
           label: imgBundle.labelB,
+          generator:
+            imgBundle.distB === 'gaussian'
+              ? 'Mulberry32 + Box-Muller'
+              : 'Mulberry32 + Inverse-CDF Uniform',
           noisyLuminanceStats: imgBundle.condB.noisyLumaStats,
           intendedNoiseStats: imgBundle.condB.intendedNoiseStats,
           realizedNoiseStats: imgBundle.condB.measuredNoiseStats,
@@ -639,6 +691,27 @@ export const Investigator02: React.FC<Props> = ({
       conditionA: imgBundle.condA.measuredNoiseStats.unbiasedVariance.toFixed(2),
       conditionB: imgBundle.condB.measuredNoiseStats.unbiasedVariance.toFixed(2),
       unit: 'lv^2',
+    },
+    {
+      metric: 'Noise Excess Kurtosis (Full Kurtosis)',
+      theoretical: `${imgBundle.distA === 'gaussian' ? '0.000 (3.00)' : '-1.200 (1.80)'} / ${imgBundle.distB === 'gaussian' ? '0.000 (3.00)' : '-1.200 (1.80)'}`,
+      conditionA: `${imgBundle.condA.measuredNoiseStats.excessKurtosis.toFixed(3)} (${(imgBundle.condA.measuredNoiseStats.excessKurtosis + 3).toFixed(2)})`,
+      conditionB: `${imgBundle.condB.measuredNoiseStats.excessKurtosis.toFixed(3)} (${(imgBundle.condB.measuredNoiseStats.excessKurtosis + 3).toFixed(2)})`,
+      unit: 'shape',
+    },
+    {
+      metric: 'Noisy Luminance Excess Kurtosis (Full)',
+      theoretical: `${imgBundle.condA.originalLumaStats.excessKurtosis.toFixed(3)} (Orig)`,
+      conditionA: `${imgBundle.condA.noisyLumaStats.excessKurtosis.toFixed(3)} (${(imgBundle.condA.noisyLumaStats.excessKurtosis + 3).toFixed(2)})`,
+      conditionB: `${imgBundle.condB.noisyLumaStats.excessKurtosis.toFixed(3)} (${(imgBundle.condB.noisyLumaStats.excessKurtosis + 3).toFixed(2)})`,
+      unit: 'shape',
+    },
+    {
+      metric: 'Inter-Stream Noise Correlation r(eA, eB)',
+      theoretical: '0.0000 (independent)',
+      conditionA: imgBundle.crossNoiseCorr.toFixed(4),
+      conditionB: imgBundle.crossNoiseCorr.toFixed(4),
+      unit: 'ratio',
     },
     {
       metric: 'Mean Squared Error (MSE)',
@@ -1405,32 +1478,46 @@ export const Investigator02: React.FC<Props> = ({
         height={imgBundle.height}
       />
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 text-[16px]">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 text-[15px]">
         <div className="bg-[#F5F7FA] border border-[#DCE3EB] rounded-lg p-4 space-y-1.5">
-          <div className="font-semibold text-[17px] text-[#175CD3]">{imgBundle.labelA} Quality &amp; Noise</div>
-          <div className="font-mono tabular-nums text-[15px] text-[#172B4D]">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="font-semibold text-[17px] text-[#175CD3]">{imgBundle.labelA} Quality &amp; Noise</span>
+            <span className="font-mono text-[12px] text-[#52647A]">
+              {imgBundle.distA === 'gaussian' ? 'Mulberry32 + Box-Muller' : 'Mulberry32 + Inverse-CDF'} · Seed {imgBundle.seedA}
+            </span>
+          </div>
+          <div className="font-mono tabular-nums text-[14px] text-[#172B4D]">
             MSE={imgBundle.condA.quality.mse.toFixed(2)} · RMSE=
             {imgBundle.condA.quality.rmse.toFixed(2)} · PSNR=
             {formatPsnrDb(imgBundle.condA.quality.psnrDb)} dB · SNR=
             {formatImageSnrDb(imgBundle.condA.quality.snrDb)} dB
           </div>
-          <div className="font-mono tabular-nums text-[14px] text-[#52647A]">
-            Noise mean={imgBundle.condA.measuredNoiseStats.sampleMean.toFixed(2)} · var=
-            {imgBundle.condA.measuredNoiseStats.unbiasedVariance.toFixed(2)} · clipped=
+          <div className="font-mono tabular-nums text-[13px] text-[#52647A]">
+            Mean={imgBundle.condA.measuredNoiseStats.sampleMean.toFixed(2)} · Var=
+            {imgBundle.condA.measuredNoiseStats.unbiasedVariance.toFixed(2)} · Kurtosis=
+            {(imgBundle.condA.measuredNoiseStats.excessKurtosis + 3).toFixed(2)} (ex{' '}
+            {imgBundle.condA.measuredNoiseStats.excessKurtosis.toFixed(3)}) · Clipped=
             {imgBundle.condA.clippedChannelCount.toLocaleString()} ch
           </div>
         </div>
         <div className="bg-[#F5F7FA] border border-[#DCE3EB] rounded-lg p-4 space-y-1.5">
-          <div className="font-semibold text-[17px] text-[#B45309]">{imgBundle.labelB} Quality &amp; Noise</div>
-          <div className="font-mono tabular-nums text-[15px] text-[#172B4D]">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="font-semibold text-[17px] text-[#B45309]">{imgBundle.labelB} Quality &amp; Noise</span>
+            <span className="font-mono text-[12px] text-[#52647A]">
+              {imgBundle.distB === 'gaussian' ? 'Mulberry32 + Box-Muller' : 'Mulberry32 + Inverse-CDF'} · Seed {imgBundle.seedB}
+            </span>
+          </div>
+          <div className="font-mono tabular-nums text-[14px] text-[#172B4D]">
             MSE={imgBundle.condB.quality.mse.toFixed(2)} · RMSE=
             {imgBundle.condB.quality.rmse.toFixed(2)} · PSNR=
             {formatPsnrDb(imgBundle.condB.quality.psnrDb)} dB · SNR=
             {formatImageSnrDb(imgBundle.condB.quality.snrDb)} dB
           </div>
-          <div className="font-mono tabular-nums text-[14px] text-[#52647A]">
-            Noise mean={imgBundle.condB.measuredNoiseStats.sampleMean.toFixed(2)} · var=
-            {imgBundle.condB.measuredNoiseStats.unbiasedVariance.toFixed(2)} · clipped=
+          <div className="font-mono tabular-nums text-[13px] text-[#52647A]">
+            Mean={imgBundle.condB.measuredNoiseStats.sampleMean.toFixed(2)} · Var=
+            {imgBundle.condB.measuredNoiseStats.unbiasedVariance.toFixed(2)} · Kurtosis=
+            {(imgBundle.condB.measuredNoiseStats.excessKurtosis + 3).toFixed(2)} (ex{' '}
+            {imgBundle.condB.measuredNoiseStats.excessKurtosis.toFixed(3)}) · Clipped=
             {imgBundle.condB.clippedChannelCount.toLocaleString()} ch
           </div>
         </div>
@@ -1455,21 +1542,24 @@ export const Investigator02: React.FC<Props> = ({
         </div>
       )}
 
-      <div className="bg-[#F5F7FA] border border-[#DCE3EB] rounded-lg p-4 text-[16px] space-y-2">
-        <div className="font-semibold text-[17px] text-[#175CD3]">
-          Why Statistical Properties Control Perceived Image Quality
+      <div className="bg-[#F5F7FA] border border-[#DCE3EB] rounded-lg p-4 text-[16px] space-y-2" data-testid="inv2-image-similarity-explanation">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span className="font-semibold text-[17px] text-[#175CD3]">
+            Why Equal-Variance Gaussian &amp; Uniform Noise Look Nearly Identical (and What Differs)
+          </span>
+          <span className="font-mono tabular-nums text-[13px] px-2.5 py-0.5 rounded bg-[#FFFFFF] border border-[#DCE3EB] text-[#172B4D]">
+            Cross-Corr r(e_A, e_B) = {imgBundle.crossNoiseCorr.toFixed(4)}
+          </span>
         </div>
         <p className="text-[15px] text-[#172B4D] leading-relaxed">
-          <strong className="font-semibold text-[#172B4D]">Distribution Tails &amp; Variance: </strong>
+          <strong className="font-semibold text-[#172B4D]">Equal Spatial Power &amp; Retinal Pooling: </strong>
           {imgExec.imgCompareMode === 'dist'
-            ? `At equal target std dev (σ = ${imgBundle.stdA} levels), Gaussian noise creates rare extreme pixels past ±√3·σ (±${(Math.sqrt(3) * imgBundle.stdA).toFixed(1)}) that clip against 0 and 255 (${imgBundle.condA.clippedChannelCount.toLocaleString()} vs ${imgBundle.condB.clippedChannelCount.toLocaleString()} clipped channels), whereas Uniform noise stays tightly bounded inside the flat box.`
+            ? `At matched σ = ${imgBundle.stdA} levels (σ² = ${(imgBundle.stdA * imgBundle.stdA).toFixed(0)} lv²), Gaussian and Uniform noise produce essentially identical MSE (${imgBundle.condA.quality.mse.toFixed(1)} vs ${imgBundle.condB.quality.mse.toFixed(1)}), PSNR (${formatPsnrDb(imgBundle.condA.quality.psnrDb)} vs ${formatPsnrDb(imgBundle.condB.quality.psnrDb)} dB), and flat white 2D spectra. Because human vision pools local pixel neighborhoods, the Central Limit Theorem smooths local patch differences and hides the kurtosis gap (${(imgBundle.condA.measuredNoiseStats.excessKurtosis + 3).toFixed(2)} vs ${(imgBundle.condB.measuredNoiseStats.excessKurtosis + 3).toFixed(2)}).`
             : `Realized MSE rises quadratically with noise variance plus any brightness bias (μ² + σ²): Condition A measured MSE = ${imgBundle.condA.quality.mse.toFixed(1)} (PSNR ${formatPsnrDb(imgBundle.condA.quality.psnrDb)} dB, SNR ${formatImageSnrDb(imgBundle.condA.quality.snrDb)} dB) vs. Condition B MSE = ${imgBundle.condB.quality.mse.toFixed(1)} (PSNR ${formatPsnrDb(imgBundle.condB.quality.psnrDb)} dB).`}
         </p>
         <p className="text-[15px] text-[#52647A] leading-relaxed">
-          <strong className="font-semibold text-[#172B4D]">Bias &amp; Clamping: </strong>
-          {imgExec.imgNoiseMean !== 0
-            ? `Your +/− brightness shift (μ = ${imgExec.imgNoiseMean} lv) pushes the luminance histogram toward the wall, reducing measured variance below σ² and degrading PSNR across every pixel.`
-            : `With zero mean bias (μ = 0 lv), luminance stays centered around the original average (${imgBundle.condA.originalLumaStats.sampleMean.toFixed(1)}), so MSE reflects pure random sensor grain.`}
+          <strong className="font-semibold text-[#172B4D]">Tails, Clamping &amp; Shoulder Density: </strong>
+          Neither distribution is universally more visible: Uniform concentrates slightly higher density inside the ±[1.2σ, 1.732σ] mid-shoulder without outliers, while Gaussian spawns ~8.3% outer-tail spikes past ±√3·σ (±{(Math.sqrt(3) * imgBundle.stdA).toFixed(1)} lv) that clip earlier at 0/255 ({imgBundle.condA.clippedChannelCount.toLocaleString()} vs {imgBundle.condB.clippedChannelCount.toLocaleString()} clipped ch). Notice the noise histograms below separate the bell vs. box shapes unmistakably.
         </p>
       </div>
 
@@ -1973,7 +2063,7 @@ export const Investigator02: React.FC<Props> = ({
                     : `Condition A uses [[math:\\sigma = ${imgBundle.stdA}]] pixel noise while Condition B uses [[math:\\sigma = ${imgBundle.stdB}]] (${imgBundle.distA}).`,
               whyItChanged:
                 imgExec.imgCompareMode === 'dist'
-                  ? 'Gaussian pixel noise produces a few harsher salt-and-pepper specks past [[math:\\pm\\sqrt{3}\\,\\sigma]], while Uniform noise keeps pixel errors bounded before clamping to [0, 255].'
+                  ? `At equal variance σ² = ${(imgBundle.stdA * imgBundle.stdA).toFixed(0)} lv², Gaussian and Uniform spatial noise produce nearly identical PSNR (${formatPsnrDb(imgBundle.condA.quality.psnrDb)} vs ${formatPsnrDb(imgBundle.condB.quality.psnrDb)} dB) and look nearly identical because human vision pools neighboring pixels (CLT). The quantitative differences show clearly in kurtosis (${imgBundle.condA.measuredNoiseStats.excessKurtosis.toFixed(2)} vs ${imgBundle.condB.measuredNoiseStats.excessKurtosis.toFixed(2)}), noise histograms, and outer-tail 0/255 clipping.`
                   : imgExec.imgCompareMode === 'seed'
                     ? `Changing seeds moves grainy specks to new pixels, while global PSNR and MSE stay nearly identical across all ${imgBundle.width * imgBundle.height} pixels.`
                     : 'Stronger noise [[math:\\sigma]] increases MSE quadratically ([[math:\\sigma^2]]), blurring smooth brightness steps and clipping bright/dark pixels at 0 and 255.',

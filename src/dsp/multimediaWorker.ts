@@ -2,6 +2,7 @@ import {
   analyzeAudioFrequency,
   applyAudioNoise,
   applyImageNoise,
+  applyVideoNoiseComparison,
   AudioAutocorrelationParams,
   AudioBufferData,
   AudioFrequencyAnalysisParams,
@@ -15,6 +16,7 @@ import {
   transmitImageOverAwgn,
   transmitVideoFramesOverAwgn,
   VideoFrameData,
+  VideoNoiseParams,
   VideoTemporalAcfParams,
 } from './multimedia';
 import { WindowType } from './psd';
@@ -81,6 +83,13 @@ export type MultimediaWorkerRequest =
     }
   | {
       id: number;
+      type: 'video_noise';
+      frames: VideoFrameData[];
+      fps: number;
+      params: VideoNoiseParams;
+    }
+  | {
+      id: number;
       type: 'audio_tx';
       source: AudioBufferData;
       params: MediaTransmissionParams & { maxSamples?: number };
@@ -118,6 +127,9 @@ self.onmessage = (e: MessageEvent<MultimediaWorkerRequest>) => {
       self.postMessage({ id: req.id, ok: true, result });
     } else if (req.type === 'video_acf') {
       const result = computeVideoTemporalAutocorrelation(req.frames, req.fps, req.params);
+      self.postMessage({ id: req.id, ok: true, result });
+    } else if (req.type === 'video_noise') {
+      const result = applyVideoNoiseComparison(req.frames, req.fps, req.params);
       self.postMessage({ id: req.id, ok: true, result });
     } else if (req.type === 'audio_tx') {
       const result = transmitAudioOverAwgn(req.source, req.params);
