@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { ChevronDown, ChevronUp, MessageSquare } from 'lucide-react';
 import { AudienceQuestionSpec } from '../../data/investigatorIntelligence';
 import { FormattedMathText } from './FormattedMathText';
@@ -14,8 +14,12 @@ export const AudienceQuestionsPanel: React.FC<AudienceQuestionsPanelProps> = ({
   questions,
 }) => {
   const [openIds, setOpenIds] = useState<Record<string, boolean>>(() =>
-    questions[0] ? { [questions[0].id]: true } : {},
+    Object.fromEntries(questions.map((q) => [q.id, true])),
   );
+
+  useEffect(() => {
+    setOpenIds(Object.fromEntries(questions.map((q) => [q.id, true])));
+  }, [questions]);
 
   if (questions.length === 0) return null;
 

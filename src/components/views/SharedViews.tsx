@@ -21,6 +21,8 @@ import {
   buildStreamlitAppPython,
   downloadTextFile,
 } from '../../utils/deliverablesGenerator';
+import { UNIFIED_CONCLUSION_SPEC } from '../../data/investigationQA';
+import { QuestionCoverageChecklist } from '../engineering/QuestionCoverageChecklist';
 
 interface NavProps {
   investigatorNames: Record<InvestigatorId, string>;
@@ -671,6 +673,15 @@ export const FinalConclusionsView: React.FC<{
         </div>
       ))}
     </div>
+
+    <div className="bg-[#080D18] border border-emerald-500/40 rounded-lg p-5 space-y-2">
+      <h2 className="text-sm font-semibold text-emerald-300">{UNIFIED_CONCLUSION_SPEC.title}</h2>
+      <p className="text-xs sm:text-sm text-slate-200 leading-relaxed">
+        {UNIFIED_CONCLUSION_SPEC.summary}
+      </p>
+    </div>
+
+    <QuestionCoverageChecklist />
   </div>
 );
 

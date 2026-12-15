@@ -8,6 +8,7 @@ import {
   simulateWirelessInterference,
 } from '../applications/models';
 import { INVESTIGATORS, InvestigatorId } from '../data/investigators';
+import { INVESTIGATION_QA, UNIFIED_CONCLUSION_SPEC } from '../data/investigationQA';
 import {
   computeAutocorrelation,
   computeNormalizedHistogram,
@@ -16,6 +17,9 @@ import {
   generateAR1Signal,
   generateRandomSignal,
 } from '../dsp';
+import { FormattedMathText } from './engineering/FormattedMathText';
+import { MathFormula } from './engineering/MathFormula';
+import { QuestionCoverageChecklist } from './engineering/QuestionCoverageChecklist';
 import {
   AutocorrelationStemPlot,
   ConstellationPlot,
@@ -216,6 +220,100 @@ export const PresentationMode: React.FC<PresentationModeProps> = ({
   }, [demoInv1Dist, demoInv1Sigma, demoInv2N, demoInv2Regime, demoParam, demoSnr, demoMod]);
 
   const slides: SlideItem[] = useMemo(() => {
+    const getLiveEvidenceLine = (invId: InvestigatorId): string => {
+      if (invId === 'inv01') {
+        return `Gaussian RMSE = ${evidence.medG.rmse.toFixed(3)} mV (max spike ${Math.max(Math.abs(evidence.medG.noiseStats.min), Math.abs(evidence.medG.noiseStats.max)).toFixed(3)} mV) vs Uniform RMSE = ${evidence.medU.rmse.toFixed(3)} mV (bounded ≤ ±${(Math.sqrt(3) * demoInv1Sigma).toFixed(3)} mV).`;
+      }
+      if (invId === 'inv02') {
+        return `Theory SE drops 10× from ${evidence.conv[0].theoreticalSE.toFixed(4)} °C (N=100) to ${evidence.conv[2].theoreticalSE.toFixed(4)} °C (N=10,000); Stable s² = ${evidence.tempStable.stats.unbiasedVariance.toFixed(3)} vs Fault s² = ${evidence.tempFault.stats.unbiasedVariance.toFixed(3)} °C².`;
+      }
+      if (invId === 'inv03') {
+        return `AR(1) a = ${demoParam.toFixed(2)} gives Lag-1 ρ[1] = ${evidence.ar1Acf.lag1Correlation.toFixed(3)} (95% white bound ±${evidence.ar1Acf.confidenceBound95.toFixed(3)}); Periodic 1800 RPM vibration shows peaks every ${evidence.vibPeriodic.expectedPeriodSamples.toFixed(1)} samples.`;
+      }
+      if (invId === 'inv04') {
+        return `AR(1) Welch PSD integrated power = ${evidence.corrPsd.totalIntegratedPower.toFixed(3)} V² vs White = ${evidence.whitePsd.totalIntegratedPower.toFixed(3)} V²; Wireless jammer peaks sharply at ${evidence.wirelessInt.welchPsd.peakFreq.toFixed(0)} Hz (${evidence.wirelessInt.welchPsd.peakPsdDb.toFixed(1)} dB/Hz).`;
+      }
+      return `${demoMod.toUpperCase()} @ 8.5 dB: BER = ${evidence.commHi.empiricalBer.toExponential(2)} (EVM ${evidence.commHi.constellationStats.rmsEvmPct.toFixed(1)}%) vs ${demoSnr.toFixed(1)} dB: BER = ${evidence.commLo.empiricalBer.toExponential(2)} (EVM ${evidence.commLo.constellationStats.rmsEvmPct.toFixed(1)}%).`;
+    };
+
+    const renderQaSlideBody = (invId: InvestigatorId): React.ReactNode => {
+      const qa = INVESTIGATION_QA[invId];
+      const liveSummary = getLiveEvidenceLine(invId);
+      return (
+        <div className="space-y-4">
+          <div className="bg-[#080D18] border border-cyan-500/40 rounded-lg p-4 space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-[11px] font-semibold uppercase tracking-wider text-cyan-300">
+                Main Investigation Question &amp; Direct Answer
+              </span>
+              <span className="text-[11px] font-mono text-emerald-300">
+                {qa.expectedQuestions.length} Expected Questions Included
+              </span>
+            </div>
+            <p className="text-sm sm:text-base font-semibold text-slate-50 leading-snug">
+              {qa.main.question}
+            </p>
+            <p className="text-xs sm:text-sm text-slate-200 leading-relaxed">
+              <strong className="text-emerald-300">Direct Answer: </strong>
+              <FormattedMathText text={qa.main.directAnswer} />
+            </p>
+            <div className="bg-[#0B1220] border border-slate-800 rounded px-3 py-2 text-slate-100 overflow-x-auto">
+              <MathFormula tex={qa.main.formulaLatex} />
+            </div>
+            <div className="text-[11px] text-slate-300">
+              <strong className="text-cyan-300">Live Simulation Evidence: </strong>
+              {liveSummary}
+            </div>
+          </div>
+
+          <div className="space-y-2.5">
+            <div className="text-xs font-semibold uppercase tracking-wider text-amber-300">
+              All Expected Questions &amp; Answers (Investigation {invId.replace('inv', '')})
+            </div>
+            <div className="grid grid-cols-1 gap-2.5 max-h-[360px] overflow-y-auto pr-1">
+              {qa.expectedQuestions.map((q, idx) => (
+                <article
+                  key={q.id}
+                  className="bg-[#0F1624] border border-slate-800 rounded-md p-3.5 space-y-2 text-xs leading-relaxed"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono">
+                    <span className="text-cyan-400">
+                      Q{idx + 1} · {q.sourceType}
+                    </span>
+                    <span className="text-slate-400">{q.assignedApplication}</span>
+                  </div>
+                  <div className="text-xs sm:text-sm font-semibold text-slate-100 leading-snug">
+                    {q.question}
+                  </div>
+                  <p className="text-slate-200">
+                    <strong className="text-emerald-300">Answer: </strong>
+                    <FormattedMathText text={q.directAnswer} />
+                  </p>
+                  <p className="text-slate-300">
+                    <strong className="text-cyan-300">Why &amp; How: </strong>
+                    <FormattedMathText text={q.scientificReason} />
+                  </p>
+                  <div className="bg-[#080D18] border border-slate-800 rounded px-2.5 py-1.5 overflow-x-auto text-slate-100">
+                    <MathFormula tex={q.formulaLatex} />
+                  </div>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-2 text-[11px] text-slate-300">
+                    <div>
+                      <strong className="text-cyan-300">App Evidence: </strong>
+                      {q.evidenceDemonstrates}
+                    </div>
+                    <div>
+                      <strong className="text-amber-300">Limits: </strong>
+                      {q.limitations}
+                    </div>
+                  </div>
+                </article>
+              ))}
+            </div>
+          </div>
+        </div>
+      );
+    };
+
     const buildInvestigatorSlides = (invId: InvestigatorId): SlideItem[] => {
       const spec = INVESTIGATORS.find((i) => i.id === invId)!;
       const name = investigatorNames[invId];
@@ -698,7 +796,19 @@ export const PresentationMode: React.FC<PresentationModeProps> = ({
         };
       }
 
-      return [overviewSlide, demoSlide];
+      const qaSlide: SlideItem = {
+        id: `${invId}-qa`,
+        sectionLabel: `Investigation ${spec.number} · All Expected Questions & Answers`,
+        title: `Questions & Direct Answers: ${spec.shortTitle}`,
+        presenter: name,
+        notes: [
+          `Cover the Main Investigation Question and all ${INVESTIGATION_QA[invId].expectedQuestions.length} expected application & defense questions with equations and live simulation evidence.`,
+          ...spec.presenterNotes,
+        ],
+        body: renderQaSlideBody(invId),
+      };
+
+      return [overviewSlide, demoSlide, qaSlide];
     };
 
     if (target.mode === 'investigator') {
@@ -816,6 +926,16 @@ export const PresentationMode: React.FC<PresentationModeProps> = ({
           ),
         },
         {
+          id: 'u-inv01-qa',
+          sectionLabel: 'Unified Project · Slide 02B · Inv 01 Questions & Answers',
+          title: '01. Full Q&A & Evidence: Signal Generation & Realization Variability',
+          presenter: `${p5Name} (presenting ${investigatorNames.inv01}’s Full Q&A)`,
+          notes: [
+            'Present Investigator 01’s main question, direct answer, and all 13 expected questions covering sensor noise and audio/speech generation.',
+          ],
+          body: renderQaSlideBody('inv01'),
+        },
+        {
           id: 'u-inv02',
           sectionLabel: 'Unified Project · Slide 03 · Investigation 02 Applications',
           title: '02. Image Noise, Camera Sensors & Measurement Statistics',
@@ -863,6 +983,16 @@ export const PresentationMode: React.FC<PresentationModeProps> = ({
           ),
         },
         {
+          id: 'u-inv02-qa',
+          sectionLabel: 'Unified Project · Slide 03B · Inv 02 Questions & Answers',
+          title: '02. Full Q&A & Evidence: Statistical Properties & Image Noise',
+          presenter: `${p5Name} (presenting ${investigatorNames.inv02}’s Full Q&A)`,
+          notes: [
+            'Present Investigator 02’s main question, direct answer, and all 13 expected questions covering 1/sqrt(N) convergence, temperature monitoring, and noisy images.',
+          ],
+          body: renderQaSlideBody('inv02'),
+        },
+        {
           id: 'u-inv03',
           sectionLabel: 'Unified Project · Slide 04 · Investigation 03 Applications',
           title: '03. Audio Pitch, Speech, Vibration & Video Temporal Patterns',
@@ -907,6 +1037,16 @@ export const PresentationMode: React.FC<PresentationModeProps> = ({
               />
             </div>
           ),
+        },
+        {
+          id: 'u-inv03-qa',
+          sectionLabel: 'Unified Project · Slide 04B · Inv 03 Questions & Answers',
+          title: '03. Full Q&A & Evidence: Autocorrelation & Temporal Dependence',
+          presenter: `${p5Name} (presenting ${investigatorNames.inv03}’s Full Q&A)`,
+          notes: [
+            'Present Investigator 03’s main question, direct answer, and all 17 expected questions covering AR(1) memory, vibration RPM, audio pitch, and video periodicity.',
+          ],
+          body: renderQaSlideBody('inv03'),
         },
         {
           id: 'u-inv04',
@@ -961,6 +1101,16 @@ export const PresentationMode: React.FC<PresentationModeProps> = ({
           ),
         },
         {
+          id: 'u-inv04-qa',
+          sectionLabel: 'Unified Project · Slide 05B · Inv 04 Questions & Answers',
+          title: '04. Full Q&A & Evidence: Power Spectral Density & Interference',
+          presenter: `${p5Name} (presenting ${investigatorNames.inv04}’s Full Q&A)`,
+          notes: [
+            'Present Investigator 04’s main question, direct answer, and all 18 expected questions covering Wiener-Khinchin, Welch PSD, Hann windowing, STFT audio, and sensor hum.',
+          ],
+          body: renderQaSlideBody('inv04'),
+        },
+        {
           id: 'u-inv05',
           sectionLabel: 'Unified Project · Slide 06 · Investigation 05 Applications',
           title: '05. Audio, Image, Video & Digital Link Transmission Over AWGN',
@@ -1011,6 +1161,16 @@ export const PresentationMode: React.FC<PresentationModeProps> = ({
               </div>
             </div>
           ),
+        },
+        {
+          id: 'u-inv05-qa',
+          sectionLabel: 'Unified Project · Slide 06B · Inv 05 Questions & Answers',
+          title: '05. Full Q&A & Evidence: Digital Communication Over AWGN',
+          presenter: `${p5Name} (presenting Own Capstone Full Q&A)`,
+          notes: [
+            'Present Investigator 05’s main question, direct answer, and all 21 expected questions covering BPSK/QPSK BER, image speckles, video PSNR jitter, and PCM audio pops.',
+          ],
+          body: renderQaSlideBody('inv05'),
         },
         {
           id: 'u-synergy',
@@ -1070,47 +1230,55 @@ export const PresentationMode: React.FC<PresentationModeProps> = ({
         },
         {
           id: 'u-importance',
-          sectionLabel: 'Unified Project · Slide 08 · Engineering Conclusion',
-          title: 'Why Random Signal Analysis Is Essential in Modern Engineering',
+          sectionLabel: 'Unified Project · Slide 08 · Unified Engineering Conclusion',
+          title: UNIFIED_CONCLUSION_SPEC.title,
           presenter: `${p5Name} (Capstone Conclusion)`,
           notes: [
-            'Conclude by summarizing why deterministic signal formulas fail alone whenever real-world noise, drift, interference, or fading enters.',
-            'Invite questions covering any of the five application areas.',
+            'Deliver the unified conclusion connecting all five investigations from signal generation through AWGN digital communications.',
+            'Invite questions covering any of the five main questions or 82 expected questions.',
           ],
           body: (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              {[
-                {
-                  title: 'Prevents Misreading Noise as System Faults',
-                  detail:
-                    'Confidence bounds (±1.96/√N in ACF), Bessel-corrected variance (N−1), and finite-sample error bounds (< 1/N in BER) stop engineers from chasing random fluctuations as hardware defects.',
-                },
-                {
-                  title: 'Makes Reliable Wireless & Multimedia Possible',
-                  detail:
-                    'Understanding how AWGN noise variance drives MSB bit flips explains why modern audio, imaging, and video protocols pair Gray-coded modulation with FEC and power link margins.',
-                },
-                {
-                  title: 'Diagnostic Power Across Time & Frequency',
-                  detail:
-                    'Time-domain autocorrelation and frequency-domain Welch PSD expose hidden periodicity, slow AR(1) drift, and narrowband interference before equipment fails or radio links drop.',
-                },
-                {
-                  title: 'Reproducible Scientific Method',
-                  detail:
-                    'Seeded simulation paired with analytical closed-form verification (Gaussian/Uniform PDFs, a^|k| decay, Wiener-Khinchin PSD, Q(√(2Eb/N0))) turns random uncertainty into predictable engineering margins.',
-                },
-              ].map((card) => (
-                <div
-                  key={card.title}
-                  className="bg-[#0F1624] border border-slate-800 rounded-lg p-5 space-y-2"
-                >
-                  <h3 className="text-sm font-semibold text-cyan-300">{card.title}</h3>
-                  <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">{card.detail}</p>
-                </div>
-              ))}
+            <div className="space-y-4">
+              <div className="bg-[#080D18] border border-emerald-500/40 rounded-lg p-4 text-xs sm:text-sm text-slate-100 leading-relaxed">
+                {UNIFIED_CONCLUSION_SPEC.summary}
+              </div>
+              <div className="grid grid-cols-1 md:grid-cols-5 gap-2.5">
+                {UNIFIED_CONCLUSION_SPEC.pipelineSteps.map((step) => (
+                  <div
+                    key={step.investigatorId}
+                    className="bg-[#0F1624] border border-slate-800 rounded-lg p-3 space-y-2"
+                  >
+                    <div className="text-xs font-semibold text-cyan-300">{step.stage}</div>
+                    <p className="text-[11px] text-slate-300 leading-relaxed">{step.takeaway}</p>
+                    <div className="bg-[#080D18] border border-slate-800 rounded px-2 py-1 overflow-x-auto text-slate-100">
+                      <MathFormula tex={step.formulaLatex} />
+                    </div>
+                  </div>
+                ))}
+              </div>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                {UNIFIED_CONCLUSION_SPEC.crossCuttingInsights.map((insight, idx) => (
+                  <div
+                    key={idx}
+                    className="bg-[#0F1624] border border-slate-800 rounded-lg p-3.5 text-xs text-slate-200 leading-relaxed"
+                  >
+                    <strong className="text-cyan-300">Unified Principle {idx + 1}: </strong>
+                    {insight}
+                  </div>
+                ))}
+              </div>
             </div>
           ),
+        },
+        {
+          id: 'u-coverage',
+          sectionLabel: 'Unified Project · Slide 09 · Question-to-Answer Audit',
+          title: 'Complete Question Coverage Checklist (All 5 Main + 82 Expected)',
+          presenter: `${p5Name} (Coverage Verification)`,
+          notes: [
+            'Verify 100% question-to-answer coverage across Investigators 01 through 05.',
+          ],
+          body: <QuestionCoverageChecklist />,
         },
       ];
 

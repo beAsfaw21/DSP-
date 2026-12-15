@@ -1,0 +1,161 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import test from 'node:test';
+import React from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import katex from 'katex';
+import { INVESTIGATORS, InvestigatorId } from './investigators';
+import { INVESTIGATOR_INTELLIGENCE } from './investigatorIntelligence';
+import {
+  buildQuestionCoverageChecklist,
+  INVESTIGATION_QA,
+  UNIFIED_CONCLUSION_SPEC,
+} from './investigationQA';
+import { MainAndExpectedQaPanel } from '../components/engineering/MainAndExpectedQaPanel';
+import { QuestionCoverageChecklist } from '../components/engineering/QuestionCoverageChecklist';
+
+const INV_IDS: InvestigatorId[] = ['inv01', 'inv02', 'inv03', 'inv04', 'inv05'];
+
+test('Preserves all 5 original main investigation questions verbatim with complete answers & KaTeX', () => {
+  for (const spec of INVESTIGATORS) {
+    const qa = INVESTIGATION_QA[spec.id];
+    assert.ok(qa, `Missing QA spec for ${spec.id}`);
+    assert.equal(qa.main.question, spec.investigationQuestion);
+    assert.ok(qa.main.directAnswer.length > 40, `Main directAnswer too short for ${spec.id}`);
+    assert.ok(qa.main.scientificReason.length > 40, `Main scientificReason too short for ${spec.id}`);
+    assert.ok(qa.main.formulaLatex.length > 3, `Main formulaLatex missing for ${spec.id}`);
+    assert.doesNotThrow(() => katex.renderToString(qa.main.formulaLatex, { throwOnError: true }));
+    assert.ok(qa.main.symbols.length >= 2, `Main symbols missing for ${spec.id}`);
+    for (const sym of qa.main.symbols) {
+      assert.doesNotThrow(() => katex.renderToString(sym.symbolLatex, { throwOnError: true }));
+      assert.ok(sym.meaning.trim().length > 3);
+    }
+    assert.ok(qa.main.theoryVsObservation.trim().length > 25);
+    assert.ok(qa.main.limitations.trim().length > 20);
+    assert.deepEqual(qa.main.connectedApplications, spec.assignedApplications);
+  }
+});
+
+test('Preserves 100% of original practicalQuestion, audienceQuestions, and finalAnswer questions across Inv 01-05', () => {
+  let totalExpectedCount = 0;
+
+  for (const invId of INV_IDS) {
+    const intel = INVESTIGATOR_INTELLIGENCE[invId];
+    const qa = INVESTIGATION_QA[invId];
+    const qaQuestions = qa.expectedQuestions.map((q) => q.question);
+    const briefKeys = Object.keys(intel.applicationBriefs);
+
+    // Every practicalQuestion & audienceQuestion must be preserved verbatim
+    for (const [appKey, brief] of Object.entries(intel.applicationBriefs)) {
+      assert.ok(
+        qaQuestions.includes(brief.practicalQuestion),
+        `Missing practicalQuestion in ${invId}/${appKey}: ${brief.practicalQuestion}`,
+      );
+      for (const aq of brief.audienceQuestions) {
+        assert.ok(
+          qaQuestions.includes(aq.question),
+          `Missing audienceQuestion ${aq.id} in ${invId}/${appKey}: ${aq.question}`,
+        );
+      }
+    }
+
+    // Check every expected question's fields, KaTeX, symbol definitions, and application key
+    for (const q of qa.expectedQuestions) {
+      totalExpectedCount++;
+      assert.ok(
+        briefKeys.includes(q.applicationKey),
+        `Invalid applicationKey ${q.applicationKey} in ${q.id}`,
+      );
+      assert.ok(q.directAnswer.trim().length > 30, `Empty directAnswer in ${q.id}`);
+      assert.ok(q.scientificReason.trim().length > 30, `Empty scientificReason in ${q.id}`);
+      assert.doesNotThrow(
+        () => katex.renderToString(q.formulaLatex, { throwOnError: true }),
+        `Invalid KaTeX in ${q.id}: ${q.formulaLatex}`,
+      );
+      assert.ok(q.symbols.length >= 1, `Missing symbols in ${q.id}`);
+      for (const s of q.symbols) {
+        assert.doesNotThrow(
+          () => katex.renderToString(s.symbolLatex, { throwOnError: true }),
+          `Invalid symbol KaTeX in ${q.id}: ${s.symbolLatex}`,
+        );
+        assert.ok(s.meaning.trim().length > 2);
+      }
+      assert.ok(q.evidenceDemonstrates.trim().length > 25);
+      assert.ok(q.theoryVsObservation.trim().length > 20);
+      assert.ok(q.limitations.trim().length > 15);
+    }
+
+    // Also verify finalAnswer questions extracted from Investigator0X.tsx files
+    const invNum = invId.replace('inv', '');
+    const filePath = path.join(process.cwd(), `src/components/investigators/Investigator${invNum}.tsx`);
+    const src = fs.readFileSync(filePath, 'utf8');
+    const finalAnswerBlock = src.slice(src.indexOf('const finalAnswer'));
+    const matches = [...finalAnswerBlock.matchAll(/question:\s*\n\s*'([^']+)'/g)];
+    assert.equal(matches.length, briefKeys.length, `Expected ${briefKeys.length} finalAnswer questions in Investigator${invNum}.tsx`);
+    for (const m of matches) {
+      assert.ok(
+        qaQuestions.includes(m[1]),
+        `Missing finalAnswer question in ${invId}: ${m[1]}`,
+      );
+    }
+  }
+
+  // 14 practical + 14 finalAnswer + 54 audience = 82 expected questions total
+  assert.equal(totalExpectedCount, 82);
+});
+
+test('Coverage checklist verifies 87 / 87 total questions (5 main + 82 expected)', () => {
+  const rows = buildQuestionCoverageChecklist();
+  assert.equal(rows.length, 87);
+  assert.equal(rows.filter((r) => r.questionType === 'Main Investigation Question').length, 5);
+  assert.equal(rows.filter((r) => r.allVerified).length, 87);
+
+  assert.equal(UNIFIED_CONCLUSION_SPEC.pipelineSteps.length, 5);
+  for (const step of UNIFIED_CONCLUSION_SPEC.pipelineSteps) {
+    assert.doesNotThrow(() => katex.renderToString(step.formulaLatex, { throwOnError: true }));
+  }
+});
+
+test('Rendered MainAndExpectedQaPanel & QuestionCoverageChecklist visibly display every question and answer', () => {
+  for (const invId of INV_IDS) {
+    const qa = INVESTIGATION_QA[invId];
+    const firstAppKey = Object.keys(INVESTIGATOR_INTELLIGENCE[invId].applicationBriefs)[0];
+    const html = renderToStaticMarkup(
+      React.createElement(MainAndExpectedQaPanel, {
+        investigatorId: invId,
+        activeAppBriefKey: firstAppKey,
+        conditionALabel: 'Cond A',
+        conditionBLabel: 'Cond B',
+        numericalRows: [
+          { metric: 'Test Metric', theoretical: '1.00', conditionA: '1.01', conditionB: '0.99', unit: 'unit' },
+        ],
+        directAnswerText: 'Live test verification output.',
+        comparisonAnalysis: {
+          whatChanged: 'Condition B changed.',
+          whyItChanged: 'Parameter was adjusted.',
+          mathProperty: 'Theoretical curve holds.',
+          engineeringConclusion: 'Verified.',
+        },
+        alerts: [],
+      }),
+    );
+
+    const escapeHtmlPrefix = (s: string) => s.slice(0, 40).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    assert.ok(html.includes(escapeHtmlPrefix(qa.main.question)), `Main question missing from rendered ${invId}`);
+    assert.ok(html.includes(escapeHtmlPrefix(qa.main.directAnswer)), `Main answer missing from rendered ${invId}`);
+    for (const q of qa.expectedQuestions) {
+      assert.ok(
+        html.includes(escapeHtmlPrefix(q.question)),
+        `Expected question ${q.id} missing from rendered ${invId}`,
+      );
+      assert.ok(
+        html.includes(escapeHtmlPrefix(q.directAnswer)),
+        `Expected answer ${q.id} missing from rendered ${invId}`,
+      );
+    }
+  }
+
+  const checklistHtml = renderToStaticMarkup(React.createElement(QuestionCoverageChecklist));
+  assert.ok(checklistHtml.includes('Verified Coverage: 87 / 87 (100%)'));
+});

@@ -15,6 +15,7 @@ import {
   Sliders,
 } from 'lucide-react';
 import { InvestigatorId, InvestigatorSpec } from '../data/investigators';
+import { INVESTIGATION_QA } from '../data/investigationQA';
 import {
   FinalInvestigationAnswerData,
   INVESTIGATOR_INTELLIGENCE,
@@ -34,6 +35,7 @@ import {
 import { EquationsGuideGrid, LiveEquationBinding } from './engineering/EquationsGuideGrid';
 import { FinalInvestigationAnswerPanel } from './engineering/FinalInvestigationAnswerPanel';
 import { FormattedMathText } from './engineering/FormattedMathText';
+import { MainAndExpectedQaPanel } from './engineering/MainAndExpectedQaPanel';
 import { MethodComparisonGuide } from './engineering/MethodComparisonGuide';
 import { OutputExplanationsPanel } from './engineering/OutputExplanationsPanel';
 import { ResultsEvidencePanel } from './engineering/ResultsEvidencePanel';
@@ -131,6 +133,7 @@ interface InvestigatorLayoutProps {
   liveEquationBindings?: LiveEquationBinding[];
   comparativeDecision?: ComparativeDecision;
   activeAppBriefKey?: string;
+  onSelectAppBriefKey?: (key: string) => void;
   resultsEvidence?: ResultsEvidenceData;
   finalAnswer?: FinalInvestigationAnswerData;
 }
@@ -163,6 +166,7 @@ export const InvestigatorLayout: React.FC<InvestigatorLayoutProps> = ({
   liveEquationBindings,
   comparativeDecision,
   activeAppBriefKey,
+  onSelectAppBriefKey,
   resultsEvidence,
   finalAnswer,
 }) => {
@@ -179,6 +183,7 @@ export const InvestigatorLayout: React.FC<InvestigatorLayoutProps> = ({
 
   const theme = INVESTIGATOR_THEMES[spec.id];
   const intel = INVESTIGATOR_INTELLIGENCE[spec.id];
+  const qaSpec = INVESTIGATION_QA[spec.id];
   const briefEntries = Object.values(intel.applicationBriefs);
   const activeBrief =
     (activeAppBriefKey && intel.applicationBriefs[activeAppBriefKey]) || briefEntries[0];
@@ -242,6 +247,10 @@ export const InvestigatorLayout: React.FC<InvestigatorLayoutProps> = ({
 
   // Section visibility matrix across Full Investigation, Live Demo Walkthrough, Simulation Only, Theory, and Math
   const isDemo = focusMode === 'demo';
+  const showMainAndExpectedQa =
+    focusMode === 'all' ||
+    focusMode === 'analysis' ||
+    (isDemo && (demoStep === 0 || demoStep === 5));
   const showApplicationHeader =
     focusMode === 'all' ||
     focusMode === 'application' ||
@@ -479,26 +488,23 @@ export const InvestigatorLayout: React.FC<InvestigatorLayoutProps> = ({
                 aria-label="Investigation sections"
                 className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-400"
               >
-                <a href={`#${spec.id}-application`} className="hover:text-cyan-300 transition-colors">
-                  A–E. App &amp; Sim
+                <a href={`#${spec.id}-main-qa`} className="hover:text-cyan-300 transition-colors">
+                  1–2. Main Q&amp;A
                 </a>
-                <a href={`#${spec.id}-workbench`} className="hover:text-cyan-300 transition-colors">
-                  Theory
+                <a href={`#${spec.id}-expected-qa`} className="hover:text-cyan-300 transition-colors">
+                  3–4. Expected Q&amp;A
+                </a>
+                <a href={`#${spec.id}-application`} className="hover:text-cyan-300 transition-colors">
+                  5. Application &amp; Sim
                 </a>
                 <a href={`#${spec.id}-metrics`} className="hover:text-cyan-300 transition-colors">
-                  F. Results
-                </a>
-                <a href={`#${spec.id}-theory`} className="hover:text-cyan-300 transition-colors">
-                  Equations
+                  6. Evidence
                 </a>
                 <a href={`#${spec.id}-diagnostics`} className="hover:text-cyan-300 transition-colors">
-                  G. Solutions
+                  7. Interpretation &amp; Fixes
                 </a>
                 <a href={`#${spec.id}-answer`} className="hover:text-cyan-300 transition-colors">
-                  H. Final Answer
-                </a>
-                <a href={`#${spec.id}-qa`} className="hover:text-cyan-300 transition-colors">
-                  Q&amp;A
+                  8. Conclusion &amp; Limits
                 </a>
               </nav>
             )}
@@ -571,14 +577,30 @@ export const InvestigatorLayout: React.FC<InvestigatorLayoutProps> = ({
         </div>
       )}
 
-      {/* 2. Real-World Application Investigation (Sections A-D + E Simulation) */}
+      {/* 1-4. Main Investigation Question + Direct Answer + Individual Expected Questions + Answers */}
+      {showMainAndExpectedQa && (
+        <MainAndExpectedQaPanel
+          investigatorId={spec.id}
+          activeAppBriefKey={activeAppBriefKey}
+          onSelectAppBriefKey={onSelectAppBriefKey}
+          conditionALabel={conditionALabel}
+          conditionBLabel={conditionBLabel}
+          numericalRows={numericalRows}
+          directAnswerText={directAnswerText}
+          comparisonAnalysis={comparisonAnalysis}
+          alerts={alerts}
+          onApplyAdjustment={onApplyAdjustment ? handleApplyWithBaseline : undefined}
+        />
+      )}
+
+      {/* 5. Relevant Interactive Application or Experiment (Sections A-D + E Simulation) */}
       {(showApplicationHeader || showBriefAB || showBriefCD || showWorkbenchAndSim) && (
         <section id={`${spec.id}-application`} className="space-y-4 scroll-mt-16">
           <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-slate-800 pb-2.5">
             <div className="flex items-center gap-2">
               <Cpu className={`w-4 h-4 ${theme.accentText} shrink-0`} aria-hidden="true" />
               <h2 className="text-lg font-semibold text-slate-100">
-                Engineering Application: {applicationTitleOverride ?? spec.applicationTitle}
+                5. Relevant Interactive Application: {applicationTitleOverride ?? spec.applicationTitle}
               </h2>
             </div>
             <span className="text-xs text-slate-400">
@@ -678,7 +700,7 @@ export const InvestigatorLayout: React.FC<InvestigatorLayoutProps> = ({
         </section>
       )}
 
-      {/* 4. Section F: Results and Evidence + Formulas */}
+      {/* 6. Experimental Evidence Supporting the Answer */}
       {showNumbersAndEvidence && (
         <div className="space-y-5">
           {/* Numerical Telemetry Table */}
@@ -688,7 +710,7 @@ export const InvestigatorLayout: React.FC<InvestigatorLayoutProps> = ({
           >
             <div className="flex flex-wrap items-baseline justify-between gap-2">
               <h2 className="text-sm font-semibold uppercase tracking-wider text-slate-300">
-                F1. Measured Numbers Side-by-Side
+                6. Experimental Evidence: Measured Numbers Side-by-Side
               </h2>
               <span className="text-xs font-mono text-slate-400">
                 Calculated directly from your active run
@@ -762,9 +784,36 @@ export const InvestigatorLayout: React.FC<InvestigatorLayoutProps> = ({
         </div>
       )}
 
-      {/* 5. Section G: Engineering Problem, Testable Fixes, Solution Pros/Cons & Troubleshooting */}
+      {/* 7. Engineering Interpretation, Practical Significance, Testable Fixes & Methods */}
       {showProblemAndSolutions && (
         <div id={`${spec.id}-diagnostics`} className="space-y-5 scroll-mt-16">
+          <section
+            aria-label="Engineering Interpretation and Practical Significance"
+            className="bg-[#0F1624] border border-slate-800 rounded-lg p-5 space-y-3"
+          >
+            <h2 className="text-sm font-semibold uppercase tracking-wider text-cyan-300">
+              7. Engineering Interpretation &amp; Practical Significance
+            </h2>
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 text-xs sm:text-sm leading-relaxed">
+              <div className="bg-[#080D18] border border-slate-800 rounded-md p-4 space-y-1.5">
+                <div className="font-semibold text-cyan-300 text-xs uppercase tracking-wider">
+                  Engineering Interpretation
+                </div>
+                <p className="text-slate-200">
+                  <FormattedMathText text={qaSpec.engineeringInterpretation} />
+                </p>
+              </div>
+              <div className="bg-[#080D18] border border-slate-800 rounded-md p-4 space-y-1.5">
+                <div className="font-semibold text-emerald-300 text-xs uppercase tracking-wider">
+                  Practical Real-World Significance
+                </div>
+                <p className="text-slate-200">
+                  <FormattedMathText text={qaSpec.practicalSignificance} />
+                </p>
+              </div>
+            </div>
+          </section>
+
           {showWorkbenchForProblemStep && applicationWorkbench}
 
           {alerts && (
@@ -826,10 +875,32 @@ export const InvestigatorLayout: React.FC<InvestigatorLayoutProps> = ({
         </div>
       )}
 
-      {/* 6. Section H: Final Investigation Answer + Audience Q&A */}
+      {/* 8. Limitations, Final Conclusion & Defense Q&A */}
       {showFinalAnswerAndQa && (
         <div className="space-y-5">
-          <div id={`${spec.id}-answer`} className="scroll-mt-16">
+          <div id={`${spec.id}-answer`} className="scroll-mt-16 space-y-5">
+            <section
+              aria-label="Limitations and Final Conclusion"
+              className="bg-[#0F1624] border border-emerald-500/35 rounded-lg p-5 space-y-3"
+            >
+              <h2 className="text-sm font-semibold uppercase tracking-wider text-emerald-300">
+                8. Limitations &amp; Final Conclusion (Investigation {spec.number})
+              </h2>
+              <p className="text-xs sm:text-sm text-slate-100 leading-relaxed font-medium">
+                <FormattedMathText text={qaSpec.finalConclusion} />
+              </p>
+              <div className="bg-[#080D18] border border-amber-500/30 rounded-md p-3.5 space-y-1.5 text-xs">
+                <div className="font-semibold text-amber-300 uppercase tracking-wider text-[11px]">
+                  Key Investigation Limitations &amp; Applicability Conditions
+                </div>
+                <ul className="space-y-1 text-slate-300 list-disc pl-4 leading-relaxed">
+                  {spec.limitations.map((lim, i) => (
+                    <li key={i}>{lim}</li>
+                  ))}
+                </ul>
+              </div>
+            </section>
+
             <FinalInvestigationAnswerPanel data={resolvedFinalAnswer} />
           </div>
 

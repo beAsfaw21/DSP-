@@ -3538,6 +3538,7 @@ export const Investigator05: React.FC<Props> = ({
       onOpenUnifiedPresentation={onOpenUnifiedPresentation}
       onReset={handleResetAll}
       activeAppBriefKey={appMode}
+      onSelectAppBriefKey={(k) => setAppMode(k as Inv5AppMode)}
       alerts={stage7Alerts}
       onApplyAdjustment={handleApplyAdjustment}
       liveEquationBindings={liveEquationBindings}
