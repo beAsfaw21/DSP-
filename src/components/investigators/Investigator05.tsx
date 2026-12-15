@@ -364,7 +364,7 @@ export const Investigator05: React.FC<Props> = ({
   onOpenPresentation,
   onOpenUnifiedPresentation,
 }) => {
-  const [appMode, setAppMode] = useState<Inv5AppMode>('comm');
+  const [appMode, setAppMode] = useState<Inv5AppMode>('image');
 
   // --- Controllers ---
   const commCtrl = useExperimentState<Inv5CommParams>(DEFAULT_COMM_PARAMS, false);
@@ -1326,7 +1326,7 @@ export const Investigator05: React.FC<Props> = ({
 
   // --- Accessible Switcher & Scenarios Header Slot ---
   const handleTabKeyDown = (e: React.KeyboardEvent, idx: number) => {
-    const order: Inv5AppMode[] = ['comm', 'image', 'video', 'audio'];
+    const order: Inv5AppMode[] = ['image', 'video', 'audio', 'comm'];
     let nextMode: Inv5AppMode | null = null;
     if (e.key === 'ArrowRight') {
       nextMode = order[(idx + 1) % order.length];
@@ -1355,24 +1355,24 @@ export const Investigator05: React.FC<Props> = ({
         >
           {[
             {
-              id: 'comm' as const,
-              label: '1. Digital Link Simulator (BPSK / QPSK)',
-              icon: Radio,
-            },
-            {
               id: 'image' as const,
-              label: '2. Image Transmission Lab',
+              label: '1. Send and Reconstruct an Image',
               icon: ImageIcon,
             },
             {
               id: 'video' as const,
-              label: '3. Video Transmission Lab',
+              label: '2. Video Transmission Lab',
               icon: Film,
             },
             {
               id: 'audio' as const,
-              label: '4. Audio Transmission Lab',
+              label: '3. Audio Transmission Lab',
               icon: Volume2,
+            },
+            {
+              id: 'comm' as const,
+              label: '4. Digital Link Simulator (BPSK / QPSK)',
+              icon: Radio,
             },
           ].map((tab, idx) => {
             const active = appMode === tab.id;
@@ -1387,7 +1387,7 @@ export const Investigator05: React.FC<Props> = ({
                 tabIndex={active ? 0 : -1}
                 onClick={() => setAppMode(tab.id)}
                 onKeyDown={(e) => handleTabKeyDown(e, idx)}
-                className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-md text-xs font-semibold transition-colors whitespace-nowrap ${
+                className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-md text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
                   active
                     ? 'bg-cyan-500/20 text-cyan-200 border border-cyan-500/50'
                     : 'text-slate-400 hover:text-slate-100 border border-transparent hover:bg-slate-800/60'
@@ -2810,7 +2810,7 @@ export const Investigator05: React.FC<Props> = ({
       ];
 
       return {
-        applicationTitle: 'Image Bitstream Transmission Laboratory (AWGN)',
+        applicationTitle: 'Send and Reconstruct an Image Through a Noisy Channel',
         conditionALabel: imageBundle.labelA,
         conditionBLabel: imageBundle.labelB,
         numericalRows: rows,

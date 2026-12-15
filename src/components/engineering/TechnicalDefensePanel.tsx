@@ -24,7 +24,7 @@ export const TechnicalDefensePanel: React.FC<TechnicalDefensePanelProps> = ({
       <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-slate-800 pb-3">
         <div className="inline-flex items-center gap-2 text-sm font-semibold uppercase tracking-wider text-cyan-300">
           <ShieldCheck className="w-4 h-4 shrink-0" aria-hidden="true" />
-          <span>10. Other Possible Technical Questions &amp; Defense Answers</span>
+          <span>Other Possible Technical Questions &amp; Examiner Defense</span>
         </div>
         <span className="text-xs text-slate-400">
           Method choice, alternatives, assumptions, unreliable regimes, sensitivity &amp; cross-investigation links

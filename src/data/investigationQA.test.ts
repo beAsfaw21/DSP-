@@ -16,6 +16,12 @@ import { MainAndExpectedQaPanel } from '../components/engineering/MainAndExpecte
 import { QuestionCoverageChecklist } from '../components/engineering/QuestionCoverageChecklist';
 import { TECHNICAL_DEFENSE_QA } from './technicalDefenseQA';
 import { TechnicalDefensePanel } from '../components/engineering/TechnicalDefensePanel';
+import { Investigator01 } from '../components/investigators/Investigator01';
+import { Investigator02 } from '../components/investigators/Investigator02';
+import { Investigator03 } from '../components/investigators/Investigator03';
+import { Investigator04 } from '../components/investigators/Investigator04';
+import { Investigator05 } from '../components/investigators/Investigator05';
+import { OverviewDashboard } from '../components/views/SharedViews';
 
 const INV_IDS: InvestigatorId[] = ['inv01', 'inv02', 'inv03', 'inv04', 'inv05'];
 
@@ -181,8 +187,136 @@ test('Technical defense Q&A covers all 8 examiner dimensions across Inv 01-05 wi
     const html = renderToStaticMarkup(
       React.createElement(TechnicalDefensePanel, { investigatorId: invId }),
     );
-    assert.ok(html.includes('10. Other Possible Technical Questions'));
+    assert.ok(html.includes('Other Possible Technical Questions'));
     assert.ok(html.includes(items[0].question.slice(0, 35).replace(/&/g, '&amp;')));
   }
   assert.equal(totalDefense, 40);
 });
+
+test('Application-First default navigation opens each investigator directly on its assigned application with 5 standard tabs', () => {
+  const expectedDefaults: Record<
+    InvestigatorId,
+    { appTitle: string; activeSubTabId: string; extraCheck?: string }
+  > = {
+    inv01: {
+      appTitle: 'Generate Noise and Listen to It',
+      activeSubTabId: 'inv1-tab-audio',
+    },
+    inv02: {
+      appTitle: 'Add Noise to a Photograph',
+      activeSubTabId: 'inv2-tab-image',
+    },
+    inv03: {
+      appTitle: 'Detect Musical Pitch Using Autocorrelation',
+      activeSubTabId: 'inv3-tab-audio',
+    },
+    inv04: {
+      appTitle: 'Identify Unwanted Sound Frequencies Using PSD',
+      activeSubTabId: 'inv4-tab-audio',
+      extraCheck: '1250 Hz Interference',
+    },
+    inv05: {
+      appTitle: 'Send and Reconstruct an Image Through a Noisy Channel',
+      activeSubTabId: 'inv5-tab-image',
+      extraCheck: 'Present Unified Project (All 5)',
+    },
+  };
+
+  const components: Record<InvestigatorId, React.ComponentType<any>> = {
+    inv01: Investigator01,
+    inv02: Investigator02,
+    inv03: Investigator03,
+    inv04: Investigator04,
+    inv05: Investigator05,
+  };
+
+  for (const spec of INVESTIGATORS) {
+    const Comp = components[spec.id];
+    const html = renderToStaticMarkup(
+      React.createElement(Comp, {
+        spec,
+        investigatorName: spec.defaultName,
+        onUpdateName: () => {},
+        onOpenPresentation: () => {},
+        onOpenUnifiedPresentation: spec.id === 'inv05' ? () => {} : undefined,
+      }),
+    );
+
+    const expected = expectedDefaults[spec.id];
+
+    // 5 standard tabs in order, with Application selected by default
+    const tabLabels = [
+      'Application',
+      'Questions &amp; Answers',
+      'Theory',
+      'Results &amp; Analysis',
+      'Additional Questions',
+    ];
+    let prevPos = -1;
+    for (const label of tabLabels) {
+      const idx = html.indexOf(`<span>${label}</span>`);
+      assert.ok(idx > prevPos, `Tab "${label}" missing or out of order in ${spec.id}`);
+      prevPos = idx;
+    }
+
+    const appTabMarker = `id="${spec.id}-workspace-tab-application"`;
+    const appTabPos = html.indexOf(appTabMarker);
+    assert.ok(appTabPos >= 0, `Missing Application workspace tab in ${spec.id}`);
+    const appTabSlice = html.slice(appTabPos, appTabPos + 220);
+    assert.ok(appTabSlice.includes('aria-selected="true"'), `Application tab not selected by default in ${spec.id}`);
+
+    for (const otherTab of ['qa', 'theory', 'results', 'additional']) {
+      const otherPos = html.indexOf(`id="${spec.id}-workspace-tab-${otherTab}"`);
+      assert.ok(otherPos >= 0, `Missing ${otherTab} workspace tab in ${spec.id}`);
+      const otherSlice = html.slice(otherPos, otherPos + 220);
+      assert.ok(otherSlice.includes('aria-selected="false"'), `${otherTab} tab should not be selected initially in ${spec.id}`);
+    }
+
+    // Application panel is visible by default (not hidden) and displays assigned application
+    const appPanelMarker = `id="${spec.id}-workspace-panel-application"`;
+    const appPanelPos = html.indexOf(appPanelMarker);
+    assert.ok(appPanelPos >= 0);
+    const appPanelHeader = html.slice(appPanelPos, appPanelPos + 200);
+    assert.ok(!appPanelHeader.includes(' hidden=""'), `Application panel should be visible on load in ${spec.id}`);
+
+    assert.ok(
+      html.includes(expected.appTitle),
+      `Expected default application title "${expected.appTitle}" missing in ${spec.id}`,
+    );
+
+    const subTabPos = html.indexOf(`id="${expected.activeSubTabId}"`);
+    assert.ok(subTabPos >= 0, `Missing sub-tab ${expected.activeSubTabId} in ${spec.id}`);
+    const subTabSlice = html.slice(subTabPos, subTabPos + 200);
+    assert.ok(
+      subTabSlice.includes('aria-selected="true"'),
+      `Default sub-tab ${expected.activeSubTabId} not active by default in ${spec.id}`,
+    );
+
+    if (expected.extraCheck) {
+      assert.ok(
+        html.includes(expected.extraCheck),
+        `Expected "${expected.extraCheck}" in ${spec.id}`,
+      );
+    }
+  }
+
+  // Overview dashboard displays all 5 default applications
+  const overviewHtml = renderToStaticMarkup(
+    React.createElement(OverviewDashboard, {
+      investigatorNames: {
+        inv01: 'Investigator 01',
+        inv02: 'Investigator 02',
+        inv03: 'Investigator 03',
+        inv04: 'Investigator 04',
+        inv05: 'Investigator 05',
+      },
+      onNavigate: () => {},
+      onOpenGroupPresentation: () => {},
+      onOpenUnifiedPresentation: () => {},
+    }),
+  );
+  for (const invId of INV_IDS) {
+    assert.ok(overviewHtml.includes(`Default App: ${expectedDefaults[invId].appTitle}`));
+  }
+});
+

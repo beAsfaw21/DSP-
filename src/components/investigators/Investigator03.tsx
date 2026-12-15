@@ -231,7 +231,7 @@ export const Investigator03: React.FC<Props> = ({
   onUpdateName,
   onOpenPresentation,
 }) => {
-  const [appMode, setAppMode] = useState<ApplicationMode>('vibration');
+  const [appMode, setAppMode] = useState<ApplicationMode>('audio');
 
   const thCtrl = useExperimentState<Inv3TheoryParams>(DEFAULT_INV3_THEORY, false);
   const vibCtrl = useExperimentState<Inv3VibParams>(DEFAULT_INV3_VIB, false);
@@ -2439,34 +2439,45 @@ export const Investigator03: React.FC<Props> = ({
       role="tablist"
       aria-label="Investigator 03 Real-World Engineering Applications"
       className="flex flex-wrap items-center gap-2 bg-[#080D18] border border-slate-800 rounded-lg p-1.5"
+      onKeyDown={(e) => {
+        const order: ApplicationMode[] = ['audio', 'vibration', 'video'];
+        const curIdx = order.indexOf(appMode);
+        if (e.key === 'ArrowRight') {
+          e.preventDefault();
+          setAppMode(order[(curIdx + 1) % order.length]);
+        } else if (e.key === 'ArrowLeft') {
+          e.preventDefault();
+          setAppMode(order[(curIdx - 1 + order.length) % order.length]);
+        }
+      }}
     >
-      <button
-        id="inv3-tab-vibration"
-        type="button"
-        role="tab"
-        aria-selected={appMode === 'vibration'}
-        onClick={() => setAppMode('vibration')}
-        className={`px-3.5 py-2 rounded-md text-xs font-semibold transition-colors whitespace-nowrap focus-visible:outline-2 focus-visible:outline-cyan-400 ${
-          appMode === 'vibration'
-            ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/40'
-            : 'text-slate-400 hover:text-slate-200'
-        }`}
-      >
-        1. Machine Vibration &amp; Periodic Detection
-      </button>
       <button
         id="inv3-tab-audio"
         type="button"
         role="tab"
         aria-selected={appMode === 'audio'}
         onClick={() => setAppMode('audio')}
-        className={`px-3.5 py-2 rounded-md text-xs font-semibold transition-colors whitespace-nowrap focus-visible:outline-2 focus-visible:outline-cyan-400 ${
+        className={`px-3.5 py-2 rounded-md text-xs font-semibold transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-cyan-400 ${
           appMode === 'audio'
             ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/40'
             : 'text-slate-400 hover:text-slate-200'
         }`}
       >
-        2. Audio &amp; Speech Pitch ACF
+        1. Detect Musical Pitch Using Autocorrelation
+      </button>
+      <button
+        id="inv3-tab-vibration"
+        type="button"
+        role="tab"
+        aria-selected={appMode === 'vibration'}
+        onClick={() => setAppMode('vibration')}
+        className={`px-3.5 py-2 rounded-md text-xs font-semibold transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-cyan-400 ${
+          appMode === 'vibration'
+            ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/40'
+            : 'text-slate-400 hover:text-slate-200'
+        }`}
+      >
+        2. Machine Vibration &amp; Periodic Detection
       </button>
       <button
         id="inv3-tab-video"
@@ -2474,7 +2485,7 @@ export const Investigator03: React.FC<Props> = ({
         role="tab"
         aria-selected={appMode === 'video'}
         onClick={() => setAppMode('video')}
-        className={`px-3.5 py-2 rounded-md text-xs font-semibold transition-colors whitespace-nowrap focus-visible:outline-2 focus-visible:outline-cyan-400 ${
+        className={`px-3.5 py-2 rounded-md text-xs font-semibold transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-cyan-400 ${
           appMode === 'video'
             ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/40'
             : 'text-slate-400 hover:text-slate-200'
@@ -2483,10 +2494,10 @@ export const Investigator03: React.FC<Props> = ({
         3. Video Temporal Patterns
       </button>
       <span className="ml-auto text-[11px] text-slate-400 px-2 hidden sm:inline">
-        {appMode === 'vibration'
-          ? 'Rotating shaft periodicity & correlated vibration diagnostics'
-          : appMode === 'audio'
-            ? 'Audio & speech formant pitch, white vs AR(1) & symmetric ACF'
+        {appMode === 'audio'
+          ? 'Musical pitch & speech formant detection via lag autocorrelation'
+          : appMode === 'vibration'
+            ? 'Rotating shaft periodicity & correlated vibration diagnostics'
             : 'Frame-to-frame luminance/motion periodicity vs random/AR(1) video noise'}
       </span>
     </div>
@@ -2870,10 +2881,10 @@ export const Investigator03: React.FC<Props> = ({
       resultsEvidence={resultsEvidence}
       finalAnswer={finalAnswer}
       applicationTitleOverride={
-        appMode === 'vibration'
-          ? spec.applicationTitle
-          : appMode === 'audio'
-            ? 'Audio & Speech Autocorrelation Pitch Laboratory'
+        appMode === 'audio'
+          ? 'Detect Musical Pitch Using Autocorrelation'
+          : appMode === 'vibration'
+            ? spec.applicationTitle
             : 'Temporal Patterns in Video Sequences Laboratory'
       }
       applicationHeaderSlot={switcherHeader}

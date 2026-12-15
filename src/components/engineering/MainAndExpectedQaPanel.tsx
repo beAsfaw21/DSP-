@@ -82,7 +82,7 @@ export const MainAndExpectedQaPanel: React.FC<MainAndExpectedQaPanelProps> = ({
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-cyan-300">
               <HelpCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
-              <span>1. Investigation Question &amp; Direct Answer</span>
+              <span>Main Investigation Question &amp; Direct Answer</span>
             </span>
             <span className="text-[11px] font-mono text-slate-400">
               Original Question Preserved · Verified With Live Simulation
@@ -261,7 +261,7 @@ export const MainAndExpectedQaPanel: React.FC<MainAndExpectedQaPanelProps> = ({
         </div>
       </section>
 
-      {/* 2. Expected Questions & Individual Answers */}
+      {/* Expected Questions & Individual Answers */}
       <section
         id={`${investigatorId}-expected-qa`}
         aria-label="Expected Questions and Individual Answers"
@@ -272,7 +272,7 @@ export const MainAndExpectedQaPanel: React.FC<MainAndExpectedQaPanelProps> = ({
             <div className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-amber-300">
               <Layers className="w-4 h-4 shrink-0" aria-hidden="true" />
               <span>
-                2. Expected Questions &amp; Individual Answers ({qa.expectedQuestions.length} Questions)
+                Expected Questions &amp; Individual Answers ({qa.expectedQuestions.length} Questions)
               </span>
             </div>
             <p className="text-xs text-slate-400">

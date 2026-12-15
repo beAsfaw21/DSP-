@@ -32,6 +32,14 @@ const FOCUSED_INVESTIGATOR_LABELS: Record<InvestigatorId, string> = {
   inv05: 'Digital Communication Under Random Noise',
 };
 
+const DEFAULT_APPLICATION_LABELS: Record<InvestigatorId, string> = {
+  inv01: 'Generate Noise and Listen to It',
+  inv02: 'Add Noise to a Photograph',
+  inv03: 'Detect Musical Pitch Using Autocorrelation',
+  inv04: 'Identify Unwanted Sound Frequencies Using PSD',
+  inv05: 'Send and Reconstruct an Image Through a Noisy Channel',
+};
+
 export const OverviewDashboard: React.FC<NavProps> = ({
   investigatorNames,
   onNavigate,
@@ -49,9 +57,8 @@ export const OverviewDashboard: React.FC<NavProps> = ({
           Random Signal Analysis Laboratory
         </h1>
         <p className="text-sm sm:text-base text-slate-300 leading-relaxed max-w-4xl">
-          Interactive simulations demonstrating random signal generation, probability distributions,
-          autocorrelation, power spectral density, and digital communication over noisy channels—with
-          direct evidence-backed answers to all investigation and expected technical questions.
+          Select any investigator to launch its assigned real-world interactive simulation directly,
+          alongside complete investigation Q&amp;As, theory, results analysis, and technical defense.
         </p>
         <div className="flex flex-wrap items-center gap-3 pt-1">
           <button
@@ -97,7 +104,7 @@ export const OverviewDashboard: React.FC<NavProps> = ({
             Five Investigations &amp; Real-World Applications
           </h2>
           <span className="text-xs text-slate-400">
-            Select an investigator to open the interactive application demos, live telemetry, and Q&amp;A
+            Selecting any investigator opens its primary application immediately
           </span>
         </div>
 
@@ -120,7 +127,9 @@ export const OverviewDashboard: React.FC<NavProps> = ({
                     {inv.investigationQuestion}
                   </p>
                   <div className="bg-[#070B14] border border-slate-800/90 rounded px-3 py-2 text-xs text-slate-300 space-y-1.5">
-                    <div className="text-slate-100 font-medium">{inv.applicationTitle}</div>
+                    <div className="text-emerald-300 font-semibold">
+                      Default App: {DEFAULT_APPLICATION_LABELS[inv.id]}
+                    </div>
                     <ul className="space-y-0.5 text-[11px] text-slate-300 list-disc pl-4">
                       {inv.assignedApplications.map((app) => (
                         <li key={app}>{app}</li>
@@ -135,7 +144,7 @@ export const OverviewDashboard: React.FC<NavProps> = ({
                     onClick={() => onNavigate(inv.id)}
                     className="inline-flex items-center gap-1.5 text-xs font-semibold text-cyan-400 hover:text-cyan-300 transition-colors"
                   >
-                    Open Interactive Applications
+                    Open Application
                     <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
                   </button>
                   {inv.id === 'inv05' && onOpenUnifiedPresentation && (

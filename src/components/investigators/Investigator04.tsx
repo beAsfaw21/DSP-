@@ -179,18 +179,18 @@ const DEFAULT_INV4_RX: Inv4RxParams = {
 };
 
 const DEFAULT_INV4_AUDIO: Inv4AudioParams = {
-  presetId: 'clean_vs_gaussian',
+  presetId: 'clean_vs_narrowband',
   primarySource: 'harmonic',
   durationSec: DEFAULT_AUDIO_DURATION_SEC,
   sampleCount: Math.round(DEFAULT_AUDIO_SAMPLE_RATE * DEFAULT_AUDIO_DURATION_SEC),
   uploadVersion: 0,
   sourceA: 'harmonic',
-  noiseModelA: 'clean',
-  noiseStdA: 0.0,
+  noiseModelA: 'gaussian',
+  noiseStdA: 0.04,
   arCoefA: 0.85,
   intEnabledA: false,
   intFreqA: 1250,
-  intAmpA: 0.35,
+  intAmpA: 0.45,
   windowA: 'hann',
   npersegA: 512,
   overlapA: 0.5,
@@ -198,11 +198,11 @@ const DEFAULT_INV4_AUDIO: Inv4AudioParams = {
   seedA: 401,
   sourceB: 'harmonic',
   noiseModelB: 'gaussian',
-  noiseStdB: 0.16,
+  noiseStdB: 0.04,
   arCoefB: 0.85,
-  intEnabledB: false,
+  intEnabledB: true,
   intFreqB: 1250,
-  intAmpB: 0.35,
+  intAmpB: 0.45,
   windowB: 'hann',
   npersegB: 512,
   overlapB: 0.5,
@@ -319,7 +319,7 @@ export const Investigator04: React.FC<Props> = ({
   onUpdateName,
   onOpenPresentation,
 }) => {
-  const [appMode, setAppMode] = useState<ApplicationMode>('wireless');
+  const [appMode, setAppMode] = useState<ApplicationMode>('audio');
   const [editingSide, setEditingSide] = useState<ConditionSide>('B');
 
   const thCtrl = useExperimentState<Inv4TheoryParams>(DEFAULT_INV4_THEORY, false);
@@ -465,8 +465,8 @@ export const Investigator04: React.FC<Props> = ({
     });
     return {
       params: DEFAULT_INV4_AUDIO,
-      labelA: 'Cond A (Clean · Hann N=512)',
-      labelB: 'Cond B (Gaussian σ=0.16 · Hann N=512)',
+      labelA: 'Cond A (Gauss σ=0.04 · Hann N=512)',
+      labelB: 'Cond B (1250 Hz Interference · Hann N=512)',
       sourceLabelA: srcA.label,
       sourceLabelB: srcB.label,
       noiseA,
@@ -3295,7 +3295,7 @@ export const Investigator04: React.FC<Props> = ({
       aria-label="Investigator 04 Real-World Engineering Applications"
       className="flex flex-wrap items-center gap-2 bg-[#080D18] border border-slate-800 rounded-lg p-1.5"
       onKeyDown={(e) => {
-        const order: ApplicationMode[] = ['wireless', 'audio', 'sensor'];
+        const order: ApplicationMode[] = ['audio', 'wireless', 'sensor'];
         const curIdx = order.indexOf(appMode);
         if (e.key === 'ArrowRight') {
           e.preventDefault();
@@ -3307,34 +3307,34 @@ export const Investigator04: React.FC<Props> = ({
       }}
     >
       <button
-        id="inv4-tab-wireless"
-        type="button"
-        role="tab"
-        aria-selected={appMode === 'wireless'}
-        aria-controls="inv4-panel-wireless"
-        onClick={() => setAppMode('wireless')}
-        className={`px-3.5 py-2 rounded-md text-xs font-semibold transition-colors whitespace-nowrap focus-visible:outline-2 focus-visible:outline-cyan-400 ${
-          appMode === 'wireless'
-            ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/40'
-            : 'text-slate-400 hover:text-slate-200'
-        }`}
-      >
-        1. Wireless Interference Analysis
-      </button>
-      <button
         id="inv4-tab-audio"
         type="button"
         role="tab"
         aria-selected={appMode === 'audio'}
         aria-controls="inv4-panel-audio"
         onClick={() => setAppMode('audio')}
-        className={`px-3.5 py-2 rounded-md text-xs font-semibold transition-colors whitespace-nowrap focus-visible:outline-2 focus-visible:outline-cyan-400 ${
+        className={`px-3.5 py-2 rounded-md text-xs font-semibold transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-cyan-400 ${
           appMode === 'audio'
             ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/40'
             : 'text-slate-400 hover:text-slate-200'
         }`}
       >
-        2. Audio Frequency &amp; Spectrograms
+        1. Identify Unwanted Sound Frequencies Using PSD
+      </button>
+      <button
+        id="inv4-tab-wireless"
+        type="button"
+        role="tab"
+        aria-selected={appMode === 'wireless'}
+        aria-controls="inv4-panel-wireless"
+        onClick={() => setAppMode('wireless')}
+        className={`px-3.5 py-2 rounded-md text-xs font-semibold transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-cyan-400 ${
+          appMode === 'wireless'
+            ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/40'
+            : 'text-slate-400 hover:text-slate-200'
+        }`}
+      >
+        2. Wireless Interference Analysis
       </button>
       <button
         id="inv4-tab-sensor"
@@ -3343,7 +3343,7 @@ export const Investigator04: React.FC<Props> = ({
         aria-selected={appMode === 'sensor'}
         aria-controls="inv4-panel-sensor"
         onClick={() => setAppMode('sensor')}
-        className={`px-3.5 py-2 rounded-md text-xs font-semibold transition-colors whitespace-nowrap focus-visible:outline-2 focus-visible:outline-cyan-400 ${
+        className={`px-3.5 py-2 rounded-md text-xs font-semibold transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-cyan-400 ${
           appMode === 'sensor'
             ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/40'
             : 'text-slate-400 hover:text-slate-200'
@@ -3352,11 +3352,11 @@ export const Investigator04: React.FC<Props> = ({
         3. Sensor Signal Frequency Analysis
       </button>
       <span className="ml-auto text-[11px] text-slate-400 px-2 hidden sm:inline">
-        {appMode === 'wireless'
-          ? 'Desired signal, colored noise floor & narrowband interference PSD'
-          : appMode === 'sensor'
-            ? 'Sensor oscillation, broadband/AR(1) noise floor & unwanted mains hum PSD'
-            : 'Welch PSD, amplitude spectrum, STFT spectrogram, windowing & audio playback'}
+        {appMode === 'audio'
+          ? 'Welch PSD, unwanted interference peaks, STFT spectrogram & playback'
+          : appMode === 'wireless'
+            ? 'Desired signal, colored noise floor & narrowband interference PSD'
+            : 'Sensor oscillation, broadband/AR(1) noise floor & unwanted mains hum PSD'}
       </span>
     </div>
   );
@@ -3759,11 +3759,11 @@ export const Investigator04: React.FC<Props> = ({
       resultsEvidence={resultsEvidence}
       finalAnswer={finalAnswer}
       applicationTitleOverride={
-        appMode === 'wireless'
-          ? spec.applicationTitle
-          : appMode === 'sensor'
-            ? 'Sensor Signal Frequency Analysis & Unwanted Component Lab'
-            : 'Audio Frequency Analysis Laboratory'
+        appMode === 'audio'
+          ? 'Identify Unwanted Sound Frequencies Using PSD'
+          : appMode === 'wireless'
+            ? spec.applicationTitle
+            : 'Sensor Signal Frequency Analysis & Unwanted Component Lab'
       }
       applicationHeaderSlot={switcherHeader}
       disclaimer={

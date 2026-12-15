@@ -151,7 +151,7 @@ export const Investigator01: React.FC<Props> = ({
   onUpdateName,
   onOpenPresentation,
 }) => {
-  const [appMode, setAppMode] = useState<ApplicationMode>('medical');
+  const [appMode, setAppMode] = useState<ApplicationMode>('audio');
 
   // Explicit experiment lifecycle controllers
   const thCtrl = useExperimentState<Inv1TheoryParams>(DEFAULT_INV1_THEORY, false);
@@ -1730,39 +1730,50 @@ export const Investigator01: React.FC<Props> = ({
       role="tablist"
       aria-label="Investigator 01 Real-World Engineering Applications"
       className="flex flex-wrap items-center gap-2 bg-[#080D18] border border-slate-800 rounded-lg p-1.5"
+      onKeyDown={(e) => {
+        const order: ApplicationMode[] = ['audio', 'medical'];
+        const curIdx = order.indexOf(appMode);
+        if (e.key === 'ArrowRight') {
+          e.preventDefault();
+          setAppMode(order[(curIdx + 1) % order.length]);
+        } else if (e.key === 'ArrowLeft') {
+          e.preventDefault();
+          setAppMode(order[(curIdx - 1 + order.length) % order.length]);
+        }
+      }}
     >
-      <button
-        id="inv1-tab-medical"
-        type="button"
-        role="tab"
-        aria-selected={appMode === 'medical'}
-        onClick={() => setAppMode('medical')}
-        className={`px-3.5 py-2 rounded-md text-xs font-semibold transition-colors whitespace-nowrap focus-visible:outline-2 focus-visible:outline-cyan-400 ${
-          appMode === 'medical'
-            ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/40'
-            : 'text-slate-400 hover:text-slate-200'
-        }`}
-      >
-        1. Electronic &amp; Sensor Disturbances
-      </button>
       <button
         id="inv1-tab-audio"
         type="button"
         role="tab"
         aria-selected={appMode === 'audio'}
         onClick={() => setAppMode('audio')}
-        className={`px-3.5 py-2 rounded-md text-xs font-semibold transition-colors whitespace-nowrap focus-visible:outline-2 focus-visible:outline-cyan-400 ${
+        className={`px-3.5 py-2 rounded-md text-xs font-semibold transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-cyan-400 ${
           appMode === 'audio'
             ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/40'
             : 'text-slate-400 hover:text-slate-200'
         }`}
       >
-        2. Audio &amp; Speech Signal Lab
+        1. Generate Noise and Listen to It
+      </button>
+      <button
+        id="inv1-tab-medical"
+        type="button"
+        role="tab"
+        aria-selected={appMode === 'medical'}
+        onClick={() => setAppMode('medical')}
+        className={`px-3.5 py-2 rounded-md text-xs font-semibold transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-cyan-400 ${
+          appMode === 'medical'
+            ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/40'
+            : 'text-slate-400 hover:text-slate-200'
+        }`}
+      >
+        2. Electronic &amp; Sensor Disturbances
       </button>
       <span className="ml-auto text-[11px] text-slate-400 px-2 hidden sm:inline">
-        {appMode === 'medical'
-          ? 'Electronic noise & measurement disturbances (synthetic sensor model)'
-          : 'Audio & speech-like synthesis, noise injection, playback & spectrogram'}
+        {appMode === 'audio'
+          ? 'Clean audio synthesis, adjustable random noise, playback & spectrogram'
+          : 'Electronic noise & measurement disturbances (synthetic sensor model)'}
       </span>
     </div>
   );
@@ -2091,10 +2102,10 @@ export const Investigator01: React.FC<Props> = ({
       disclaimer={
         appMode === 'medical'
           ? 'This is a teaching simulation using a synthetic test wave to study sensor noise—it never reads real patients or gives medical advice.'
-          : 'Audio analysis works on mono clips (up to 8 s, 24 kHz) and keeps your original sound untouched. Switch to Tab 1 anytime for the voltage sensor lab.'
+          : 'Audio analysis works on mono clips (up to 8 s, 24 kHz) and keeps your original sound untouched. Switch to Tab 2 anytime for the voltage sensor lab.'
       }
       applicationTitleOverride={
-        appMode === 'medical' ? spec.applicationTitle : 'Audio Signal Generation & Analysis'
+        appMode === 'audio' ? 'Generate Noise and Listen to It' : spec.applicationTitle
       }
       applicationHeaderSlot={switcherHeader}
       theoreticalControls={theoreticalControls}

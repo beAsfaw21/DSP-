@@ -157,7 +157,7 @@ export const Investigator02: React.FC<Props> = ({
   onUpdateName,
   onOpenPresentation,
 }) => {
-  const [appMode, setAppMode] = useState<ApplicationMode>('temperature');
+  const [appMode, setAppMode] = useState<ApplicationMode>('image');
 
   const thCtrl = useExperimentState<Inv2TheoryParams>(DEFAULT_INV2_THEORY, false);
   const tempCtrl = useExperimentState<Inv2TempParams>(DEFAULT_INV2_TEMP, false);
@@ -1533,39 +1533,50 @@ export const Investigator02: React.FC<Props> = ({
       role="tablist"
       aria-label="Investigator 02 Real-World Engineering Applications"
       className="flex flex-wrap items-center gap-2 bg-[#080D18] border border-slate-800 rounded-lg p-1.5"
+      onKeyDown={(e) => {
+        const order: ApplicationMode[] = ['image', 'temperature'];
+        const curIdx = order.indexOf(appMode);
+        if (e.key === 'ArrowRight') {
+          e.preventDefault();
+          setAppMode(order[(curIdx + 1) % order.length]);
+        } else if (e.key === 'ArrowLeft') {
+          e.preventDefault();
+          setAppMode(order[(curIdx - 1 + order.length) % order.length]);
+        }
+      }}
     >
-      <button
-        id="inv2-tab-temperature"
-        type="button"
-        role="tab"
-        aria-selected={appMode === 'temperature'}
-        onClick={() => setAppMode('temperature')}
-        className={`px-3.5 py-2 rounded-md text-xs font-semibold transition-colors whitespace-nowrap focus-visible:outline-2 focus-visible:outline-cyan-400 ${
-          appMode === 'temperature'
-            ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/40'
-            : 'text-slate-400 hover:text-slate-200'
-        }`}
-      >
-        1. Industrial Temperature Monitoring
-      </button>
       <button
         id="inv2-tab-image"
         type="button"
         role="tab"
         aria-selected={appMode === 'image'}
         onClick={() => setAppMode('image')}
-        className={`px-3.5 py-2 rounded-md text-xs font-semibold transition-colors whitespace-nowrap focus-visible:outline-2 focus-visible:outline-cyan-400 ${
+        className={`px-3.5 py-2 rounded-md text-xs font-semibold transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-cyan-400 ${
           appMode === 'image'
             ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/40'
             : 'text-slate-400 hover:text-slate-200'
         }`}
       >
-        2. Camera Sensor &amp; Image Noise Lab
+        1. Add Noise to a Photograph
+      </button>
+      <button
+        id="inv2-tab-temperature"
+        type="button"
+        role="tab"
+        aria-selected={appMode === 'temperature'}
+        onClick={() => setAppMode('temperature')}
+        className={`px-3.5 py-2 rounded-md text-xs font-semibold transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-cyan-400 ${
+          appMode === 'temperature'
+            ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/40'
+            : 'text-slate-400 hover:text-slate-200'
+        }`}
+      >
+        2. Industrial Temperature Monitoring
       </button>
       <span className="ml-auto text-[11px] text-slate-400 px-2 hidden sm:inline">
-        {appMode === 'temperature'
-          ? 'Noise characterization in measurement systems & finite-window estimation'
-          : 'Camera sensor noise, luminance/noise PDFs, MSE, RMSE, PSNR & SNR'}
+        {appMode === 'image'
+          ? 'Camera sensor noise, Gaussian vs. Uniform histograms, MSE, RMSE & PSNR'
+          : 'Noise characterization in measurement systems & finite-window estimation'}
       </span>
     </div>
   );
@@ -1863,7 +1874,7 @@ export const Investigator02: React.FC<Props> = ({
           : 'Image noise here is added across 2D RGB pixels [0..255] without altering your original picture. 2D pixel noise acts differently from 1D sound waves.'
       }
       applicationTitleOverride={
-        appMode === 'temperature' ? spec.applicationTitle : 'Image Noise Laboratory'
+        appMode === 'image' ? 'Add Noise to a Photograph' : spec.applicationTitle
       }
       applicationHeaderSlot={switcherHeader}
       theoreticalControls={theoreticalControls}
